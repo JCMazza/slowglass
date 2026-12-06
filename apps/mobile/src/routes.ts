@@ -1,7 +1,7 @@
 /**
  * expo-router route groups (O-owned, frozen after M0). Each group gets its own error boundary
  * (STANDARDS §7); the crisis entry point is rendered by the root layout outside every boundary.
- * The route files themselves land with the Expo stage of M0.
+ * The route files live in apps/mobile/app/; src/routes.test.ts keeps the two in sync.
  */
 export const ROUTE_GROUPS = [
   '(onboarding)',

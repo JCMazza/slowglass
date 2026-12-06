@@ -1,0 +1,48 @@
+/** KeyVault over expo-secure-store with the native modules mocked at the Jest boundary (06 §6.2). */
+import * as SecureStore from 'expo-secure-store';
+import { getRandomBytes } from 'expo-crypto';
+import { createSecureStoreKeyVault, KEY_BYTES } from './secure-store-key-vault';
+
+jest.mock('expo-secure-store', () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 5,
+  getItemAsync: jest.fn(),
+  setItemAsync: jest.fn(),
+  deleteItemAsync: jest.fn(),
+}));
+jest.mock('expo-crypto', () => ({ getRandomBytes: jest.fn() }));
+
+beforeEach(() => {
+  jest.mocked(SecureStore.getItemAsync).mockReset();
+  jest.mocked(SecureStore.setItemAsync).mockReset().mockResolvedValue(undefined);
+  jest.mocked(getRandomBytes).mockReturnValue(new Uint8Array(KEY_BYTES).fill(1));
+});
+
+test('creates a 32-byte DEK once, device-only, after-first-unlock, never biometric-bound', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+  const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
+  expect(res.ok && res.value.length).toBe(KEY_BYTES);
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith('sg.v1.db.dek', '01'.repeat(KEY_BYTES), {
+    keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    requireAuthentication: false,
+  });
+});
+
+test('returns the stored key without creating a new one', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue('ff'.repeat(KEY_BYTES));
+  const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
+  expect(res.ok && res.value[0]).toBe(0xff);
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test('a malformed stored value is KeyInvalidated, never silently replaced', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue('not-hex');
+  const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
+  expect(res.ok ? null : res.error.code).toBe('KeyInvalidated');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test('a locked keychain maps to DeviceLocked', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('User interaction is not allowed.'));
+  const res = await createSecureStoreKeyVault().get('db.dek');
+  expect(res.ok ? null : res.error.code).toBe('DeviceLocked');
+});
