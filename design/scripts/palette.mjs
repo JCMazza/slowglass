@@ -80,13 +80,12 @@ function shift(hex, { dL, chroma, hueTarget, huePull }) {
   return toHex(oklabToLinear([L2, 0, 0]));
 }
 
-// Gouache rule from 05-asset-pipeline §2.1: light tint warm, shadow tint cool and desaturated.
-const LIGHT = { dL: 0.07, chroma: 0.92, hueTarget: 75, huePull: 0.12 };
-const SHADOW = { dL: -0.13, chroma: 0.72, hueTarget: 285, huePull: 0.18 };
 
 // ---------- checks ----------
 function check(p) {
   const errors = [];
+  const { lightShift: LIGHT, shadowShift: SHADOW } = p.art ?? {};
+  if (!LIGHT || !SHADOW) errors.push('art.lightShift / art.shadowShift missing');
   const results = [];
   const pig = p.pigments ?? {};
   for (const [name, v] of Object.entries(pig)) {
@@ -119,7 +118,7 @@ function check(p) {
   if (new Set(sw.map((s) => s.base)).size !== sw.length) errors.push('scuteSwatches: duplicate base colour');
   for (const s of sw) {
     for (const k of ['base', 'light', 'shadow']) if (!HEX.test(s[k] ?? '')) errors.push(`scute ${s.id}.${k}: bad hex ${s[k]}`);
-    if (HEX.test(s.base ?? '') && (s.light !== shift(s.base, LIGHT) || s.shadow !== shift(s.base, SHADOW))) {
+    if (LIGHT && SHADOW && HEX.test(s.base ?? '') && (s.light !== shift(s.base, LIGHT) || s.shadow !== shift(s.base, SHADOW))) {
       errors.push(`scute ${s.id}: light/shadow are stale; run \`derive --write\``);
     }
   }
@@ -130,6 +129,8 @@ function check(p) {
     if (!HEX.test(v.wash) || !(v.opacity >= 0 && v.opacity <= 1)) errors.push(`atmosphere.${k} invalid`);
   }
   for (const k of ['dawn', 'day', 'dusk', 'lampNight']) if (!p.atmosphere?.keys?.[k]) errors.push(`atmosphere.keys.${k} missing`);
+  if (!HEX.test(p.art?.dryEdge ?? '')) errors.push(`art.dryEdge: bad hex ${p.art?.dryEdge}`);
+  for (const k of p.art?.artPigments ?? []) if (!pig[k]) errors.push(`art.artPigments: unknown pigment ${k}`);
   return { errors, results };
 }
 
@@ -182,8 +183,8 @@ const palette = JSON.parse(readFileSync(PALETTE, 'utf8'));
 
 if (cmd === 'derive') {
   for (const s of palette.scuteSwatches) {
-    s.light = shift(s.base, LIGHT);
-    s.shadow = shift(s.base, SHADOW);
+    s.light = shift(s.base, palette.art.lightShift);
+    s.shadow = shift(s.base, palette.art.shadowShift);
   }
   if (flags.includes('--write')) writeFileSync(PALETTE, JSON.stringify(palette, null, 2) + '\n');
   for (const s of palette.scuteSwatches) console.log(`${s.id.padEnd(14)} ${s.shadow} ${s.base} ${s.light}`);

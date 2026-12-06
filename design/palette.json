@@ -647,5 +647,31 @@
       "hex": "#EEF2EF",
       "note": "Winter Rest frost-flowers. Must read as distinct from condensation."
     }
+  },
+  "art": {
+    "notes": "Constants shared by design/scripts/palette.mjs and assets-src/blender/sg_gouache.py. Every art pigment gets a warm light and a cool, desaturated shadow by the same OKLab rule (05 §2.1); SG_Gouache paints those three colours in bands.",
+    "lightShift": {
+      "dL": 0.07,
+      "chroma": 0.92,
+      "hueTarget": 75,
+      "huePull": 0.12
+    },
+    "shadowShift": {
+      "dL": -0.13,
+      "chroma": 0.72,
+      "hueTarget": 285,
+      "huePull": 0.18
+    },
+    "dryEdge": "#3A3128",
+    "artPigments": [
+      "verdigris",
+      "moss",
+      "amber",
+      "terracotta",
+      "fig",
+      "brass",
+      "chalk",
+      "ink"
+    ]
   }
 }
