@@ -1,4 +1,4 @@
-# Slowglass — build plan (premium AI companion for GLP-1 users, iOS + Android)
+# Slowglass — build plan (premium AI companion for adults, with optional life chapters; iOS + Android)
 
 ## Amendments (2026-12-06) — these override the plan body below
 Founder decisions made after approval. Where the body below says Supabase/Postgres, accounts, Rive, GitHub Pro or server-side memory, read the amended design instead.
@@ -21,6 +21,14 @@ Founder decisions made after approval. Where the body below says Supabase/Postgr
 <br>**Maestro flows:** `net-offline-crisis` (extended), `err-paste-survives-kill`, `net-background-no-send`, and `degraded-shows-988` (extended with fault F28 and the one-crisis-line-per-screen check).
 <br>**Manual checks:** the iOS device checklist DC-1..DC-8 and screen-reader scripts SR-1..SR-5 (SPEC-025 §16).
 <br>**Founder decisions:** both specs' decisions are added to the open list: SPEC-023 F1–F5 and N1–N3, SPEC-025 F1–F10. | SPEC-023 §15–17, SPEC-025 §15–16, 06 §12 |
+| A12 | **Audience and positioning: option D (founder, 2026-12-06).** This overrides the body's GLP-1 audience.
+<br>**Who it's for:** Slowglass is a companion for all adults 18+, led by Hollis's character. It is not a health app and not an "AI friend" pitch. Store listing, onboarding (the Door, the Sitting) and marketing lead with Hollis.
+<br>**Life Chapters:** optional plug-in modules the user switches on, off by default. **GLP-1 is the first chapter.** The shot log, site rotation, Supply Crate, food-noise check-ins, the Reference Shelf and health-data consent are scoped to that chapter. Rings stay time-based (A7). Other chapters (for example caregiving or a new job) come later through the same module contract.
+<br>**Culture and taste ritual (core):** the user logs what they watched, read or listened to. The log stays on the phone. Hollis remembers it and has his own gentle, deadpan opinions; he never mocks the user's taste. Shareable cards: the Sunday Letter card and the year-end Almanac. Metadata comes only from free, openly licensed sources (TVmaze, MusicBrainz, Wikipedia/Wikidata), fetched with consent.
+<br>**New guardrails:** no invented claims about real people; no song lyrics or script quotes; spoiler limits per title; no "be [celebrity or character]" impersonation; nothing romantic.
+<br>**Not built:** live news, Spotify, paid movie databases, sports data, celebrity gossip, romance.
+<br>**Specs:** SPEC-027 Life Chapters and SPEC-028 Culture and taste ritual (provisional names). SPEC-014 consent and the SPEC-023 Reference Shelf become chapter-scoped.
+<br>**Launch hook:** chosen from about a week of free test posts (everyday Hollis vs taste Hollis vs GLP-1-chapter Hollis). | `docs/research/09-audience-rethink.md` |
 
 ## Context
 The user shared a Builder Cult teardown (PDF + YouTube video dJjf5mP-vN4) of **Tolan**, an AI-companion app (an alien on a planet) making ~$890K/mo on iPhone. The teardown's own clone was rule-based and iOS-only. The user wants something much better and smarter, premium (not "AI slop"), with deep customization, agentic but safe "errands", and a different audience and theme. It must be built with proper engineering, automated tests and CI/CD, for iOS + Android, and be production/launch-ready.
