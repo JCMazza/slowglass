@@ -1,5 +1,102 @@
 /**
- * Relay Worker entry (O-owned; STANDARDS §5): handler(req, env, deps) with one top-level try/catch that maps
- * errors to {kind, code} and never logs `.message`. The Worker itself lands in the relay stage of M0.
+ * Relay Worker entry and composition root (O-owned; STANDARDS §5, §10). The only place that knows concrete
+ * adapters (through the generated manifest). Deps are built once per isolate per env.
+ * One top-level try/catch maps anything unexpected to `{kind, code}`, logs kind + code only, never
+ * `.message`, and never re-throws. Static assets (/v1/health, later /v1/config and legal pages) are served
+ * by the asset layer before this Worker runs.
  */
-export { MODEL_FACTORIES, type ManifestProviderKind } from './core/adapters.manifest';
+import { EpochMs, ProviderKind, RELAY_ROUTES } from '@slowglass/contracts';
+import type { Clock, ModelProvider } from '@slowglass/core';
+import { RELAY_MODELS } from '../config/models';
+import type { AdapterDeps } from './adapters/llm/_shared/deps';
+import { MODEL_FACTORIES, type ManifestProviderKind } from './core/adapters.manifest';
+import { parseEnv, type Env, type RelayConfig } from './core/env';
+import { classifyThrown } from './core/errors';
+import { errorResponse, json } from './core/http';
+import { createLogger, workersLogSink } from './core/log';
+import { handleTurn, type ExecutionCtx, type TurnDeps } from './routes/turn';
+
+export { InstallDO } from './do/install';
+export { HouseholdDO } from './do/household';
+export { SpendDO } from './do/spend';
+export { ReportDO } from './do/report';
+export { TallyDO } from './do/tally';
+
+const clock: Clock = { now: () => EpochMs.parse(Date.now()), monotonicMs: () => performance.now() };
+
+/** Adapter config per provider kind; a kind whose factory rejects its config is simply not registered. */
+function adapterConfig(kind: ManifestProviderKind, cfg: RelayConfig): unknown {
+  switch (kind) {
+    case 'fixture':
+      return {};
+    case 'ollama':
+      return { baseUrl: cfg.ollamaBaseUrl };
+    case 'anthropic':
+      return { apiKey: cfg.anthropicKey ?? '' };
+    case 'openai-compat':
+      return {};
+  }
+}
+
+const isManifestKind = (k: string): k is ManifestProviderKind => Object.hasOwn(MODEL_FACTORIES, k);
+
+function buildProviders(cfg: RelayConfig): ReadonlyMap<ProviderKind, ModelProvider> {
+  const out = new Map<ProviderKind, ModelProvider>();
+  for (const [kind, create] of Object.entries(MODEL_FACTORIES)) {
+    if (!isManifestKind(kind)) continue;
+    const pk = ProviderKind.parse(kind);
+    const deps: AdapterDeps = {
+      fetch: (input, init) => fetch(input, init),
+      models: RELAY_MODELS.filter((m) => m.provider === pk),
+      nowMs: () => Date.now(),
+    };
+    const r = create(adapterConfig(kind, cfg), deps);
+    if (r.ok) out.set(pk, r.value);
+  }
+  return out;
+}
+
+function buildDeps(env: Env, cfg: RelayConfig): TurnDeps {
+  const log = createLogger(workersLogSink, clock);
+  return {
+    cfg,
+    models: RELAY_MODELS,
+    providers: buildProviders(cfg),
+    log,
+    clock,
+    admit: (name, req) => env.INSTALL.getByName(name).admit(req),
+  };
+}
+
+const depsCache = new WeakMap<Env, TurnDeps>();
+
+async function route(request: Request, env: Env, exec: ExecutionCtx): Promise<Response> {
+  const cfg = parseEnv(env);
+  if (!cfg.ok) return errorResponse(cfg.error);
+  const deps = depsCache.get(env) ?? buildDeps(env, cfg.value);
+  depsCache.set(env, deps);
+  const { pathname } = new URL(request.url);
+  if (pathname === RELAY_ROUTES.turn.path) {
+    return request.method === 'POST'
+      ? handleTurn(request, deps, exec)
+      : json({ kind: 'validation', code: 'Method' }, 405);
+  }
+  return json({ kind: 'validation', code: 'NotFound' }, 404);
+}
+
+export default {
+  async fetch(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
+    try {
+      return await route(request, env, exec);
+    } catch (e) {
+      const body = classifyThrown(e);
+      workersLogSink.write({
+        level: 'error',
+        at: Date.now(),
+        kind: body.kind === 'provider' ? 'provider' : 'defect',
+        code: body.code,
+      });
+      return json(body, 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;
