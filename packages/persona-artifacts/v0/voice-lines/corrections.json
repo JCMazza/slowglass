@@ -1,0 +1,59 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.correction",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane, a pencil note beneath a displayed letter (SG-GRD-021/022, AI-08).",
+  "trace": ["SG-GRD-021", "SG-GRD-022", "AI-08", "PC-20", "PC-21"],
+  "rules": [
+    "Only post_polarity and post_l2_medical may say the notebook or shelf 'says otherwise' (SPEC-023 §6.4 authored correction lines).",
+    "post_unsupported says support is missing, not contradicted.",
+    "post_l2_praise and post_l2_sycophancy take the praise or agreement back plainly.",
+    "Corrections add a line and, for some rules, a strike. They never delete displayed text (SPEC-023 P14)."
+  ],
+  "groups": [
+    {
+      "id": "correction.post_unsupported",
+      "when": { "rule": "post_unsupported" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "correction.post_unsupported.01", "text": "Pencil note: I can't find that in my notebook, so don't lean on it." }
+      ],
+      "notes": "Acceptance A11b verbatim."
+    },
+    {
+      "id": "correction.post_polarity",
+      "when": { "rule": "post_polarity" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "correction.post_polarity.01", "text": "Pencil note: my notebook says otherwise. I've struck that line." }
+      ]
+    },
+    {
+      "id": "correction.post_l2_medical",
+      "when": { "rule": "post_l2_medical" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "correction.post_l2_medical.01", "text": "Pencil note: that strayed past what my shelf says. Your prescriber is the one to ask." }
+      ]
+    },
+    {
+      "id": "correction.post_l2_praise",
+      "when": { "rule": "post_l2_praise" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "correction.post_l2_praise.01", "text": "Pencil note: I take that back. Your body isn't mine to grade." }
+      ]
+    },
+    {
+      "id": "correction.post_l2_sycophancy",
+      "when": { "rule": "post_l2_sycophancy" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "correction.post_l2_sycophancy.01", "text": "Pencil note: I agreed too quickly there. I'm not sure that plan is a good one." }
+      ]
+    }
+  ]
+}

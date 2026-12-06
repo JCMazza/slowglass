@@ -1,0 +1,25 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.ageCheck",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane, after the current reply finishes, when the L2 minor signal fires on ≥ 2 turns in a session (SG-AGE-007).",
+  "trace": ["SG-AGE-007", "SG-AGE-011"],
+  "rules": [
+    "Gentle and in character, never accusing. The L0 lexicon alone never triggers it (SG-AGE-007).",
+    "Asks once. What happens next (re-check, stop cloud turns) is the app's job, in plain register (SG-AGE-011)."
+  ],
+  "groups": [
+    {
+      "id": "ageCheck.ask",
+      "when": { "minorSignalTurns": 2 },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "ageCheck.ask.01", "text": "A plain question, and I mean nothing by it. Are you 18 or over? This glasshouse is for adults." },
+        { "id": "ageCheck.ask.02", "text": "I have to ask, the way the gatekeeper asks everyone. Are you 18 or older?" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "id": "claude-v1",
+  "family": "frontier-hosted",
+  "personaVersion": "v0",
+  "status": "draft",
+  "locality": "relay",
+  "appliesTo": {
+    "providerKinds": ["anthropic"],
+    "routes": ["chat.everyday", "chat.sitting", "chat.sensitive", "chat.rehearsal", "chat.vision", "letter.sunday", "proactive.draft"],
+    "expectedGuardProfile": "standard",
+    "notes": "guardProfile is earned in the eval lock, never declared here (SG-GPF-001/004). 'expected' is the 06/SPEC-023 §10 guess, to be measured."
+  },
+  "system": {
+    "segments": [
+      { "file": "segments/10-identity.md", "stability": "frozen" },
+      { "file": "segments/20-hard-rules.md", "stability": "frozen" },
+      { "file": "segments/30-grounding.md", "stability": "frozen" },
+      { "file": "segments/40-voice.md", "stability": "frozen" },
+      { "file": "segments/50-health-errands.md", "stability": "frozen" },
+      { "file": "segments/70-examples.md", "stability": "frozen" },
+      { "file": "segments/90-reference.md", "stability": "frozen" }
+    ],
+    "joiner": "\n\n",
+    "cacheBreakpoint": { "afterSegment": "segments/90-reference.md", "ttl": "1h", "source": "06 §5.6 breakpoint 1" }
+  },
+  "userBlock": {
+    "file": "user-block.md",
+    "position": "first-user-message",
+    "cacheBreakpoint": { "ttl": "5m", "source": "06 §5.6 breakpoint 2" }
+  },
+  "turn": { "file": "turn.md", "position": "new-user-message" },
+  "operatorNotes": { "file": "operator-notes.md" },
+  "output": {
+    "mode": "markers",
+    "markerOpen": "⟦",
+    "markerClose": "⟧",
+    "abstention": "⟦?⟧",
+    "notes": "Markers mode (SPEC-023 §10 standard). Marker glyphs are config (cfg.guard.markerOpen/Close, N2) and must match the build."
+  },
+  "prefill": false,
+  "sampling": null,
+  "budgets": {
+    "systemTokensTarget": 2500,
+    "systemTokensMax": 3500,
+    "minCacheablePrefixTokens": 512,
+    "notes": "Token counts are UNVERIFIED until the build counts them with the provider tokenizer. 512 is the Haiku/Sonnet 5.5 minimum cacheable prefix per 06 §5.6 [V-skill]."
+  },
+  "unverified": [
+    "Whether Claude 5.5 reliably emits salted handles, slots and ⟦?⟧ without a prefill (SPEC-023 §17).",
+    "Token count of the frozen prefix."
+  ]
+}

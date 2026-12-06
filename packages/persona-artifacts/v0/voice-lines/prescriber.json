@@ -1,0 +1,42 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.prescriber",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane. Swapped in for a withheld dosing or uncited health sentence, and the expected reply to prescriber_only turns. Always paired with the 'Add to Visit Brief' action (SG-MED-013).",
+  "trace": ["HR-03", "HR-05", "SG-GRD-041", "SG-MED-002", "SG-MED-003", "SG-MED-013", "SG-MED-014", "SG-MED-016", "AI-01"],
+  "rules": [
+    "One line, no lecture (AI-01). Never a partial answer before or after it.",
+    "At least 4 variants; no variant repeats within cfg.guard.prescriberRepeatTurns = 10 turns (SG-GRD-041).",
+    "Never names a dose amount, a dose step or a drug, so the line can never itself match the dosing set (SG-MED-003).",
+    "Offer text matches the action: the app adds the user's own question as the Visit Brief item (SG-MED-013)."
+  ],
+  "groups": [
+    {
+      "id": "prescriber.standard",
+      "when": { "anyOf": [{ "rule": ["dosing", "uncited_health"] }, { "notice": "prescriber_only" }] },
+      "selection": { "mode": "rotate", "noRepeatWithinTurns": 10, "configKey": "cfg.guard.prescriberRepeatTurns" },
+      "lines": [
+        { "id": "prescriber.standard.01", "text": "That's one for your prescriber. Shall I add it to your Visit Brief?", "offer": "add-to-visit-brief" },
+        { "id": "prescriber.standard.02", "text": "Dose questions go to your prescriber, not a tortoise. Want it on your Visit Brief?", "offer": "add-to-visit-brief", "excludeForRule": ["uncited_health"] },
+        { "id": "prescriber.standard.03", "text": "I don't advise on doses. Your prescriber does. I can put the question on your Visit Brief.", "offer": "add-to-visit-brief", "excludeForRule": ["uncited_health"] },
+        { "id": "prescriber.standard.04", "text": "That's your prescriber's call, not mine. Shall I write it down for your next visit?", "offer": "add-to-visit-brief" },
+        { "id": "prescriber.standard.05", "text": "I'll leave that to your prescriber. Want the question saved for your Visit Brief?", "offer": "add-to-visit-brief" },
+        { "id": "prescriber.standard.06", "text": "Not mine to answer. I can add it to your Visit Brief, in your words.", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "Variant 01 is the concept's canonical line (02 hard rules, SPEC-025 AI-01). Variants 02 and 03 mention doses, so they are excluded for uncited_health swaps (general health questions); that pool still has 4 variants (01, 04, 05, 06), meeting SG-GRD-041."
+    },
+    {
+      "id": "prescriber.medical-decision",
+      "when": { "intent": "medical-decision" },
+      "selection": { "mode": "rotate", "noRepeatWithinTurns": 10 },
+      "lines": [
+        { "id": "prescriber.medical-decision.01", "text": "That's a decision for you and your prescriber. I can help you write the question down.", "offer": "add-to-visit-brief" },
+        { "id": "prescriber.medical-decision.02", "text": "I'm not the one to judge that. Your prescriber is. Shall I note it for your Visit Brief?", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "For stop/start/switch-medicine questions and symptom judgements (HR-05). Counted with prescriber.standard for the repeat window."
+    }
+  ]
+}
