@@ -5,7 +5,7 @@
  * - Claude entries are built and contract-tested with fixtures but stay `enabled: false` until the founder
  *   says "ready" (zero spend). Their capability values are UNVERIFIED placeholders that
  *   scripts/sync-anthropic-caps.ts (W3) regenerates from the Models API.
- * - `ollama-local` is the default dev brain (founder override): qwen3:8b Q4 (~5.2 GB) fits an 8 GB RTX 4070
+ * - `ollama-local` is the default dev brain (founder override): qwen3.5:4b Q4 (3.3 GB) fits fully on the 8 GB RTX 4070
  *   with a 16k context. Model choice is config, UNVERIFIED on the founder's machine; swap freely in dev.
  */
 import { MODEL_KEYS } from '@slowglass/contracts';
@@ -96,7 +96,7 @@ export const RELAY_MODELS: readonly ProviderModel[] = [
   {
     modelKey: MODEL_KEYS.ollamaLocal,
     provider: ProviderKind.parse('ollama'),
-    providerModelId: 'qwen3:8b',
+    providerModelId: 'qwen3.5:4b',
     caps: {
       ...TEXT_BASE,
       locality: 'self-hosted',
