@@ -42,10 +42,12 @@ RIG_NAME = "SG_Rig"
 SCUTE_PROP = "sg_scute"  # custom property on each scute object: 1..13
 ID_STEP = 16  # ID map: red = scute index * 16 / 255; 0 = not a scute (rim, seams)
 
-# Part ids and back-to-front order. Must match docs/design/SPEC-021-hollis-rig (§6.4 parts table).
+# Part ids in back-to-front order. Must match docs/design/SPEC-021-hollis-rig/design.md §2. The shell is one part:
+# its colour comes from the tone map + ID map at runtime (rim and seams are ID 0). Accessories render from their own
+# collections (accessories.blend), not from this list.
 PARTS = [
     "contact_shadow", "leg_back_far", "leg_front_far", "tail", "neck",
-    "leg_back_near", "leg_front_near", "shell_value", "shell_rim",
+    "leg_back_near", "leg_front_near", "shell",
     "head", "jaw", "eye_white", "pupil", "lid_lower", "lid_upper",
 ]
 
