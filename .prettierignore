@@ -5,3 +5,6 @@ coverage/
 # Docs are hand-formatted prose (research docs and PLAN.md are not edited by agents).
 *.md
 **/__snapshots__/**
+.claude/
+# toMatchFileSnapshot output must stay byte-exact
+packages/contracts/schemas/

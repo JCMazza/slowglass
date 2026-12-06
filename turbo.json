@@ -1,15 +1,16 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "ui": "stream",
+  "globalDependencies": ["tsconfig.base.json", "pnpm-lock.yaml"],
   "tasks": {
     "typecheck": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["src/**", "config/**", "tsconfig.json", "package.json", "../../tsconfig.base.json"],
+      "inputs": ["src/**", "config/**", "tsconfig*.json", "vitest.config.ts", "package.json"],
       "outputs": []
     },
     "test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["src/**", "config/**", "vitest.config.ts", "package.json", "__snapshots__/**"],
+      "inputs": ["src/**", "config/**", "schemas/**", "vitest.config.ts", "package.json"],
       "outputs": []
     }
   }
