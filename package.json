@@ -1,0 +1,47 @@
+{
+  "name": "slowglass",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": ">=10.16.0 <11"
+  },
+  "scripts": {
+    "verify": "pnpm run --silent verify:static && turbo run typecheck test",
+    "verify:static": "pnpm gen:check && pnpm format:check && pnpm lint && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace && pnpm lint:fixtures",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "eslint --max-warnings 0 .",
+    "lint:fixtures": "tsx scripts/check-lint-fixtures.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "depcruise": "depcruise apps packages relay scripts --config .dependency-cruiser.cjs",
+    "knip": "knip",
+    "gen": "tsx scripts/gen-ownership.ts && tsx scripts/gen-adapters.ts",
+    "gen:check": "tsx scripts/gen-ownership.ts --check && tsx scripts/gen-adapters.ts --check",
+    "spec:lint": "tsx scripts/spec-lint.ts",
+    "spec:trace": "tsx scripts/spec-trace.ts",
+    "test:scripts": "vitest run --root scripts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "catalog:",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "eslint-plugin-check-file": "^3.3.2",
+    "eslint-plugin-functional": "^10.0.1",
+    "knip": "^6.50.0",
+    "lefthook": "^2.3.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.12",
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "catalog:",
+    "yaml": "^2.9.1",
+    "zod": "catalog:"
+  }
+}

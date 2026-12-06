@@ -1,0 +1,20 @@
+# O-owned (06 §11.3). Workspace layout follows the canonical tree in 06 §11.1.
+packages:
+  - apps/*
+  - packages/*
+  - relay
+
+# Supply-chain hygiene (STANDARDS §9, M0 brief): a release must be 24 h old before it can be installed.
+minimumReleaseAge: 1440
+# Only these packages may run install scripts.
+onlyBuiltDependencies:
+  - esbuild
+  - lefthook
+
+catalog:
+  zod: ^4.6.7
+  typescript: ~6.0.3
+  vitest: ^5.1.2
+  fast-check: ^4.11.0
+  '@fast-check/vitest': ^0.6.1
+  '@types/node': ^24.0.0

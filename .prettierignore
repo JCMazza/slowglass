@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+node_modules/
+.turbo/
+coverage/
+# Docs are hand-formatted prose (research docs and PLAN.md are not edited by agents).
+*.md
+**/__snapshots__/**
