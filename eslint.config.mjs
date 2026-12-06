@@ -69,6 +69,7 @@ export default defineConfig([
     '**/node_modules/**',
     '**/.turbo/**',
     '**/coverage/**',
+    '**/.wrangler/**', // wrangler dev/deploy bundles and local state
     '**/dist/**',
     'docs/**',
     `${FIXTURE}**`, // linted on purpose by scripts/check-lint-fixtures.ts

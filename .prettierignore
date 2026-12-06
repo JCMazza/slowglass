@@ -8,3 +8,4 @@ coverage/
 .claude/
 # toMatchFileSnapshot output must stay byte-exact
 packages/contracts/schemas/
+.wrangler/

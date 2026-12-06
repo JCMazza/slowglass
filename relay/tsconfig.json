@@ -1,4 +1,8 @@
 {
+  // Relay: workerd runtime types (no DOM, no Node). Tests also get the cloudflare:test module types.
   "extends": "../tsconfig.base.json",
-  "include": ["src/**/*.ts", "config/**/*.ts"]
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["src/**/*.ts", "config/**/*.ts", "vitest.config.ts"]
 }

@@ -19,8 +19,8 @@
     "format:check": "prettier --check .",
     "depcruise": "depcruise apps packages relay scripts --config .dependency-cruiser.cjs",
     "knip": "knip",
-    "gen": "tsx scripts/gen-ownership.ts && tsx scripts/gen-adapters.ts",
-    "gen:check": "tsx scripts/gen-ownership.ts --check && tsx scripts/gen-adapters.ts --check",
+    "gen": "tsx scripts/gen-ownership.ts && tsx scripts/gen-adapters.ts && tsx scripts/gen-l0.ts",
+    "gen:check": "tsx scripts/gen-ownership.ts --check && tsx scripts/gen-adapters.ts --check && tsx scripts/gen-l0.ts --check",
     "spec:lint": "tsx scripts/spec-lint.ts",
     "spec:trace": "tsx scripts/spec-trace.ts"
   },

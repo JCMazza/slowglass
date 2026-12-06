@@ -21,7 +21,7 @@
       "project": ["src/**/*.ts"]
     },
     "relay": {
-      "entry": ["src/index.ts", "src/routes/*.ts", "src/do/*.ts", "src/**/index.ts", "config/*.ts"],
+      "entry": ["src/routes/*.ts", "src/do/*.ts", "src/**/index.ts", "config/*.ts"],
       "project": ["src/**/*.ts", "config/**/*.ts"]
     }
   }
