@@ -476,7 +476,7 @@ NetInfo.configure({
 });
 // NetInfo is used for link events only: isConnected, type, details.cellularGeneration, and the Android validated hint.
 
-// packages/platform/net/connectivity.ts: Connectivity.probe(), single-flight, both platforms
+// apps/mobile/src/platform/net/connectivity.ts: Connectivity.probe(), single-flight, both platforms
 async function probe(signal: AbortSignal): Promise<Reach> {
   const r = await fetch(`${RELAY_ORIGIN}/v1/health`, { method: 'GET', cache: 'no-store',
     signal: AbortSignal.any([signal, AbortSignal.timeout(cfg.net.probe.timeoutMs)]) });
