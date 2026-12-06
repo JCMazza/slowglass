@@ -1,5 +1,21 @@
 # Slowglass — build plan (premium AI companion for GLP-1 users, iOS + Android)
 
+## Amendments (2026-12-06) — these override the plan body below
+Founder decisions made after approval. Where the body below says Supabase/Postgres, accounts, Rive, GitHub Pro or server-side memory, read the amended design instead.
+
+| # | Amendment | Normative doc |
+|---|---|---|
+| A1 | **Local-first, no accounts.** Encrypted on-device SQLite (SQLCipher + FTS5 + vectors), keys in Keychain/Keystore, local notifications, user-owned E2E backup (Keepsake + Spare Key). A stateless Cloudflare Worker relay to the LLM stores no content. Supabase is dropped. Local only where it doesn't make the app weaker; parity is shown feature by feature. | `docs/research/06-local-first-architecture.md` |
+| A2 | **Privacy consent and policy in-app:** consent flows naming the active AI provider (Apple 5.1.2(i)), MHMDA consent, a local consent ledger, privacy centre, export, erase, report message. Telemetry is opt-in. | `docs/specs/privacy-and-consent.md`, `docs/legal/privacy-policy-draft.md` |
+| A3 | **Free-first and zero spend until "ready".** Skia + Reanimated cutout rig replaces Rive. No GitHub Pro (merge guard instead). Free tiers only. Android emulator for testing. Ollama local model in dev. Paid items wait for the founder's go: Apple $99, Google $25, real LLM spend, and the recommended Workers Paid ($5/mo) and custom domain at launch. | 06 §9, §12 |
+| A4 | **Model-agnostic AI.** One `ModelProvider` port; one adapter per provider (Claude default, other APIs, on-device, Ollama/self-hosted fine-tunes, VLMs); capability descriptors, route table, fallback chains, eval-gated swaps. | 06 §4, ADR 0010 |
+| A5 | **Rate limiting without hurting users.** Attestation (App Attest / Play Integrity) plus anonymous install IDs and token buckets. Limits apply at session admission with session grace and turn leases. A global spend breaker. Crisis turns are exempt via a bounded safety bucket. No load balancer needed. | 06 §5 |
+| A6 | **Spec-driven engineering.** Specs before code; STANDARDS (Result/error taxonomy, boundaries, logging, modularity); ALGORITHMS (data structures, complexity and budgets per hot path). | `docs/engineering/*` |
+| A7 | **Humane gamification, "Keeping":** Tending, The Long Shell, Cabinet, Almanac, Winter Rest. Rings are laid by time, not per shot. A reward contract is enforced in CI. | `docs/research/07-gamification-keeping.md` |
+| A8 | **Anti-hallucination and guardrails:** grounding in the local ledger, a claim checker, a curated health library, injection defences, output validators. **Connectivity resilience and friendly errors:** offline mode, outbox, resumable streams, a plain-language error catalogue. | `docs/specs/guardrails-and-grounding.md`, `docs/specs/connectivity-and-errors.md` |
+| A9 | **Workstreams and merge order revised** (W1–W6 ownership, frozen interfaces). M0 brief with founder overrides. | 06 §11, `docs/research/06-m0-brief.md` |
+| A10 | **Autonomous, bounded execution.** The orchestrator starts sessions without asking. Each session covers one slice with explicit done criteria and ends with a PR and a report. | `CLAUDE.md` |
+
 ## Context
 The user shared a Builder Cult teardown (PDF + YouTube video dJjf5mP-vN4) of **Tolan**, an AI-companion app (an alien on a planet) making ~$890K/mo on iPhone. The teardown's own clone was rule-based and iOS-only. The user wants something much better and smarter, premium (not "AI slop"), with deep customization, agentic but safe "errands", and a different audience and theme. It must be built with proper engineering, automated tests and CI/CD, for iOS + Android, and be production/launch-ready.
 
