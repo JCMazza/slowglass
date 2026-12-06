@@ -136,6 +136,9 @@ A small Victorian conservatory you tend together. The glass stands for the brand
    - A banned-words list, enforced by a check on every reply.
    - Topic boundaries, each set to Never, Only if I raise it, or Fine.
    - Every version is numbered and can be rolled back.
+   - **Safety limits (SPEC-023 SG-GRD-038–040):**
+     - Crisis-resource terms (988, 741741, 911, "crisis line") can't be set as banned words or topic boundaries. The form refuses them with a plain inline explanation.
+     - Pushback has a minimum (2) on harm topics: restriction, purging, compensatory exercise and dose changes. Hollis always disagrees plainly with a plan that could hurt you.
 10. **Visits (v1.1 voice, v1.2 video).** "Come sit in the glasshouse."
     - Live captions and push-to-talk.
     - A "hold on" grace window so he never talks over you.
@@ -143,14 +146,14 @@ A small Victorian conservatory you tend together. The glass stands for the brand
     - A spoken AI disclosure at the start of every call.
     - Video shows Hollis on his bench under the lamp, filmed with a 16mm-film look.
 
-Also in v1, not counted in the ten: an off-the-record chat toggle, and a post-chat receipt ("I noted 3 things", with undo).
+Also in v1, not counted in the ten: an off-the-record chat toggle, and a post-chat receipt ("I noted 3 things", with undo). Text pasted into the composer becomes a pasted-text chip reading "Pasted text. Hollis will read it as something you shared." It has an **"I wrote this"** toggle that treats the text as the user's own typing; injection checks and the memory write gate still apply (SPEC-023 SG-INJ-004/020).
 
 ### Customization system (deep, premium, never ugly)
 **Rule:** *infinite combinations, zero ugly ones.* Every option is hand-made and illustrator-vetted. Claude **never generates pixels.**
 
 | Layer | What the user controls |
 |---|---|
-| **1. Who he is** (Temperament Studio) | **Identity:** name, pronouns, and how he addresses you (name, nickname or nothing). **Sliders, each with a live sample line:** Dry↔Warm, Brisk↔Unhurried, Pushback 0–4, Wordiness, Formality, Humour, Science depth ("just tell me" to "show me the study"). **Style:** swearing (off, mirror me, on); emoji off by default. **Rules:** House Rules, banned words, topic boundaries. **Interests:** 2 pet interests from 12 (moss, sea shanties, Victorian murder trials…), so he is never just a mirror. Every version is saved and can be rolled back. |
+| **1. Who he is** (Temperament Studio) | **Identity:** name, pronouns, and how he addresses you (name, nickname or nothing). **Sliders, each with a live sample line:** Dry↔Warm, Brisk↔Unhurried, Pushback 0–4, Wordiness, Formality, Humour, Science depth ("just tell me" to "show me the study"). **Style:** swearing (off, mirror me, on); emoji off by default. **Rules:** House Rules, banned words, topic boundaries (crisis-resource terms can't be banned or bounded, and Pushback has a floor of 2 on harm topics; SPEC-023 SG-GRD-038–040). **Interests:** 2 pet interests from 12 (moss, sea shanties, Victorian murder trials…), so he is never just a mirror. Every version is saved and can be rolled back. |
 | **2. What he looks like** | **Species:** one rig in v1, with more species patterns as re-skins later (Hermann's, Leopard, Indian Star, Radiated, Red-footed, Sulcata). **Shell:** 13 individually paintable scutes from illustrator-vetted palettes (data-bound colour fills in Rive); you choose the ring palette, but rings themselves are earned, never bought or edited. **Accessories:** about 30 illustrator-credited objects (reading spectacles, a hand-knit scarf in your colour, a straw hat, a gardener's apron, a brass bell). |
 | **3. Where he lives** | **Structure:** glasshouse style (Victorian iron, Japanese timber, Nordic oak), ironwork colour, floor tiles, and the view outside (Cornish coast, Yorkshire moor, Brooklyn rooftops, high desert, Kyoto moss garden, orchard). **Plants:** which plant each ritual grows (a lemon tree instead of the fig). **Bench:** objects on the bench. **Keepsakes:** any Pressed memory can become a hand-painted object from a library of about 60, engraved with your words ("the lemon from my first good week"). Tap it to reopen the memory. Keepsakes are earned from your life and can't be bought. |
 | **4. How he reaches you** | Note frequency (0–2 a day), quiet hours, Shot Day, widget style, a Live Activity, and notification tone. |

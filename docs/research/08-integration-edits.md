@@ -1,5 +1,7 @@
 # Integration edits from guardrails/connectivity specs (pending orchestrator)
 
+Status: **applied 2026-12-06**. All 34 edits are in their target docs. Notes: the privacy-spec item (SG-CRS-008) is recorded as pending owner and safety-reviewer approval, as the edit asks. The PLAN.md items are recorded in the Amendments table only (A8, A11); the plan body is unchanged. The "A7 crisis output check" item is applied to ALGORITHMS H1 (output check) and decision A7.
+
 - **docs/research/06-local-first-architecture.md** — §4.2 ports: Add the GuardrailPipeline port (it wraps any ModelProvider and leaves ModelProvider unchanged), the ClaimVerifier port (default rule-only) and the MemoryWriteGate port. Add the Connectivity port (current/subscribe/probe/reportOutcome; probe = direct fetch GET /v1/health with a body check, not NetInfo).
 - **docs/research/06-local-first-architecture.md** — §4.2 ModelRequest.continuation: Replace {partialText, contSig} with Continuation v2 {text, cuts, seq, ck, exp, withheld: [start,end][], labelPrior?}. text must equal the relay-emitted raw_tail, never display text. Raise the cap from 4k to 12k chars (founder decision F9). Continuations apply to markers-mode turns only; strict/schema turns are re-issued fresh.
 - **docs/research/06-local-first-architecture.md** — §4.2 OperatorNote: Add `late_delivery{writtenAtIsoLocal[]}` and `go_on`. A `go_on` step carries only the text the Guard released as history.
