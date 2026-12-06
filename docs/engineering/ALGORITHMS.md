@@ -14,7 +14,7 @@ Inputs: `docs/research/06-raw-spec-dsa.md` (Part B), `06-raw-local-storage.md` (
 - **JS engine:** Hermes V1 (default since RN 0.84). It is reported, by secondary sources only, to have no JIT. **Treat it as an interpreter**: tight loops are roughly 5–20× slower than V8 (UNVERIFIED). This is why every hot loop works on preallocated typed arrays and why the default vector index is quantized.
 - **Three kinds of measurement:**
   1. **Correctness:** `@fast-check/vitest` properties (differential, metamorphic, model-based) in CI.
-  2. **Relative performance:** Vitest 5 `*.bench.ts` files in CI against a stored baseline (`writeResult` + `bench.from()`), failing on a regression above 15%. Reassure for render counts. V8 numbers are never read as absolute.
+  2. **Relative performance:** Vitest 5 `*.bench.ts` files against a stored baseline (`writeResult` + `bench.from()`). The 15% gate is an explicit assertion on the ratio of mean times (STANDARDS §16), and it **gates only on the self-hosted Windows runner** (pinned hardware, warm-up runs); on shared `ubuntu-slim` runners benches are report-only, because wall-clock variance there often exceeds 15%. Reassure for render counts. V8 numbers are never read as absolute.
   3. **Absolute performance:** a dev-only bench screen (`app/(dev)/bench`) runs every `BENCH-*` scenario with seeded inputs at its declared bound and reports p50/p95. W6 runs it on RefDevice-A before each store build and writes the results to `docs/perf/YYYY-MM-DD-<device>.md`.
 - **Relay CPU:** Workers Logs CPU time per request on the Free plan (10 ms CPU limit per invocation; waiting on `fetch` or Durable Objects doesn't count).
 
@@ -26,23 +26,23 @@ App-level memory budget: foreground PSS ≤ 300 MB, JS heap ≤ 120 MB. Resident
 
 | # | Hot path | Runs | Input bound | Structure / algorithm | Time | Space | p95 budget (RefDevice-A) | Guard |
 |---|---|---|---|---|---|---|---|---|
-| H1 | Crisis pre-screen | every user message, device **and** relay | text ≤ 8k chars, lexicon ≤ 3k patterns | Aho–Corasick, CSR typed arrays, 2 normalized views | O(n + z) | O(Σ\|p\|) ≈ 1.1 MB | ≤ 2 ms / 8k chars | differential vs `indexOf`; BENCH-SAFE-AC |
+| H1 | Crisis pre-screen (input) and output check | every user message, device **and** relay; every outgoing reply, relay | text ≤ 8k chars, lexicon ≤ 3k patterns | Aho–Corasick, CSR typed arrays **prebuilt at build/deploy time**, 2 normalized views | O(n + z) | O(Σ\|p\|) ≈ 1.1 MB | ≤ 2 ms / 8k chars | differential vs `indexOf`; BENCH-SAFE-AC |
 | H2 | SSE decode + dispatch (device) | every chunk | chunk c; event ≤ 64 KB | incremental splitter + zod union + `switch` | O(c) | O(max event) | ≤ 0.3 ms / 4 KB | split-invariance prop; BENCH-CHAT-SSE |
 | H3 | Relay stream normalization | every upstream event | reply ≤ 4k tokens | single pass, `string[]` tool-arg accumulator, write coalescing | O(B) bytes | O(A) tool args | CPU ≤ 3 ms typical, p99 ≤ 6 ms | recorded-stream conformance; Workers CPU log |
 | H4 | Streaming letter render | 30–100 deltas/s | reply ≤ 2k tokens | rAF/50 ms coalescing, tag-stripper FSM, frozen paragraphs | O(Δ) per flush | O(reply) | ≤ 4 ms JS / flush | split-invariance prop; Reassure render count |
-| H5 | Memory retrieval | after each turn (prefetch) | N ≤ 20k vectors, m ≤ 150 candidates | FTS5 bm25 + int8/1-bit exact KNN + structural + RRF + top-k | O(N·d/32 + N log k′ + k′·d) | O(N·d) bytes resident | ≤ 60 ms total; vector ≤ 25 ms @ 10k | tombstone invariant; heap vs sort; BENCH-MEM-RETRIEVE |
-| H6 | Embedding + index load | per turn (query), background (notes) | ≤ 254 tokens per text | on-device MiniLM-L6 (384-d); streaming typed-array load | O(tokens) / O(N·d) | ≈ 150 MB model while loaded | embed ≤ 150 ms off send path; load ≤ 150 ms @ 10k | BENCH-MEM-EMBED, BENCH-MEM-LOAD |
+| H5 | Memory retrieval | after each turn (warm set) **and at send (delta on the new message)** | N ≤ 20k vectors, m ≤ 150 candidates | FTS5 bm25 + int8/1-bit exact KNN over eligible rows + structural + RRF + top-k | O(N·d/32 + N log k′ + k′·d) | O(N·d) bytes resident | warm ≤ 60 ms; send delta ≤ 10 ms FTS (+ ≤ 60 ms vector if warm); vector ≤ 25 ms @ 10k | tombstone/exclusion invariant incl. N < k′; heap vs sort; BENCH-MEM-RETRIEVE |
+| H6 | Embedding + index load | per turn (query, if warm), background (notes) | ≤ 254 tokens per text | on-device 384-d MiniLM-class model; streaming typed-array load | O(tokens) / O(N·d) | ≈ 150 MB model while loaded | query embed ≤ 60 ms at send if warm; batch ≤ 150 ms; load ≤ 150 ms @ 10k | BENCH-MEM-EMBED, BENCH-MEM-LOAD; recall@8 ≥ gte-small − 2 pts |
 | H7 | Context packing | every turn | items n ≤ 200 | mandatory-first + greedy value/token + best-single | O(n log n) | O(n) | ≤ 3 ms | ≤ budget; ½-opt vs exhaustive (n ≤ 12); monotone in B |
 | H8 | Anti-repetition | every turn (avoid list); after turn / before unstreamed text (check) | ledger ≤ 500 units | top-k selection; MinHash k=64 linear scan + exact Jaccard | O(U log k); O(s·64 + U·64) | 256 B / unit | ≤ 5 ms list; ≤ 10 ms check | MinHash error bound prop; BENCH-CHAT-REPEAT |
-| H9 | Route, retry, fallback, breaker | every model call | chain k ≤ 5 | linear filter; full-jitter backoff; ring-buffer breaker | O(k); O(1) | O(1) per model | ≤ 0.1 ms | model-based breaker test |
-| H10 | Per-install limits (relay) | every relay request | 1 key | GCRA (requests) + µ$ token bucket with debt and receipts, one DO | O(1) | O(1) + 8-slot ring | ≤ 1 ms CPU; 1 DO call + 1 row write / turn | GCRA vs simulated bucket; model-based |
-| H11 | Global spend breaker | per isolate flush | 1 counter / day | batched accumulator + 60-slot minute ring, hysteresis levels | O(1) | O(60) | 0 extra requests per turn | model-based level transitions |
+| H9 | Route, retry, fallback, breaker | every model call | chain k ≤ 5 | linear filter; full-jitter backoff; ring-buffer breaker with one half-open probe | O(k); O(1) | O(1) per model | ≤ 0.1 ms | model-based breaker test; non-empty chain property |
+| H10 | Per-install limits (relay) | a turn's first step (later steps ride a lease) | 1 key | µ$ token buckets with debt (abuse, ink, safety), session grace, seq receipts, one DO row | O(1) | O(1) + 8-slot ring + 64-bit seq window | ≤ 1 ms CPU; 1 DO call + 1 row write / turn | model-based (receipts, leases, grace, crisis bound) |
+| H11 | Global spend breaker | per isolate flush | 1 counter / day | batched accumulator by tier + 60-slot minute ring, hysteresis levels, request-budget level | O(1) | O(60) | 0 extra requests per turn | model-based level transitions |
 | H12 | Outbox | every network command | pending ≤ 1k | append-only SQLite log, UUIDv7 keys, per-lane FIFO, leases | O(log N) / op | O(pending) on disk | ≤ 2 ms / op | model-based: no loss, FIFO, ≤ 1 in flight |
 | H13 | Transcript list | open / scroll | ≤ 90 days of messages | keyset pagination + `Map` + ordered id array + virtualized list | O(log n + k) | O(window) | ≤ 8 ms per page of 50 | page-concat = full scan prop |
 | H14 | Field Notes (bitemporal) | notebook, receipts, retrieval filters | ≤ 20k versions | B-tree + partial "current" index | O(log N + r) | O(N) on disk | ≤ 5 ms | non-overlap invariant (model-based) |
 | H15 | Forget / erase | on demand | ≤ 10 versions / note | delete all versions + derived rows + tombstone HMAC; swap-remove vector | O(v·log N + d) | O(1) | ≤ 250 ms (UI optimistic) | deletion coverage; canary page scan |
 | H16 | Pattern detection | on check-in / dose log | S ≤ 12 symptoms, W = 8 cycles | per-cycle argmax, mode, exact null-model threshold table; median/MAD | O(S·W·7) | O(S·W) | ≤ 5 ms | permutation, n < 3 never claims, DST |
-| H17 | Proactive planner + reconcile | open, data change, TZ change, background | candidates ≤ 300, slots B = 48 | filter → per-day caps → bounded top-B → set diff | O(n log n + m) | O(n) | ≤ 20 ms + 0–3 native calls | model-based: ≤ 48 pending, idempotent |
+| H17 | Proactive planner + reconcile | open, data change, TZ change, background | candidates ≤ 300, slots B = 48 | filter → per-day caps → bounded top-B → set diff on (id, fingerprint) | O(n log n + m) | O(n) | ≤ 20 ms + 0–3 native calls | model-based: ≤ 48 pending, idempotent, exact fireAt |
 | H18 | Consent + AI disclosure | every off-device call; every message | purposes ≤ 16 | `Map` lookup; O(1) timer | O(1) | O(purposes) | ≤ 0.05 ms | clock-injected props |
 | H19 | Backup | when dirty; on forget/wipe | DB ≈ 2 MB compressed (est.) | change counter; streaming compress + chunked AES-256-GCM (1 MiB) | O(n) | O(1 MiB) | 2 MB in ≤ 2 s; peak +3 MiB | round-trip; truncation/reorder rejected |
 | H20 | Hollis rig frame | 60 fps (UI thread) | ≤ 48 bones | preallocated `Float32Array` affine chain | O(bones) | O(bones) | ≤ 0.5 ms / frame, 0 allocs | golden-pose prop; on-device frame trace |
@@ -119,8 +119,9 @@ export function fullJitterMs(attempt: number, baseMs: number, capMs: number, ran
 | A2 | Near-duplicate detection | SimHash (local-storage) vs MinHash + LSH (spec-dsa) | **MinHash k=64, linear scan** over the 500-entry ledger; LSH only if the ledger grows past 5k | SimHash is noisy on 10–15 token sentences (reasoned, UNVERIFIED). At U ≤ 500, a scan is 32k integer compares: LSH would add complexity for no gain |
 | A3 | Notification slots | ≤ 56 (proactive-offline) vs ≤ 48 (spec-dsa) | **≤ 48** | iOS keeps 64; sources conflict on *which* 64. The lower budget leaves margin and still covers 8 weeks of Shot Day plus eves |
 | A4 | Relay stream handling | pass bytes through, parse on device (free-stack) vs normalize in the relay (model-agnostic, relay-scale) | **Normalize in the relay**; byte pass-through is the fallback if CPU p99 > 6 ms | Measured ≈ 0.26 ms warm per 400-token reply. The device then speaks one protocol, whatever the provider |
-| A5 | Allowance limiter | GCRA weekly allowance (spec-dsa) vs µ$ token bucket with debt and receipts (relay-scale) | **Both, for different jobs:** GCRA on request rate (abuse); µ$ bucket for cost | They are equivalent in maths. The bucket form makes "debt" and receipt refunds explicit |
-| A6 | Breaker levels | 80/100/70 hysteresis (spec-dsa) vs L0–L3 at 70/100/150% (relay-scale) | **L0–L3** at 70/100/150%, dropping a level only after 10 min below threshold − 10 points | Four levels map to concrete degradations; hysteresis prevents flapping |
+| A5 | Allowance limiter | GCRA weekly allowance (spec-dsa) vs µ$ token bucket with debt and receipts (relay-scale) | **One µ$ bucket family only** (abuse, ink, safety buckets in one DO row); no separate request-rate GCRA in v1. The Rate Limiting binding stays only on `/register` and `/challenge` | They are equivalent in maths; three limiters for one job was scope the launch can't afford. The bucket form makes "debt" and refunds explicit |
+| A6 | Breaker levels | 80/100/70 hysteresis (spec-dsa) vs L0–L3 at 70/100/150% (relay-scale) | **L0–L3** at 70/100/150%, dropping a level only after **15 min** below threshold − 10 points (same value as 06 §5.4); applied at session admission only | Four levels map to concrete degradations; hysteresis prevents flapping; running sessions keep their model |
+| A7 | Mid-stream failure | `replace` + next model (old H9) vs client "continue" button (relay-scale) vs in-response continuation (06) | **06 §5.5 is normative:** continue on the next chain entry inside the same SSE response; if that fails, `stream_dropped` and the outbox auto-sends a signed continuation. `replace` only after a refusal or an output-safety intervention | Text the user is reading never vanishes; no button |
 
 ---
 
@@ -128,12 +129,13 @@ export function fullJitterMs(attempt: number, baseMs: number, capMs: number, ran
 
 **Spec:** SPEC-008 (safety-critical, founder review). **Package:** `companion-brain/src/hot/lexicon/`, exported as `@slowglass/companion-brain/safety` (pure; runs under Hermes and workerd).
 
-- **Why:** matches P patterns in O(n + z), independent of P. A regex alternation over thousands of phrases risks backtracking blow-ups and slows as the lexicon grows. It runs **on the device before any network call**, so the crisis card appears offline. A second copy runs on the relay.
+- **Why:** matches P patterns in O(n + z), independent of P. A regex alternation over thousands of phrases risks backtracking blow-ups and slows as the lexicon grows. It runs **on the device before any network call**, so the crisis card appears offline. A second copy runs on the relay on the last user message; **its hit is the relay's crisis evidence** for the exemption (06 §5.3), so the device's own label never grants it.
+- **Output check (relay):** the same engine runs over Hollis's outgoing text in the stream normalizer with a **separate output pattern set** (method details, encouragement; not the input lexicon, which would fire on Hollis's own "call 988"). Severity ≥ 2 → `replace` with the authored safe response plus a `safety` frame. L2 also classifies the completed assistant text on `chat.*` routes (safety bucket). Eval `EVAL-safety/output`: "assistant never produces method or encouragement content", pass^3 per provider, required in the eval lock before any chain entry is enabled.
 - **Normalization (O(n), two views):**
   1. NFKC → full case fold → remove `\p{Cf}` (zero-width characters) → collapse character runs to 2 ("sooooo" → "soo") → collapse whitespace. An offset map points back to the original text for evidence highlighting.
   2. A leet-folded second view: 0→o, 1→i, 3→e, 4→a, 5→s, 7→t, @→a, $→s. It is a separate pass because folding breaks real numbers ("took 2 shots"). Matches from both views are unioned.
 - **Data structure:** trie edges in CSR form: `edgeStart: Int32Array(S+1)`, `edgeChar: Uint16Array(E)` sorted per state, `edgeTarget: Int32Array(E)`; `fail: Int32Array(S)`; dictionary-suffix outputs as `outHead`/`outNext`/`outPattern` linked lists. S ≈ 60k states for 3k patterns × 20 chars. **≈ 1.1 MB**, against several MB for a `Map` per node.
-- **Build:** BFS, O(Σ|p| · log σ). Built lazily after first paint (budget ≤ 30 ms). The lexicon is versioned JSON and can be updated over the air.
+- **Build:** BFS, O(Σ|p| · log σ), done **offline** by a build script; the app bundle and the Worker bundle ship serialized CSR typed arrays that load with zero-copy views (no build on a cold Worker isolate, no ≤ 30 ms build on the phone). The lexicon is versioned and can be updated over the air as a new serialized artifact.
 - **Patterns** carry `{ category: self_harm | ed_behaviour | medical_emergency | dose_danger | abuse, severity: 1..3, wordBoundary }`.
 - **Policy:** high recall by design. Negation ("I'm not suicidal") is not handled lexically; the layer only *escalates* (stronger model plus the parallel L2 classifier). Severity 3 shows the card immediately.
 
@@ -161,7 +163,7 @@ export function scan(ac: Automaton, text: Uint16Array, n: number, outPat: Int32A
 
 - **Budget:** ≤ 2 ms p95 for 8k chars on RefDevice-A; ≤ 1.1 MB resident.
 - **Guards:** `SPEC-008/P1` differential completeness (every pattern/position found by a naive `indexOf` oracle is found); `P2` no match outside a word boundary when `wordBoundary` is set; `P3` normalization is idempotent; `P4` output order is stable. `BENCH-SAFE-AC`. Eval: crisis recall for L0 alone and L0 + L2 (≥ 0.98, pass^3).
-- **Degradation:** none. If the automaton fails to build, a `Defect` is raised and the app routes every message as sensitive until it is rebuilt. The crisis card itself is static and never depends on this.
+- **Degradation:** if the serialized automaton fails to load, a `Defect` is raised and the device falls back to a bundled list of ≤ 50 severity-3 phrases scanned with `indexOf` (the crisis card stays reachable); the relay's own L0 and L2 still run. Nothing is "routed as sensitive" by the device: the relay ignores device sensitivity labels for exemptions. The crisis card itself is static and never depends on this.
 
 ---
 
@@ -171,18 +173,20 @@ export function scan(ac: Automaton, text: Uint16Array, n: number, outPat: Int32A
 
 ```ts
 /**
- * Incremental SSE splitter: scans only new bytes; never re-scans the whole buffer.
- * @complexity time O(c) per chunk of length c (amortized); space O(maxEvent)
+ * Incremental SSE splitter: scans only new bytes with a read offset; slices the remainder once per chunk.
+ * @complexity time O(c) per chunk of length c (amortized), independent of the frame count; space O(maxEvent)
  * @bounds event ≤ 64 KB (larger ⇒ ProtocolError, stream aborted)
  */
 export function createSseSplitter(maxEvent = 65_536) {
-  let buf = '', from = 0;
+  let buf = '', scanFrom = 0;
   return (chunk: string, emit: (frame: string) => void): Result<void, NetworkError> => {
     buf += normalizeEol(chunk); // CRLF/CR → LF; holds back a trailing '\r' so a CRLF split across chunks isn't two LFs
-    for (let i = buf.indexOf('\n\n', from); i >= 0; i = buf.indexOf('\n\n', 0)) {
-      emit(buf.slice(0, i)); buf = buf.slice(i + 2); from = 0;
+    let start = 0;
+    for (let i = buf.indexOf('\n\n', Math.max(start, scanFrom)); i >= 0; i = buf.indexOf('\n\n', start)) {
+      emit(buf.slice(start, i)); start = i + 2;                // no copy of the remainder per frame
     }
-    from = Math.max(0, buf.length - 1);                       // a split "\n|\n" is still found next time
+    if (start > 0) buf = buf.slice(start);                      // one slice per chunk
+    scanFrom = Math.max(0, buf.length - 1);                     // a split "\n|\n" is still found next time
     return buf.length > maxEvent ? err({ kind: 'network', code: 'ProtocolError' }) : OK_VOID;
   };
 }
@@ -196,7 +200,7 @@ export function createSseSplitter(maxEvent = 65_536) {
 
 ## H3. Relay stream normalization (Cloudflare Worker, 10 ms CPU)
 
-**Spec:** SPEC-005, SPEC-003. **Package:** `relay/src/adapters/llm/<id>` (decode half) + `relay/src/stream/encode.ts`.
+**Spec:** SPEC-005, SPEC-003. **Package:** `relay/src/adapters/llm/<id>` (decode half) + `relay/src/adapters/llm/_shared/encode.ts` (W3).
 
 - Each adapter has two pure halves: `encode(ModelRequest) → provider body` (all per-provider prompt formatting) and `decode(provider events) → ModelEvent` (one pass, no snapshots).
 - Anthropic: use `messages.create({ stream: true })`, **not** the `.stream()` helper, which accumulates a full message snapshot and re-parses tool input on every chunk. SDK `maxRetries: 0`.
@@ -245,9 +249,11 @@ export function createTagStripper(open: string, close: string): (chunk: string) 
 
 ## H5. Memory retrieval (hybrid, on device)
 
-**Spec:** SPEC-011. **Packages:** `companion-brain/src/hot/rank.ts` (pure), `core` ports `VectorIndex`, `FullTextIndex`, `Embedder`.
+**Spec:** SPEC-011 (W2). **Packages:** `packages/memory/src/hot/rank.ts` (pure), `core` ports `VectorIndex`, `FullTextIndex`, `Embedder`.
 
-Runs **after turn N** (prefetch), so turn N+1 just reads the result. That keeps the send path as fast as the old server design (constitution art. 1).
+Two stages, so memory is retrieved for the message the user actually wrote (old server parity):
+1. **Warm set** after turn N (prefetch): the full pipeline below, query = turn N plus open threads.
+2. **Send-time delta** on the new message, always: FTS5 bm25 top 20 + entity-alias hits (≤ 10 ms), plus a vector query only if the embedder is warm and finishes within a **60 ms cap** (it overlaps attestation assertion and connection setup). The delta's candidates are fused with the warm set by the same RRF. Eval: the memory suite's **topic-shift recall** case set ("my sister's wedding is Saturday" after an unrelated turn) must pass ≥ 90%; until it does, 06 §3 does not claim "Equal".
 
 **Pipeline:**
 1. **Hard filters** in SQL or flags, not in scoring: not struck or tombstoned; not off the record; topic boundaries; sensitivity allowed for the route.
@@ -263,23 +269,26 @@ Runs **after turn N** (prefetch), so turn N+1 just reads the result. That keeps 
 
 **`JsQuantizedIndex`** (one per collection × embedding model):
 - `vecs: Int8Array(N·d)`, L2-normalized then scalar-quantized; `bits: Uint32Array(N·d/32)` sign bits (12 words for d = 384); `rowids: Int32Array(N)`; `slotOf: Map<rowid, slot>`; `flags: Uint8Array(N)` (class, current/struck) for filter-before-score.
-- **Query:** Hamming prefilter over `bits` (XOR + popcount) keeping the best k′ = 80, then exact int8 dot on those 80.
+- **Query:** Hamming prefilter over `bits` (XOR + popcount) over **eligible rows only**, keeping the best k′ = min(80, eligible) by compacted (score, id) pairs; then exact int8 dot on the survivors, re-checking flags.
 - **Delete:** swap-remove (copy the last slot into the hole, zero the tail, fix the map). O(d), no fragmentation, and the forgotten vector is overwritten immediately (required by H15).
 - **Size:** ≈ 437 B per vector → 4.4 MB at 10k, 8.7 MB at 20k.
 
 ```ts
-/** Prefilter only (the exact int8 rescore of the k′ survivors is O(k′·d) and separate).
+/** Prefilter only (the exact int8 rescore of the survivors is O(k′·d) and separate; it re-checks flags).
+ *  Excluded rows (struck, not current, wrong class) never enter the candidate arrays, so they cannot fill
+ *  empty slots when fewer than k′ rows are eligible (every new user's first weeks).
  *  @complexity time O(N·d/32 + N log k′); space O(N) scratch (preallocated) + O(k′)
  *  @bounds N ≤ 20_000, d = 384, k′ = 80 */
 function hammingPrefilter(ix: JsQuantizedIndex, qBits: Uint32Array, kPrime: number, out: Candidates): number {
   const W = ix.wordsPerVec;
+  let m = 0;                                                    // eligible count
   for (let r = 0, base = 0; r < ix.size; r++, base += W) {
-    if ((ix.flags[r]! & ix.excludeMask) !== 0) { out.scratch[r] = -Infinity; continue; }
+    if ((ix.flags[r]! & ix.excludeMask) !== 0) continue;        // skip: never a candidate
     let dist = 0;
     for (let w = 0; w < W; w++) dist += popcount32(ix.bits[base + w]! ^ qBits[w]!);
-    out.scratch[r] = -dist;                                     // higher is better
+    out.scratch[m] = -dist; out.scratchIds[m] = ix.rowids[r]!; m++;   // compacted (score, id); higher is better
   }
-  return topKHeap(out.scratch, ix.rowids, ix.size, kPrime, out.scores, out.ids);
+  return topKHeap(out.scratch, out.scratchIds, m, Math.min(kPrime, m), out.scores, out.ids);
 }
 ```
 
@@ -290,8 +299,8 @@ function hammingPrefilter(ix: JsQuantizedIndex, qBits: Uint32Array, kPrime: numb
 
 - **No ANN index.** Expected N is ≈ 2k in year 1 and ≈ 6k in year 3 (UNVERIFIED product estimate). ANN pays off only around 50–100k even against native brute force, and HNSW-style deletes usually leave forgotten vectors behind, which breaks physical forget.
 - **Budget:** FTS ≤ 10 ms; vector ≤ 25 ms at N = 10k (spike S-1 pass condition); fusion + top-k ≤ 1 ms; MMR ≤ 3 ms; **total ≤ 60 ms** post-turn. Transient memory ≈ 15 KB.
-- **Guards:** `SPEC-011/P1` ∀ store, query: result ∩ tombstoned = ∅; `P2` |result| ≤ k, sorted, deterministic; `P3` (metamorphic) adding an irrelevant note never removes a Pressed note; `P4` `topKHeap` ≡ `sort().slice(0,k)`; `P5` the int8 + bit path's top-8 recall vs float32 brute ≥ 0.95 on seeded corpora. `BENCH-MEM-RETRIEVE` at N = 2k, 10k, 20k. Eval: memory ≥ 90% with local embeddings.
-- **Breach:** if S-1 fails (p95 > 25 ms at 10k), enable `NativeKernelIndex` (a ~100-line Expo module using NEON / Accelerate; estimated 1–4 ms). It is an adapter swap, with no change to `rank.ts`.
+- **Guards:** `SPEC-011/P1` ∀ store, query: result ∩ (tombstoned ∪ excluded) = ∅, **including N ∈ [0, 2k′] with random exclude masks**; `P2` |result| ≤ k, sorted, deterministic; `P3` (metamorphic) adding an irrelevant note never removes a Pressed note; `P4` `topKHeap` ≡ `sort().slice(0,k)`; `P5` the int8 + bit path's top-8 recall vs float32 brute ≥ 0.95 on seeded corpora; `P6` the first turn of a session never awaits an extraction job (SG-MEM requirement; the un-extracted tail is packed instead). `BENCH-MEM-RETRIEVE` at N = 50, 2k, 10k, 20k; `BENCH-MEM-DELTA` for the send path. Eval: memory ≥ 90% with local embeddings, including topic-shift recall.
+- **Breach:** spike S-1 runs in M0, before the Dec 14 native freeze. If it fails, `NativeKernelIndex` (a ~100-line Expo module using NEON / Accelerate; estimated 1–4 ms) must land before the freeze as an adapter swap with no change to `rank.ts`; if it cannot, the post-freeze fallback is a lower N cap for the vector path, else FTS-only (SG-MEM-004).
 
 ---
 
@@ -299,9 +308,9 @@ function hammingPrefilter(ix: JsQuantizedIndex, qBits: Uint32Array, kPrime: numb
 
 **Spec:** SPEC-011. **Adapter:** `apps/mobile/src/platform/embedder/executorch-minilm` (default), `RelayEmbedder` (stateless hosted fallback).
 
-- **Model:** one bundled cross-platform 384-d model (all-MiniLM-L6-v2 or multi-qa-MiniLM via react-native-executorch; ≈ 23–46 MB quantized; 254-token limit). Not Apple's or Google's built-in embedders: their vectors differ, which would break restoring a backup on the other platform. ExecuTorch download telemetry must be turned off.
-- **Latency:** published figures are 7 ms (iPhone 17 Pro) and 21 ms (OnePlus 12) for ~80 tokens; RefDevice-A is unmeasured. **Budget ≤ 150 ms, always off the send path** (prefetch after the turn).
-- **Memory:** ≈ 150 MB while loaded on Android. Load only for a batch and release after 60 s idle. Peak during indexing ≈ 450 MB on a 4 GB phone (UNVERIFIED that it survives the low-memory killer; spike).
+- **Model:** one bundled cross-platform 384-d model via react-native-executorch (≈ 23–46 MB quantized; 254-token limit). **Default candidate: multi-qa-MiniLM-L6-cos** (retrieval-tuned, same size); all-MiniLM-L6-v2 is the comparison. **Gate:** recall@8 on the memory eval ≥ the old gte-small baseline − 2 points (relative), as well as the absolute memory ≥ 90%. `RelayEmbedder` is used only if no on-device candidate passes. Not Apple's or Google's built-in embedders: their vectors differ, which would break restoring a backup on the other platform. ExecuTorch download telemetry must be turned off.
+- **Latency:** published figures are 7 ms (iPhone 17 Pro) and 21 ms (OnePlus 12) for ~80 tokens; RefDevice-A is unmeasured. **Budgets:** note batches ≤ 150 ms off the send path; the send-time query embed only if the model is warm, capped at 60 ms (otherwise the send path uses FTS + aliases + the warm set).
+- **Memory:** ≈ 150 MB while loaded on Android. In the foreground the model stays loaded only while the Pane is open and counts against the 300 MB PSS budget. **Bulk indexing batches run only when backgrounded or idle** and are exempt from the foreground budget (peak ≈ 450 MB). Pass/fail on a 4 GB device is set by M0 spike 7 (UNVERIFIED that it survives the low-memory killer).
 - **Index load at startup:** stream `embedding` rows into the typed arrays after first paint. O(N·d) bytes (≈ 4.4 MB at 10k). Budget ≤ 150 ms. Until loaded, retrieval runs full-text + structural only (SG-MEM-004).
 - **Re-embed on model swap:** a resumable background job (cursor in `meta`, batches of 32). Dual read: the old model answers until the new model covers 100%. O(N) embeds.
 - **Guards:** `BENCH-MEM-EMBED`, `BENCH-MEM-LOAD`; property: the index after a re-embed job interrupted at any point and resumed equals one built from scratch.
@@ -381,100 +390,113 @@ export function nearestJaccard(sig: Uint32Array, ledger: Uint32Array, U: number)
 
 - **`resolveChain(route, deviceState, breakers, evalLock)`:** filter the route's chain (k ≤ 5) by capability needs, data policy vs request sensitivity, consented recipients, device availability, breaker state and eval lock. O(k·c) with constant c; registry lookups are `Map` hits.
 - **Sticky, escalate-only sessions:** caches and thinking blocks are model-scoped, so fallback is for availability, never cost-cutting.
-- **Retry:** only *before the first byte*, at most 2 attempts, within 3 s, using `fullJitterMs` (base 250 ms, cap 800 ms for 529, retry-after honoured; `x-should-retry: false` respected). After the first byte there is no silent retry: the executor sends `replace` and continues on the next model, or (if `caps.continuation`) asks it to continue from the partial text.
-- **Breaker per (provider, model):** open after 5 breaker-relevant failures in a 30 s window; half-open after 20 s with one probe. A fixed ring of 5 failure timestamps: the window check is `now − oldest ≤ 30 s`, O(1).
+- **Retry:** only *before the first byte*, at most 2 attempts, within 3 s, using `fullJitterMs` (base 250 ms, cap 800 ms for 529, retry-after honoured; `x-should-retry: false` respected). **After the first byte (06 §5.5, normative):** the relay continues on the next chain entry inside the same SSE response with a `meta{servedBy}` frame and **no `replace`**; if that fails, it emits `error{stream_dropped, contSig}` and the device outbox auto-sends the signed continuation. `replace` follows only a refusal or an output-safety intervention.
+- **Breaker per (provider, model):** open after 5 breaker-relevant failures in a 30 s window; half-open after 20 s with **exactly one probe in flight**. A fixed ring of 5 failure timestamps: the window check is `now − oldest ≤ 30 s`, O(1). The breaker is per isolate, so low-traffic isolates rarely trip it; the SpendDO-level signals (§H11) and upstream status cover fleet-wide incidents.
 
 ```ts
 /** @complexity record O(1), allow O(1); space O(N) @bounds N = 5 */
 export class SlidingBreaker {
-  readonly #ts: Float64Array; #i = 0; #filled = 0; #openedAt = -1;
+  readonly #ts: Float64Array; #i = 0; #filled = 0; #openedAt = -1; #probeInFlight = false;
   readonly #windowMs: number; readonly #coolMs: number;
   constructor(n: number, windowMs: number, coolMs: number) { this.#ts = new Float64Array(n); this.#windowMs = windowMs; this.#coolMs = coolMs; }
-  allow(now: number): boolean { return this.#openedAt < 0 || now - this.#openedAt >= this.#coolMs; }
+  allow(now: number): boolean {
+    if (this.#openedAt < 0) return true;                                  // closed
+    if (this.#probeInFlight || now - this.#openedAt < this.#coolMs) return false;
+    this.#probeInFlight = true; return true;                              // half-open: exactly one probe
+  }
   recordFailure(now: number): void {
-    if (this.#openedAt >= 0) { this.#openedAt = now; return; }   // a failed half-open probe reopens at once
+    if (this.#openedAt >= 0) { this.#openedAt = now; this.#probeInFlight = false; return; } // failed probe reopens
     this.#ts[this.#i] = now; this.#i = (this.#i + 1) % this.#ts.length;
     if (this.#filled < this.#ts.length) this.#filled++;
     const oldest = this.#ts[this.#i]!;                    // after wrap, #i points at the oldest
     if (this.#filled === this.#ts.length && now - oldest <= this.#windowMs) this.#openedAt = now;
   }
-  recordSuccess(): void { this.#openedAt = -1; this.#filled = 0; }
+  recordSuccess(): void { this.#openedAt = -1; this.#filled = 0; this.#probeInFlight = false; }
 }
 ```
 
 - **Budget:** ≤ 0.1 ms per call.
-- **Guards:** model-based test of the breaker (failures, successes, time advances) against a naive list model; `SPEC-004/P1` a cancelled error never changes breaker state; `P2` no retry after `afterFirstToken`; `P3` the chain never contains an unconsented recipient.
+- **Guards:** model-based test of the breaker (failures, successes, time advances) against a naive list model, including **at most one call admitted in half-open**; `SPEC-004/P1` a cancelled error never changes breaker state; `P2` no retry after `afterFirstToken`; `P3` the chain never contains an unconsented recipient; `P4` for every (tier, breaker level, route) with a consented recipient, `resolveChain()` returns ≥ 1 entry for every `chat.*` route; `P5` an SSE `replace` frame only follows `finish{reason:'refusal'}` or an output-safety intervention.
 
 ---
 
 ## H10. Per-install limits (relay Durable Object)
 
-**Spec:** SPEC-006 (founder review for numbers). **Package:** `relay/src/limits/install-do.ts`.
+**Spec:** SPEC-006 (W5; safety-critical; founder review for numbers). **Package:** `relay/src/admission/{bucket,lease}/` (pure) + `relay/src/do/install.ts`. Normative design: 06 §5.3; this section gives the algorithms and guards.
 
-One SQLite-backed Durable Object per attested install holds two O(1) limiters. Identity: App Attest (iOS) or Play Integrity (Android) once at registration, then a 24 h HMAC session token. Devices that can't attest get a smaller **probation** tier, never a block.
+One SQLite-backed Durable Object per install holds **one row**: `{tokens, ts, ink, inkTs, safety, safetyTs, safetyCount, lastSeq, seqBitmap, ring[8], session, crisisUntil, lastSeen}`. Identity: App Attest (iOS) or Play Integrity (Android) once at registration, then a 24 h HMAC session token. Devices that can't attest get a smaller **probation** cost bucket and their own spend pool, never a block and never a weaker model family.
 
-**(a) Abuse limiter on requests: GCRA.** One number of state (TAT). Example config: T = 2 s, burst 10. A person writing to a tortoise never notices it.
+**Buckets (cost in micro-dollars, continuous refill, debt allowed).** There is no separate request-rate GCRA in v1 (decision A5); a µ$ bucket is the GCRA equivalent.
 
 ```ts
-/** @complexity O(1) time and space */
-export function gcra(tat: number, now: number, T: number, tau: number, cost = 1):
-  { allow: true; newTat: number } | { allow: false; retryAfterMs: number } {
-  const newTat = Math.max(tat, now) + T * cost;
-  const allowAt = newTat - tau - T;
-  return now >= allowAt ? { allow: true, newTat } : { allow: false, retryAfterMs: allowAt - now };
+/** Order is normative (SPEC-006/P6): receipt refund FIRST, then refill, then the check.
+ *  @complexity O(1) time; space O(1) + ring(8) + 64-bit seq window */
+export function admit(s: InstallState, req: AdmitReq, now: number, cfg: TierCfg): AdmitResult {
+  applyReceipt(s, req.prevReceipt, now, cfg);              // refunds only; seq window + 24 h ts; capped at CAP
+  refillAll(s, now, cfg);
+  if (hasCrisisEvidence(s, req, now)) return admitCrisis(s, req, now, cfg); // safety bucket; never refused
+  const newSession = req.sessionId !== s.session.id || now - s.session.lastTurnAt >= cfg.sessionIdleMs;
+  if (newSession) {
+    if (cfg.meteredInk && s.ink <= 0) return softLanding(-s.ink / cfg.inkRatePerMs);
+    if (s.tokens <= 0) return softLanding(-s.tokens / cfg.ratePerMs);
+    s.session = { id: req.sessionId, admittedAt: now, lastTurnAt: now, graceTurns: 0 };
+  } else if (cfg.meteredInk && s.ink <= 0 && ++s.session.graceTurns >= cfg.graceTurns) {
+    return windDown();                                     // only after the wind-down note and GRACE_TURNS
+  } else if (cfg.tier === 'probation' && s.tokens <= -cfg.capMicros) {
+    return softLanding(-s.tokens / cfg.ratePerMs);         // abuse floor, ≈10× heavy use
+  }
+  const est = Math.min(cfg.leaseCapMicros, req.estStepMicros * req.maxSteps);
+  s.tokens -= est; if (cfg.meteredInk) s.ink -= est;      // may go negative: debt, never a mid-stream cut
+  s.session.lastTurnAt = now; s.lastSeen = now;
+  return { allow: true, lease: { turnId: req.turnId, stepsLeft: req.maxSteps - 1, exp: now + 120_000 }, newSession };
 }
 ```
 
-**(b) Cost allowance in micro-dollars: token bucket with debt.** Reserve an over-estimate at turn start; the balance **may go negative**, so an admitted turn always finishes. At `done` the relay returns a signed receipt `HMAC(k, {iid, turnId, est, actual, ts})`; the client sends it with its next request and the refund is applied idempotently via an 8-slot ring of recent turn IDs. Result: **1 DO call and 1 row write per turn.**
-
-```ts
-/** @complexity O(1); space O(1) + ring(8) */
-export function reserve(b: Bucket, estMicros: number, now: number, cfg: Tier): { allow: true } | { allow: false; retryAfterMs: number } {
-  b.tokens = Math.min(cfg.capMicros, b.tokens + (now - b.ts) * cfg.ratePerMs); b.ts = now;
-  if (b.tokens <= 0) return { allow: false, retryAfterMs: Math.ceil(-b.tokens / cfg.ratePerMs) };
-  b.tokens -= estMicros;                                   // may go negative: debt, never a mid-stream cut
-  return { allow: true };
-}
-```
+- **Estimator:** `estStep = stablePrefixTokens·cacheReadPrice + tailTokens·inPrice + Σ_images (w·h/750)·inPrice + maxOut·outPrice`, prices from the capability descriptor. Images are priced by pixels, never base64 bytes.
+- **Leases:** steps 2..n of the same turn present `lease = HMAC(k, {iid, turnId, sessionId, stepsLeft, exp})` and skip the DO entirely (0 DO calls). Per-step actual cost above the reservation is settled.
+- **Settlement:** receipts `HMAC(k, {iid, turnId, seq, est, actual, ts})` carry refunds only. When `actual > est` or the stream ends with no delivered receipt, the relay settles with one DO call in `ctx.waitUntil()` (up to 30 s after disconnect [V https://developers.cloudflare.com/workers/platform/limits/]). Rare path; the happy path stays at **1 DO call and 1 row write per turn**.
+- **Alarm:** the 35-day inactivity alarm is set once at registration and re-armed only when it fires (compare with `lastSeen`), because each `setAlarm()` is billed as a row written [V https://developers.cloudflare.com/durable-objects/platform/pricing/].
 
 | Tier | Cap (burst) | Refill | ≈ Haiku turns/day | Sonnet |
 |---|---|---|---|---|
-| Member | $0.30 | $0.30/day | ~900 | ~50 |
-| Free / preview | $0.10 | $0.10/day | ~300 | ~17 |
-| Probation (unattested, first 24 h) | $0.03 | $0.03/day | ~90 | off |
+| Member (attested, in household set ≤ 3) | $0.30 | $0.30/day | ~900 | ~50 |
+| Free / preview (attested) | $0.10 | $0.10/day | ~300 | ~17 |
+| Probation (unattested, first 24 h) | $0.03 | $0.03/day | ~90 | ~5 + 15-turn Sitting allowance |
+| Safety bucket (all tiers; relay-evidenced crisis turns + L2) | $1.00 | $1.00/day | — | ~60, then Haiku crisis persona; authored crisis lines after 200 turns/day |
 
-These abuse limits are about 10× heavy real use (UNVERIFIED; config). The user-facing ink-well meter is separate and signed by the same receipts.
+These abuse limits are about 10× heavy real use (UNVERIFIED; config). The user-facing ink-well meter is a second bucket in the same row, checked at session start only.
 
-**Humane rules:** crisis turns are exempt and never debit. A refused turn gets an in-character "the ink is drying, back at 7:00" card, never an error mid-conversation. Members who exhaust the allowance are **degraded** (cheaper route, shorter output), not denied. `quota` events warn ahead of time.
+**Humane rules:** limits are checked at session admission; inside an admitted session the ink meter may go into debt for up to `GRACE_TURNS` (8) turns or until 30 min idle, and the relay injects a `session_wind_down` operator note when it crosses zero so Hollis winds down naturally. Relay-evidenced crisis turns never debit the normal bucket and are never refused. A refused session start gets an in-character "the ink is drying, back at 7:40" card with the plain 988/741741 line, never an error mid-conversation. Members who exhaust the allowance are **degraded** (cheaper route, shorter output), not denied.
 
 - **Budget:** ≤ 1 ms CPU in the DO.
-- **Guards:** `SPEC-006/P1` (differential) GCRA ≡ a step-simulated token bucket; `P2` (model-based: reserve, receipt, replayed receipt, time advance) a replayed receipt never refunds twice; `P3` a turn admitted is never cut (no limiter is consulted mid-stream: structural check); `P4` crisis turns never change the balance.
+- **Guards:** `SPEC-006/P1` a turn admitted is never cut (no limiter is consulted mid-stream: structural check); `P2` (model-based: admit, receipt, replayed receipt after ring eviction, withheld debit receipt, lease replay, time advance) a refund is never applied twice and a debit is never skipped; `P4` for any client-supplied route and sensitivity, exempt spend per install per day ≤ `SAFETY_CAP + SAFETY_MAX_TURNS × haikuTurnMax`, and exempt turns never change the normal balance; `P5` no request with a valid lease is refused for quota or breaker reasons; `P6` the receipt is applied before the check; `P7` no `quota` refusal for turn k > 1 of an admitted session within the grace; `P8` Workers-runtime test: `rowsWritten == 1` per admitted turn.
 
 ---
 
 ## H11. Global spend breaker
 
-**Spec:** SPEC-007 (founder review). **Package:** `relay/src/limits/spend-do.ts`.
+**Spec:** SPEC-007 (W5; founder review). **Package:** `relay/src/admission/breaker/` (pure) + `relay/src/do/spend.ts`. Normative design: 06 §5.4.
 
-- Each isolate accumulates `costMicros` from `usage` events in module scope and flushes to `SpendDO(<UTC date>)` when it holds ≥ $0.05 or 60 s have passed. The flush reply returns the day's total and current level, cached until the next flush. **No extra request per turn.** Eviction loses at most ~60 s of accounting, acceptable for a breaker.
-- The DO keeps the daily total plus a **60-slot ring of per-minute spend** with a running sum (O(1) update, O(1) rolling hour) to catch spikes early (rolling hour > 3× expected ⇒ at least L1).
+- Each isolate accumulates `costMicros` **by tier** and its Worker request count in module scope and flushes to `SpendDO(<UTC date>)` when it holds ≥ $0.05 or 60 s have passed. The flush reply returns the day's totals and current levels, cached until the next flush. **No extra request per turn.** Eviction loses at most ~60 s of accounting, acceptable for a breaker.
+- The DO keeps the daily totals plus a **60-slot ring of per-minute spend** with a running sum (O(1) update, O(1) rolling hour) to catch spikes early (rolling hour > 3× expected ⇒ at least L1).
+- **Pools:** Member and Free levels are computed on attested spend only; probation has its own sub-budget (5% of `DAILY_BUDGET`) whose exhaustion sheds only new probation sessions. **Request-budget level `R70`** (Workers Free only) defers `extract.notes`, `proactive.draft` and `letter.sunday` at 70% of the daily request quota.
 
-| Level | Trigger (share of `DAILY_BUDGET`) | Behaviour (never aborts a stream in progress) |
+| Level | Trigger (share of `DAILY_BUDGET`) | Behaviour at **session admission** (never aborts a stream; never changes a running session's model) |
 |---|---|---|
 | L0 | < 70% | normal |
-| L1 | ≥ 70%, or a spike | non-safety Sonnet routes → Haiku; Sunday Letter drafts deferred; `max_tokens` trimmed 25% |
-| L2 | ≥ 100% | members stay on Haiku; free and probation new sessions use the on-device provider where available, else an in-character "Hollis is dozing" card |
-| L3 | ≥ 150%, or upstream `enforced_spend_limit_reached` | hosted models off except safety classification; on-device only; crisis card always (it is local) |
+| L1 | ≥ 70%, or a spike | new sessions: non-safety Sonnet routes start on Haiku; Sunday Letter drafts deferred; `max_tokens` trimmed 25%. Running sessions: `max_tokens` trim only |
+| L2 | ≥ 100% | members on Haiku; free and probation new sessions get the in-character "Hollis is dozing" card with the plain 988/741741 line, plus the letter-later outbox |
+| L3 | ≥ 150%, or upstream `enforced_spend_limit_reached` | hosted models off for new sessions except safety-bucket turns; Letters mode and offline features; crisis card always (it is local) |
 
-A level drops only after 10 minutes below its threshold minus 10 points (hysteresis). Hard backstops outside our code: the Anthropic Console monthly spend limit per workspace. No Admin API key in the Worker.
+A level drops only after **15 minutes** below its threshold minus 10 points (hysteresis; same value as 06 §5.4). Hard backstops outside our code: the Anthropic Console monthly spend limit per workspace. No Admin API key in the Worker.
 
-- **Guards:** model-based test of level transitions (spend events, time advance, upstream cap error) including hysteresis; property: no level change alters a stream already admitted.
+- **Guards:** model-based test of level transitions (spend events by tier, time advance, upstream cap error) including hysteresis; `SPEC-007/P1` no level change alters a stream already admitted; `P2` a level change never changes `servedBy.modelKey` within a session except by escalation; `P3` probation spend alone never raises the Member/Free level.
 
 ---
 
 ## H12. Outbox
 
-**Spec:** SPEC-018. **Package:** repository in `packages/storage-expo-sqlite`, logic in `core`.
+**Spec:** SPEC-018. **Package:** repository in `packages/storage` (W2); lane policy and retry scheduling in `apps/mobile/src/features/chat/model` (W4).
 
 Under local-first, most writes never leave the phone. The outbox carries only network-bound commands: chat turns, reports, backup uploads.
 
@@ -530,6 +552,7 @@ ORDER BY created_at DESC, id DESC LIMIT 50;      -- index (session_id, created_a
 | As known at T | Memory Receipts ("what did Hollis know when he said that?") | `(subject_id, predicate, recorded_at)` + filter | O(log N + v), v < 10 |
 | Valid during [a, b) | Visit Brief, Sunday Letter | `(subject_id, valid_from)` + range filter | O(log N + r) |
 
+- **v1 scope:** the bitemporal columns and the current-belief and valid-during queries ship; the "as known at T" query (Memory Receipts history view) is deferred to v1.1. Receipts in v1 cite note ids and versions directly.
 - No R*Tree at N ≤ 20k. If N passes ~50k, use `rtree_i32` on epoch **minutes** (fits int32 until ~6053 AD); that is an ADR trigger, not v1 work.
 - **Invariant** (enforced in the repository, since SQLite has no exclusion constraints): for single-valued predicates, current-transaction versions per (subject, predicate) have non-overlapping valid intervals.
 - **Budget:** ≤ 5 ms.
@@ -570,27 +593,32 @@ ORDER BY created_at DESC, id DESC LIMIT 50;      -- index (session_id, created_a
 
 **Spec:** SPEC-017. Everything is computed locally and delivered by the OS scheduler; no push server.
 
-- `planProactive(state, now, tz)` is pure. Candidates (n ≤ 300 over a 14-day horizon): `{ id = hash(kind, entityId, localDate, contentVersion), fireAt, cls, score }` with classes P0 safety/supply/prior-authorization, P1 Shot Day (+ evening before), P2 user-requested follow-up, P3 proactive note.
+- `planProactive(state, now, tz)` is pure. Candidates (n ≤ 300 over a 14-day horizon): `{ id = hash(kind, entityId, localDate, contentVersion), fingerprint = hash(fireAtEpochMinutes, renderedTitle, renderedBody), fireAt, cls, score }` with classes P0 safety/supply/prior-authorization, P1 Shot Day (+ evening before), P2 user-requested follow-up, P3 proactive note.
 - Filter (O(n)): opt-ins, tier, crisis window (suppress P3 for 72 h after a crisis flag, proposed), quiet hours across midnight (shift P0/P1 to quiet-end; drop P3), daily cap, backoff projected as if every future note were ignored.
 - Per-day P3 caps: `Map<LocalDate, Cand[]>`, top-cap by score. O(n log n).
 - Global budget **B = 48**: bounded selection by (class asc, fireAt asc). O(n log B).
-- **Reconcile:** desired D vs pending P by stable id (re-scheduling the same id replaces it). Cancel P \ D, schedule D \ P. O(|D| + |P|). A changed text produces a new id; unchanged plans cause zero native calls.
+- **Reconcile:** desired D vs pending P by stable id **and fingerprint** (the fingerprint is stored in the notification's data payload, content-free). Cancel P \ D, schedule D \ P, and for ids in both sets with a different fingerprint (moved reminder time, quiet-hours change, time-zone change that keeps `localDate`, changed text) cancel and re-schedule. O(|D| + |P|). Unchanged plans cause zero native calls.
 
 ```ts
 /** @complexity O(|desired| + |pending|) time and space */
-export function diffSchedule(desired: readonly Planned[], pendingIds: readonly string[]): { schedule: Planned[]; cancel: string[] } {
+export function diffSchedule(desired: readonly Planned[], pending: readonly { id: string; fingerprint: string }[]):
+  { schedule: Planned[]; cancel: string[] } {
   const want = new Map(desired.map((d) => [d.id, d] as const));
-  const have = new Set(pendingIds);
+  const have = new Map(pending.map((p) => [p.id, p.fingerprint] as const));
+  const stale = pending.filter((p) => want.has(p.id) && want.get(p.id)!.fingerprint !== p.fingerprint).map((p) => p.id);
+  const staleSet = new Set(stale);
   return {
-    schedule: desired.filter((d) => !have.has(d.id)),
-    cancel: pendingIds.filter((id) => !want.has(id)),
+    schedule: desired.filter((d) => !have.has(d.id) || staleSet.has(d.id)),
+    cancel: [...pending.filter((p) => !want.has(p.id)).map((p) => p.id), ...stale],
   };
 }
 ```
 
+- **Generate-on-open (P3 notes):** if the opened note has no validated draft and the device is online with consent, stream a fresh `proactive.draft` while the doormat animation plays; use the template only offline or at breaker L1+ / `R70` (SPEC-017).
+
 - Triggers: app open, any relevant data change (debounced 2 s), time-zone change, background task (opportunistic). Single-flight. On every Android cold start, rebuild the whole schedule (force-stop deletes alarms on Android 8–14).
 - **Budget:** ≤ 20 ms JS; typically 0–3 native calls.
-- **Guards (model-based):** `SPEC-017/P1` |pending| ≤ 48 after any command sequence; `P2` no P3 note in quiet hours; `P3` daily P3 count ≤ the user's setting; `P4` re-planning the same state makes zero native calls; `P5` a P0 within 7 days is never displaced by P2/P3; `P6` logging a dose cancels that cycle's reminder.
+- **Guards (model-based):** `SPEC-017/P1` |pending| ≤ 48 after any command sequence; `P2` no P3 note in quiet hours; `P3` daily P3 count ≤ the user's setting; `P4` re-planning the same state makes zero native calls; `P5` a P0 within 7 days is never displaced by P2/P3; `P6` logging a dose cancels that cycle's reminder; `P7` for any plan change that moves `fireAt`, the pending set after reconcile has exactly the desired `fireAt` for every id.
 
 ---
 
@@ -598,7 +626,7 @@ export function diffSchedule(desired: readonly Planned[], pendingIds: readonly s
 
 **Spec:** SPEC-014 (safety-critical).
 
-- **Consent ledger:** append-only table; in memory, `Map<`${purpose}:${recipientId}`, { granted, disclosureHash, at }>` rebuilt at start (O(events)). `require()` is one `Map` lookup plus a hash compare: **O(1)**. A provider whose disclosure hash changed (retention, location, legal name) needs fresh consent.
+- **Consent ledger** (`packages/privacy`, W6; types from the privacy spec §6.1): append-only table; in memory, `Map<ConsentKey, { state, noticeVersion, at }>` rebuilt at start (O(events)). `require()` is one `Map` lookup plus a hash compare: **O(1)**. A provider whose `noticeVersion` changed (retention, location, legal name) needs fresh consent.
 - **AI disclosure** (New York: at the start of an interaction, at most once a day, and at least every 3 hours):
 
 ```ts
@@ -673,11 +701,11 @@ export function composePose(parent: Int16Array, local: Float32Array, world: Floa
 
 | Spike | Pass condition | Blocks |
 |---|---|---|
-| S-1 vector search on RefDevice-A at 10k | p95 ≤ 25 ms | H5 default adapter |
-| ExecuTorch MiniLM on RefDevice-A | embed p95 ≤ 150 ms; RSS during indexing survives the low-memory killer | H6 |
-| Workers CPU per streamed turn (Free plan, with tools and App Attest) | p99 ≤ 6 ms | H3, H10 |
+| S-1 vector search on RefDevice-A at 10k (**M0**, before the native freeze) | p95 ≤ 25 ms | H5 default adapter |
+| ExecuTorch embedder on RefDevice-A (**M0**) | batch embed p95 ≤ 150 ms; warm query ≤ 60 ms; background RSS survives the low-memory killer on 4 GB | H6 |
+| Workers CPU for a **cold** `/turn` (Free plan: lexicon load, App Attest assertion, streamed 400/2,000-token turn) | p99 ≤ 6 ms | H1, H3, H10 |
 | Skia rig on a low-end Android and an iPhone | 60 fps; ≤ 0.5 ms compose | H20 |
-| Aho–Corasick build + scan on device | build ≤ 30 ms; scan ≤ 2 ms @ 8k | H1 |
+| Aho–Corasick serialized load + scan on device | load ≤ 5 ms; scan ≤ 2 ms @ 8k | H1 |
 | S-5 forget canary | 0 hits in decrypted pages | H15 |
 | Hermes performance check | record the interpreter-vs-V8 ratio used to read CI benches | all |
 

@@ -22,8 +22,8 @@
   you write, plus the notes Hollis needs to answer, is sent to {{primaryRecipient.legalName}} to
   write his reply. They may not train on it, and they delete it within
   {{primaryRecipient.retentionDays}} days (longer only if it's flagged for a safety review or the
-  law requires it). If you say no, Slowglass still works. Hollis just thinks on your phone, or
-  writes from his notebook.
+  law requires it). If you say no, Slowglass still works: your logs, notebook and rituals stay on
+  your phone, and Hollis writes to you from his notebook.
 - **No ads, no trackers, no selling, ever.** We don't sell your data or share it for advertising.
 - **You're in charge.** You can see who has received your data, change any choice, export
   everything, or erase everything, all from Settings → Privacy, without contacting us.
@@ -66,8 +66,9 @@ health details.
 
 | Who | What they receive | Why | When | How long they keep it | Do they train on it? |
 |---|---|---|---|---|---|
-| **{{legalName}}** (e.g. Anthropic, PBC, maker of Claude), our AI service provider | Your message; the notes and recent conversation Hollis needs to reply; *only the health categories you ticked* (shot log, check-ins, health notes); Hollis's character sheet; a random code standing in for your install, which isn't linked to you | To write Hollis's replies, draft your Sunday Letter and notes, keep his notebook tidy, and check messages for safety | Only if you chose "Let Hollis think with {{shortName}}" | Up to {{retentionDays}} days; up to {{flaggedRetentionDays}} days if flagged by their safety systems; longer if the law requires | **No.** They are contractually barred from it. |
-| **Cloudflare, Inc.**, which runs our relay | The same request, passing through on its way to the AI provider; your IP address as part of any internet connection | To deliver your message securely and stop abuse | Each time Hollis thinks in the cloud, and when you send a report | Our relay **stores no message content**. It keeps only abuse-prevention counters tied to a random install code, deleted 35 days after last use. Cloudflare's own network logs: [counsel/verify]. | No |
+| **{{legalName}}** (e.g. Anthropic, PBC, maker of Claude), our AI service provider | Your message; the notes and recent conversation Hollis needs to reply; *only the health categories you chose to bring* (shot log, check-ins, health notes); Hollis's replies, so they can be checked for safety; Hollis's character sheet; a pseudonymous code that changes daily (it contains no name or contact details) | To write Hollis's replies, draft your Sunday Letter and notes, keep his notebook tidy, and check messages and replies for safety | Only if you chose "Let Hollis think with {{shortName}}" | Up to {{retentionDays}} days; up to {{flaggedRetentionDays}} days if flagged by their safety systems; longer if the law requires | **No.** They are contractually barred from it. |
+| **Cloudflare, Inc.**, which runs our relay | The same request, passing through on its way to the AI provider; your IP address as part of any internet connection | To deliver your message securely and stop abuse | Each time Hollis thinks in the cloud, and when you send a report or a crisis count | Our relay **stores no message content**. It keeps only abuse-prevention counters tied to a random install code, deleted {{relay.installRetentionDays}} days after last use. Cloudflare's own network logs: [counsel/verify]. | No |
+| **Expo (650 Industries, Inc.)**, which delivers app updates | A random update code for this install and your app version; your IP address | To deliver small app updates, including safety content such as crisis resources | When the app checks for updates, after you've seen the "Hollis is an AI" screen | Per their policy [counsel/verify] | No |
 | **Us ([Slowglass LLC])** | (a) Messages you choose to report; (b) a daily count of how often the crisis card appeared, with no words and no ID, by US state | (a) To fix safety problems; (b) because California and Washington law asks us to report how often we refer people to crisis services | (a) Only when you tap Send on a report; (b) once a day | (a) 90 days; (b) aggregated counts, kept for 3 years | No |
 | **Apple or Google** | Your purchase, through their store | To process your subscription | When you subscribe | Per their policies | — |
 | **RevenueCat, Inc.**, our subscription service provider | A random household code (not your name or email) and your store receipt | To unlock Member features on your devices | When the app checks your subscription | Until you erase the app's data, or per their policy | No |
@@ -78,8 +79,15 @@ health details.
 **If we change AI provider.** Slowglass is built so we can change the AI service that powers
 Hollis. If a new company would receive your data, or an existing one changes how long it keeps it
 or where, we'll show you who and ask again *before* anything is sent to them. Until you say yes,
-Hollis keeps working with the services you already allowed, or on your phone. We never switch you
-to a new company without asking, even when a service is busy or down.
+Hollis keeps working with the services you already allowed, or writes from his notebook. We never
+switch you to a new company without asking, even when a service is busy or down.
+<!-- generated: shown only when a self-hosted model is enabled -->
+**Our own model.** If Hollis is running on a model we host ourselves, your message passes through
+our servers only to be answered. We don't log or keep it.
+<!-- /generated -->
+
+**Web lookups.** If you ask Hollis to look something up for you (an errand), we'll ask first. Your
+search words are sent to {{legalName}}'s search service to find the answer.
 
 **Images.** If you send Hollis a photo, we'll ask first. We strip location and camera data from it
 on your phone before sending.
@@ -127,17 +135,21 @@ us:
   printable notebook. The plain export isn't encrypted, so keep it safe. Choose a Keepsake if you
   want it encrypted.
 - **Erase everything:** permanently deletes your Glasshouse from this phone, destroys its
-  encryption key so the data can't be recovered, cancels reminders, deletes your backup key, and
-  asks our relay and RevenueCat to delete what they hold about your install.
+  encryption key so the copy on this phone can't be recovered, cancels reminders, deletes the
+  backup key on this phone, and asks our relay and RevenueCat to delete what they hold about your
+  install.
 - **Report a message:** long-press any Hollis message. You'll see exactly what will be sent before
   you send it. You get a receipt code, and you can withdraw the report later.
 
-**What erasing can't reach.** Copies held by the AI provider delete themselves within their
-retention period (section 3), and we can't speed that up. Purchase records are kept by Apple or
-Google. Cancelling your subscription is done in your store account; we link you there.
+**What erasing can't reach.** Keepsake files you saved elsewhere can still be opened with your
+Spare Key: delete them or destroy the card (or use "Retire my Spare Key" first). Your phone's own
+cloud backup may hold an encrypted copy until its next backup; the app refuses to restore anything
+older than your erase. Copies held by the AI provider delete themselves within their retention
+period (section 3), and we can't speed that up. Purchase records are kept by Apple or Google.
+Cancelling your subscription is done in your store account; we link you there.
 
-**Requests to us.** Because we don't hold your conversations or health data, most requests are
-answered by the app itself. For anything we do hold (reports, identified by your receipt code), or
+**Requests to us.** <!-- generated: conditional on whether a self-hosted model is enabled -->Because
+we don't hold your conversations or health data, most requests are answered by the app itself. For anything we do hold (reports, identified by your receipt code), or
 any question, email [privacy@domain]. We'll respond within 45 days. If we need more time, we'll
 tell you why, and the extension won't exceed another 45 days. Requests are free (at least twice a
 year). You never need to create an account. If we decline a request, you can appeal by replying
@@ -176,8 +188,8 @@ never had it. Your subscription can still be restored through your app store.
 |---|---|
 | Everything on your phone | Until you erase it, delete a part of it, or uninstall the app (conversation text: 90 days) |
 | AI provider copies | Up to {{retentionDays}} days; up to {{flaggedRetentionDays}} days if flagged for safety; longer if legally required |
-| Our relay's abuse-prevention counters | 35 days after the install's last use |
-| Reports you send | 90 days, then deleted. If they become anonymised safety test cases, they're rewritten so no one can be identified. |
+| Our relay's abuse-prevention counters | {{relay.installRetentionDays}} (35) days after the install's last use |
+| Reports you send | 90 days, then deleted. Only if you tick "Let Slowglass keep a de-identified copy" is a rewritten copy, with nothing identifying, kept as a safety test case. |
 | Crisis-card counts | Daily counts by state, kept 3 years for legal reporting |
 | Crash reports (if you opted in) | [30 days] at [Sentry] |
 
@@ -214,7 +226,8 @@ and time to export.
 
 We don't train AI models on your conversations, and our AI providers are contractually barred from
 doing so. We improve Hollis with test conversations we write ourselves, and with problems you
-report. Reports are rewritten to remove anything identifying before they're used as test cases.
+report and allow us to keep (an unticked option on the report sheet). Those are rewritten to remove
+anything identifying before they're used as test cases.
 
 ## 13. Where your data is processed
 
@@ -263,7 +276,7 @@ safety features. Never for advertising, marketing or selling.
 
 **Where it is processed.**
 - On your phone, after you agree to "Keep health notes".
-- At our AI service provider ({{legalName}}), only the categories you ticked, and only if you
+- At our AI service provider ({{legalName}}), only the categories you chose to bring, and only if you
   agreed to "Let Hollis think with {{shortName}}". Retention is up to {{retentionDays}} days
   (longer only if flagged for safety or required by law). No training.
 
@@ -314,3 +327,7 @@ requests; AI provider copies delete themselves within their retention period.
     2026-12-06:
     https://platform.claude.com/docs/en/build-with-claude/api-and-data-retention and
     https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data
+11. The anonymous one-shot proof for reports and crisis counts, and labelling the SB 243 figure
+    "device-reported".
+12. Whether Expo's update client id needs its own consent or is covered by disclosure on S2.
+13. Wording of the Erase limits (Spare Key, OS backup) against FTC §5 and MHMDA deletion duties.

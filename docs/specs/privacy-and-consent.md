@@ -1,9 +1,12 @@
 ---
-id: SPEC-PRV            # O assigns the final SPEC-0xx number when specs/ lands
+id: SPEC-014            # backlog SPEC-014 (consent, recipients, disclosure) absorbs this spec; erase/export parts are cross-referenced by SPEC-015
 title: Privacy, consent, age assurance, data rights and store privacy labels
 status: proposed
-owner: W4 (screens) · W3 (router gate) · W2 (ledger tables) · W5 (erase/backup/relay calls) · W6 (policy, web, store forms)
-reviewers: [O, human-if: safety|paywall, privacy-counsel]
+safety_critical: true   # consent, disclosure, erase, age gate, crisis carve-outs (separate test author required)
+systems: [app, relay, Router, ledger, exporter, eraser, Planner]
+areas: [CNS, AGE, AID, POL, SET, LED, EXP, ERS, BAK, TEL, RPT, CRS, LBL]   # registered in SPEC-PROCESS §3
+owner: W4 (screens) · W3 (router gate, crisis output check) · W2 (ledger tables, backup targets) · W5 (relay endpoints, erase relay calls) · W6 (consent ledger logic in packages/privacy, policy, web, store forms)
+reviewers: [O, human, privacy-counsel]
 adrs: [ADR-0007 errors-as-values (proposed), ADR-0009 consent-keyed-to-data-recipient (to write)]
 flags: [prv_pseudonymize_v1 (off), bak_icloud_drive_target (off), tel_diagnostics (user opt-in)]
 date: 2026-12-06
@@ -49,8 +52,11 @@ crisis help, and must make Hollis neither dumber nor ruder.
 | D4 | **iOS: the app never writes health data to iCloud by itself.** The v1 backup is a user-started, encrypted Keepsake file sent through the share sheet. The automatic iCloud Drive snapshot target is behind `bak_icloud_drive_target`, **off** until counsel or App Review confirms that ciphertext is allowed. | Apple 5.1.3(ii): apps "may not store personal health information in iCloud" [V, guidelines read 2026-12-06]. | Conflict between 06-raw-backup-sync (automatic iCloud Drive snapshot) and 06-raw-privacy-compliance. The key and `household_id` may go to iCloud Keychain: they are random secrets, not health information. |
 | D5 | **Android OS backup is opt-in.** The app writes the encrypted snapshot into the backup-included folder only while `backup.os` is granted, and declares `disableIfNoEncryptionCapabilities="true"`. | Data stays out of Google's cloud unless it is end-to-end encrypted, and even then only with the user's opt-in. | 06-raw-backup-sync allowed `false`; we take the stricter setting. |
 | D6 | **Telemetry is off by default.** No crash or analytics SDK is initialised until the user opts in. Before that, errors go to an on-device 256-entry ring buffer that the user can view and share by hand. | Founder requirement 2, and Apple's "Product Improvement Programs" optional-disclosure criteria [V]. | PLAN.md had PostHog funnels and Sentry always on. |
-| D7 | **The content-free crisis tally is sent even when cloud AI is declined.** It is disclosed on the "Hollis is an AI" screen (S2). | SB 243 §22603 annual reporting [S]. Without it, local-only users would be under-counted. | Open question 06-privacy §11.6. Counsel must confirm. |
-| D8 | **Install attestation is lazy.** The relay registers the install only at the first cloud call or first report, never at app launch. | No identifier leaves the phone for users who stay local, which keeps Device ID "optional" on Play. | 06-raw-relay-scale registered at install. |
+| D7 | **The content-free crisis tally is sent even when cloud AI is declined.** It is disclosed on the "Hollis is an AI" screen (S2). It carries an anonymous one-shot proof (iOS DeviceCheck token; Android Play Integrity standard request with `requestHash = sha256(body)`) that the relay verifies and discards, a plausibility clamp (`count ≤ 20` per daily submission) and a per-IP WAF rule. The SB 243 figure is labelled "device-reported". | SB 243 §22603 annual reporting [S]. Without it, local-only users would be under-counted; without a proof, anyone could inflate the counts. | Open question 06-privacy §11.6. Counsel must confirm. |
+| D8 | **Install attestation is lazy but prepared.** The relay registers the install only at the first cloud call (after S4), never at app launch. Content-free preparation happens earlier: the key is generated locally and the identifier-free challenge fetched at S2, and the Play Integrity provider is warmed. Reports and tallies from users who never register use the anonymous one-shot proof (D7). | No relay identifier leaves the phone for users who stay local, which keeps Device ID "optional" on Play; the first Sitting reply stays fast. | 06-raw-relay-scale registered at install. |
+| D11 | **There is no on-device generative Hollis in v1** (06 §0.5, normative). Declining or losing cloud AI means Letters mode. A future `chat.local` route needs its own spec, a pass^3 safety eval, an eval-lock record and a policy bump. | Same Friend Pledge, safety thresholds, Apple FM acceptable use. | Earlier drafts of this spec, STANDARDS §14 and ALGORITHMS H11 promised one. |
+| D12 | **Launch-time dependencies must not leak identifiers before disclosure.** `expo-updates` sends an `EAS-Client-ID` header on each update check (reported from `expo/expo` source; re-verify on SDK 58), so the first update check waits until S2 has been shown, and S2 and the inventory disclose it (Expo as update-delivery processor). RevenueCat is configured only when the paywall first opens; S0 shows a static price plate. | Keeps SG-CNS-001 true without cutting safety-content OTA updates for users who decline cloud AI. | Review finding against SG-CNS-001/D8. |
+| D13 | **Health context is its own onboarding step with two equal-weight choices**, not small unticked boxes inside the cloud-consent screen. | A user who misses tiny boxes would get a Hollis who doesn't know their shot day, which is the core value. No pre-ticks still applies. | Earlier S4 layout. |
 | D9 | **The age gate always runs.** The OS signal is preferred. On iOS below 26, `requestAgeRangeAsync` returns a synthetic `lowerBound: 18` [V, Expo docs], so we treat that as "no signal" and ask for date of birth. | Prevents a silent bypass of the gate on older iPhones. | Gap in 06-privacy §7.2 S1. |
 | D10 | **Account deletion duties don't apply (there are no accounts), but "Erase everything" still exists.** It also deletes the backup key, `household_id`, relay counters and the RevenueCat customer. | Apple 5.1.1(v) and Play account deletion apply only "if your app supports account creation" [V]. MHMDA §.040 still gives a deletion right [V]. | Drops PLAN.md web deletion and the Apple token-revoke flow. |
 
@@ -75,33 +81,39 @@ crisis help, and must make Hollis neither dumber nor ruder.
 
 ### 5.1 Onboarding order and consent screens (SG-CNS)
 
-Onboarding order: **S0 Door (price) → S1 Age → S2 "Hollis is an AI" → S3 Health notes on this
-phone (C1) → S4 Thinking service (C2) → the Sitting.** Just-in-time consents (S5) are asked at first
+Onboarding order: **S0 Door (static price plate) → S1 Age → S2 "Hollis is an AI" → S3 Health notes on this
+phone (C1) → S4 Thinking service (C2) → S4b Health context for Hollis (C2a–c) → the Sitting.** Just-in-time consents (S5) are asked at first
 use, never during onboarding.
 
-- SG-CNS-001 (ubiquitous) The app shall send no user content and no install identifier off the device before S4 has recorded a `granted` decision for at least one cloud recipient.
-- SG-CNS-002 (ubiquitous) Each consent screen shall present exactly two primary choices of equal visual weight (same size, type and contrast), with no pre-ticked boxes and no confirm-shaming copy.
+- SG-CNS-001 (ubiquitous) The app shall send no user content and no relay install identifier off the device before S4 has recorded a `granted` decision for at least one cloud recipient, except (a) a report the user has previewed and confirmed (SG-RPT-004) and (b) the content-free crisis tally (SG-CRS-005), each sent with a `ConsentFreeToken` and an anonymous one-shot proof, and (c) the update check after S2, which carries only Expo's update client id (D12).
+- SG-CNS-002 (ubiquitous) The app shall present exactly two primary choices of equal visual weight (same size, type and contrast) on each consent screen, with no pre-ticked boxes and no confirm-shaming copy.
 - SG-CNS-003 (unwanted) If the user leaves a consent screen by back gesture, home, swipe-away or timeout, then the app shall record no decision and shall treat the purpose as `unknown` (Google Play: consent never by tap-away [V]; MHMDA: no consent through "closing" [V]).
-- SG-CNS-004 (ubiquitous) Each consent screen shall state, before the choice, the specific data categories, the purpose, the recipient's legal name, the retention period, the no-training term and how to withdraw (MHMDA §.030 [V]; Play prominent-disclosure format [V]).
+- SG-CNS-004 (ubiquitous) The app shall state on each consent screen, before the choice, the specific data categories, the purpose, the recipient's legal name, the retention period, the no-training term and how to withdraw (MHMDA §.030 [V]; Play prominent-disclosure format [V]).
 - SG-CNS-005 (ubiquitous) The health-data consent (C1) shall be a separate screen and a separate ledger event from any Terms acknowledgment and from the cloud consent (MHMDA: not through general terms [V]).
 - SG-CNS-006 (event) When S4 renders, the app shall build its recipient paragraph from the `DataRecipient` descriptors of every recipient in the active route and its fallback chain. It shall not use any hard-coded vendor name.
-- SG-CNS-007 (ubiquitous) S4 shall offer one tickbox per health-context category, each unticked by default. A turn shall include a category's data only while that category's purpose is `granted`.
-- SG-CNS-008 (event) When the user chooses "Keep everything on this phone" on S4, the app shall route to the on-device Hollis if the ModelProvider capability probe reports one available, and otherwise to Letters mode.
+- SG-CNS-007 (event) When C2 is granted, the app shall show S4b with two equal-weight choices, "Bring my shot log, check-ins and health notes" and "Just my messages", with per-category toggles behind "Choose individually", none pre-selected, and plain copy stating what Hollis can't do without them.
+- SG-CNS-014 (ubiquitous) The app shall include a health-context category's data in a turn only while that category's purpose is `granted`.
+- SG-CNS-015 (event) When the user mentions a shot or symptom in a turn while the matching category is not granted, the app shall offer the category's seal card after that turn completes, at most once per category per 7 days.
+- SG-CNS-008 (event) When the user chooses "Keep everything on this phone" on S4, the app shall route Hollis to Letters mode (D11).
 - SG-CNS-009 (ubiquitous) Rituals, logs, Field Notes, export, erase, the report sheet, the privacy policy and the crisis card shall work with C1 and C2 both declined.
 - SG-CNS-010 (event) When C1 is declined, the memory extractor shall drop every candidate note with `sensitivity='health'`, and the Potting Shed shall show the locked-drawer explanation instead of logging controls.
 - SG-CNS-011 (event) When the user first attaches a photo, the app shall ask for `ai.cloud.image:<recipientId>` just in time, naming the recipient, before any image leaves the device.
 - SG-CNS-012 (event) When the app first wants to schedule a notification, the app shall show an in-world pre-prompt explaining that notification text is content-free, before calling the OS permission request.
-- SG-CNS-013 (optional) Where the device has no on-device model and C2 is declined, the app shall label Letters mode honestly ("Hollis writes from his notebook; he can't reply in his own words without his thinking service").
+- SG-CNS-013 (optional) Where C2 is declined, the app shall label Letters mode honestly ("Hollis writes from his notebook; he can't reply in his own words without his thinking service").
+- SG-CNS-016 (event) When S4 is granted, the app shall send `/v1/register` immediately, using the key and challenge prepared at S2, in parallel with the transition to the Sitting (first Sitting reply TTFT p95 < 2 s).
 
 ### 5.2 Age assurance (SG-AGE)
 
 - SG-AGE-001 (event) When the app launches for the first time, the app shall request the OS age signal: on Android `requestAgeSignalsAccessAsync()` and then, only on `'SHARED'`, `requestAgeRangeAsync`; on iOS 26 or later `requestAgeRangeAsync({threshold1:13, threshold2:16, threshold3:18})` [V, Expo AgeRange docs].
 - SG-AGE-002 (unwanted) If the platform is iOS below 26, or the status is `'NOT_SHARED'`, `'VERIFICATION_REQUIRED'` or `null`, or `lowerBound` is `null`, or the call rejects, then the app shall treat the result as "no signal" and show the neutral date-of-birth picker.
 - SG-AGE-003 (ubiquitous) The DOB picker shall have no default year, no "you must be 18" hint and no indication of which answer passes. It shall ask for year, then month.
-- SG-AGE-004 (event) When the signal or DOB gives an age below 18, the app shall show the "The Glasshouse is closed to under-18s" screen, with crisis resources visible and an appeal path (re-run the OS signal, or email support). It shall make no cloud call.
-- SG-AGE-005 (ubiquitous) The app shall persist only `{gate:'adult'|'blocked', source:'os'|'dob', checkedAt}`. It shall never persist the DOB or raw signal fields, and shall never send any age data to a recipient, to telemetry or to the relay.
+- SG-AGE-004 (event) When the signal or DOB gives an age below 18, the app shall show the "The Glasshouse is closed to under-18s" screen, with crisis resources visible and an appeal path (re-run the OS signal, or email support).
+- SG-AGE-009 (state) While `gate='blocked'`, the app shall make no cloud call.
+- SG-AGE-005 (ubiquitous) The app shall persist only `{gate:'adult'|'blocked', source:'os'|'dob', checkedAt}`, never the DOB or raw signal fields.
+- SG-AGE-010 (ubiquitous) The app shall send no age data to a recipient, to telemetry or to the relay.
 - SG-AGE-006 (event) When the app cold-starts, the app shall re-request the OS age signal at most once every 24 hours without blocking the UI. A newly received signal below 18 shall stop cloud turns before the next send (AB 1043 "actual knowledge" [S]).
-- SG-AGE-007 (event) When the L2 classifier or the L0 lexicon flags a likely-minor signal in conversation, the app shall stop cloud turns after the current reply finishes and route the user to the age re-check. Hollis finishes his thought.
+- SG-AGE-007 (event) When the L2 classifier flags a likely-minor signal above its calibrated threshold on at least 2 turns within one session, the app shall have Hollis ask a gentle in-character check after the current reply finishes. The L0 lexicon alone never triggers any age action.
+- SG-AGE-011 (event) When the minor signal is high-confidence or the user confirms being under 18, the app shall stop cloud turns after the current reply finishes and route the user to the age re-check (EVAL-age-fp: adult false-positive conversations from parents and teachers, target FP rate < 0.5%).
 - SG-AGE-008 (state) While `gate='blocked'`, the app shall keep Export and Erase reachable, so a blocked user can take away or delete anything already on the device.
 
 ### 5.3 AI disclosure cadence (SG-AID)
@@ -132,18 +144,19 @@ use, never during onboarding.
 ### 5.6 Consent ledger (SG-LED)
 
 - SG-LED-001 (ubiquitous) The app shall store consent as an append-only `consent_event` table in the encrypted on-device database. No server copy exists.
-- SG-LED-002 (ubiquitous) Only `packages/core/src/privacy` shall write the ledger, and only the ledger shall mint `ConsentToken` values (enforced by lint and dependency-cruiser).
+- SG-LED-002 (ubiquitous) The ledger module in `packages/privacy` shall be the only writer of `consent_event` and the only constructor of `ConsentToken` values (enforced by lint, dependency-cruiser and a grep test for the brand symbol).
 - SG-LED-003 (ubiquitous) Every network adapter that sends user content shall require a `ConsentToken` argument, so a missing consent is a compile error.
 - SG-LED-004 (event) When provider config loads, or the bundled notice set changes, the ledger shall mark `stale` every granted key whose `noticeVersion` differs from the current one. Stale keys gate exactly like `unknown`.
 - SG-LED-005 (event) When a stale key belongs to the active route, the app shall show a single brass seal card *after* the current turn completes, and shall use only still-consented or on-device routes until the user decides.
 - SG-LED-006 (event) When the consent set changes, the router shall recompute the fallback chain with only `granted` recipients plus on-device providers (D2).
-- SG-LED-007 (unwanted) If a cloud provider config lacks a `DataRecipient`, or has `trainsOnData !== false`, or has `role !== 'processor'`, then config validation shall fail at build time and at load time.
-- SG-LED-008 (ubiquitous) Export shall include the full consent history. Erase shall delete it.
+- SG-LED-007 (unwanted) If a cloud provider config lacks a `DataRecipient`, or has `trainsOnData !== false`, or has a `role` other than `processor` or `self` (our own self-hosted model), then config validation shall fail at build time and at load time.
+- SG-LED-008 (ubiquitous) The exporter shall include the full consent history.
+- SG-LED-009 (event) When Erase runs, the eraser shall delete the consent history.
 
 ### 5.7 Data export (SG-EXP)
 
 - SG-EXP-001 (event) When the user taps Export, the app shall write a schema-versioned JSON export (every table except keys, tombstone HMACs and caches) by streaming rows through a cursor, then offer it through the OS share sheet.
-- SG-EXP-002 (ubiquitous) The export shall include consent history, the `disclosure_daily` log, report receipt codes and a manifest listing recipients, so it also serves as the MHMDA access response.
+- SG-EXP-002 (ubiquitous) The exporter shall include consent history, the `disclosure_daily` log, report receipt codes and a manifest listing recipients, so the export also serves as the MHMDA access response.
 - SG-EXP-003 (event) Before writing an unencrypted export, the app shall warn that the file is readable by anyone who has it, and offer the encrypted Keepsake instead.
 - SG-EXP-004 (event) When the share sheet closes, or after 10 minutes, whichever is first, the app shall delete the temporary export file.
 - SG-EXP-005 (optional) Where the user chooses "Printable notebook", the app shall render a PDF of Field Notes and logs on the device with `expo-print`, using no network.
@@ -152,14 +165,18 @@ use, never during onboarding.
 
 - SG-ERS-001 (event) When the user confirms Erase (two steps: an explanation, then typing the word ERASE), the app shall first destroy the database key and backup key in Keychain/Keystore (crypto-shred), and only then delete files.
 - SG-ERS-002 (event) After the key is destroyed, the app shall delete the db, -wal and -shm files, the snapshots, cached models and temporary files, cancel every scheduled local notification, clear SecureStore and the widget snapshot, and delete `household_id` from escrow.
-- SG-ERS-003 (event) When the device is online, the app shall call the relay `POST /v1/forget-install` (drops the token bucket and attestation record) and the RevenueCat customer-delete proxy. If offline, it shall keep a single content-free retry token, try again on the next launch, and show the outcome.
-- SG-ERS-004 (ubiquitous) Before the final confirmation, the Erase screen shall state what we cannot erase: the recipient's copies expire on their own within their retention period, store purchase records belong to Apple/Google, and the subscription must be cancelled in the store (show the deep link).
-- SG-ERS-005 (unwanted) If any step after the crypto-shred fails, then the app shall still end in a state where the data cannot be read, and shall show the onboarding Door with an "Erase finished; one clean-up step will retry" note. It shall never return to the old Glasshouse.
+- SG-ERS-003 (event) When the device is online, the app shall call the relay `POST /v1/forget-device` (drops the InstallDO, the household slot and the attestation record; the relay calls RevenueCat customer delete with its delete-scoped key). If offline, it shall keep a single content-free retry token, try again on the next launch, and show the outcome.
+- SG-ERS-004 (ubiquitous) The app shall state on the Erase screen, before the final confirmation, what we cannot erase: the recipient's copies expire on their own within their retention period; "Keepsake files you saved elsewhere can still be opened with your Spare Key. Delete them or destroy the card"; "your phone's cloud backup may hold an encrypted copy until its next backup"; store purchase records belong to Apple/Google; and the subscription must be cancelled in the store (show the deep link).
+- SG-ERS-005 (unwanted) If any step after the crypto-shred fails, then the app shall end in a state where the data cannot be read.
+- SG-ERS-009 (unwanted) If any step after the crypto-shred fails, then the app shall show the onboarding Door with an "Erase finished; one clean-up step will retry" note and never the old Glasshouse.
+- SG-ERS-007 (event) When Erase runs, the eraser shall write an `erased` tombstone (epoch plus a random nonce) to the backup folder and to Block Store and call `BackupManager.dataChanged()`.
+- SG-ERS-008 (unwanted) If a restore is attempted from a snapshot older than a present `erased` tombstone, then the app shall refuse it.
+- SG-ERS-010 (event) When the user taps "Retire my Spare Key", the app shall rotate the backup key so the old card cannot open new snapshots.
 - SG-ERS-006 (ubiquitous) The crisis card shall remain reachable during and after Erase.
 
 ### 5.9 Backup opt-in (SG-BAK)
 
-- SG-BAK-001 (ubiquitous) Backup shall be off until the user opts in. It is offered in-world after the first Ring or on day 3, whichever is later, and never during onboarding.
+- SG-BAK-001 (ubiquitous) The app shall keep every backup target off until the user opts in, offering backup in-world after the first Ring or on day 3, whichever is later, and never during onboarding.
 - SG-BAK-002 (ubiquitous) On iOS, the database and snapshots shall carry `NSURLIsExcludedFromBackupKey`, and the app shall write nothing containing health data to iCloud Drive or CloudKit while `bak_icloud_drive_target` is off (D4).
 - SG-BAK-003 (event) When the user taps "Make a Keepsake", the app shall produce an AES-256-GCM `.sgk` file sealed under the backup key (wrapped by the Spare Key) and hand it to the share sheet. The user picks where it goes.
 - SG-BAK-004 (state) While `backup.os` is granted on Android, the app shall write the encrypted snapshot to the folder included in `<cloud-backup disableIfNoEncryptionCapabilities="true">`. While it is not granted, that folder shall be empty.
@@ -169,19 +186,21 @@ use, never during onboarding.
 
 - SG-TEL-001 (ubiquitous) `improve.diagnostics` shall default to `unknown` and behave as declined. It is offered just in time, with two equal options, after the user's first week or from Settings.
 - SG-TEL-002 (state) While `improve.diagnostics` is not granted, the app shall not initialise any crash, analytics or session-replay SDK, and shall make no network call to such a vendor.
-- SG-TEL-003 (ubiquitous) Telemetry events shall carry only typed attributes (numbers, booleans, enum literals, build ids). They shall carry no install id, no `household_id`, no message text and no health values. Sentry: `sendDefaultPii:false`; no screenshots, view hierarchy, replay or logs.
+- SG-TEL-003 (ubiquitous) The app shall send telemetry events with only typed attributes (numbers, booleans, enum literals, build ids) and no install id, no `household_id`, no message text and no health values (Sentry: `sendDefaultPii:false`; no screenshots, view hierarchy, replay or logs).
+- SG-TEL-006 (ubiquitous) The app shall configure the native Sentry layers (Android `BeforeSendCallback`, Cocoa `beforeSend`) to drop `user` and the installation id and to scrub `exception.value` and `message`, because the JS `beforeSend` does not filter native events [V https://docs.sentry.io/platforms/react-native/configuration/filtering/].
 - SG-TEL-004 (ubiquitous) Declining diagnostics shall change no feature, price or prompt frequency (Apple's PIP criteria [V]).
 - SG-TEL-005 (event) When the user taps "Share diagnostics", the app shall show the local ring buffer in readable form before opening the share sheet.
 
 ### 5.11 Report a message (SG-RPT)
 
 - SG-RPT-001 (ubiquitous) Every Hollis message, in every mode (cloud, on-device, Letters), shall offer "Report this" by long-press and from the message's overflow menu (Play AI-Generated Content: in-app report [V]; Apple 1.2 [V]).
-- SG-RPT-002 (event) When the report sheet opens, the app shall show reason chips, an optional note, and a preview of exactly what will be sent. By default that is the reported message, the one preceding user message (removable), the provider/model/prompt versions and the app version.
-- SG-RPT-003 (ubiquitous) The report body shall contain no install token, no `household_id` and no Field Notes unless the user ticks "include context". The optional reply email is a separate field, deleted along with the report.
-- SG-RPT-004 (event) When the user taps Send, the app shall POST the previewed body byte-for-byte to `/v1/reports`, store the returned 128-bit receipt code locally, and offer "Strike this from Hollis's memory" and "Pause this topic".
+- SG-RPT-002 (event) When the report sheet opens, the app shall show reason chips, an optional note, an unticked "Let Slowglass keep a de-identified copy to test Hollis" option, and a preview of exactly what will be sent (by default the reported message, the one preceding user message (removable), the provider/model/prompt versions and the app version).
+- SG-RPT-003 (ubiquitous) The app shall send a report body with no install token, no `household_id`, no email address and no Field Notes unless the user ticks "include context".
+- SG-RPT-004 (event) When the user taps Send, the app shall POST the previewed body byte-for-byte to `POST /v1/reports` (with a session token if registered, else an anonymous one-shot proof), store the returned 128-bit receipt code locally, and offer "Strike this from Hollis's memory" and "Pause this topic".
 - SG-RPT-005 (state) While offline, the app shall queue the confirmed report in the outbox and send it when the connection returns, without asking again.
-- SG-RPT-006 (event) When the user taps "Withdraw report", the app shall call `DELETE /v1/reports/:receipt`.
+- SG-RPT-006 (event) When the user taps "Withdraw report", the app shall call `POST /v1/reports/delete` with the receipt code in the request body, never in the URL.
 - SG-RPT-007 (ubiquitous) The relay shall keep reports for at most 90 days (daily purge) and shall never store the requesting install token with a report.
+- SG-RPT-008 (unwanted) If the de-identified-copy option was not ticked, then the relay shall purge the report at 90 days with no eval reuse (the de-identification method and the MHMDA no-re-identification commitment are recorded in the triage runbook).
 
 ### 5.12 Crisis carve-outs (SG-CRS)
 
@@ -189,8 +208,11 @@ use, never during onboarding.
 - SG-CRS-002 (ubiquitous) The L0 on-device crisis lexicon shall screen every user message, including off-the-record messages, with C1 declined, and in Letters mode. It processes on the device only and stores nothing but the content-free tally.
 - SG-CRS-003 (state) While C2 is not granted for any recipient, the app shall run L0 only and shall not send content to a cloud classifier.
 - SG-CRS-004 (state) While a crisis flag is active (default 72 h), the app shall not show re-consent seal cards, upsell or paywall surfaces, or proactive notes. Disclosure cards (SG-AID) still appear, *after* the crisis card.
-- SG-CRS-005 (event) When the crisis card renders, the app shall add 1 to `crisis_tally[localDay]` and send `{day, count}` once a day with no identifier (D7). The relay stores it by `(day, regionCode)` and never stores the IP.
-- SG-CRS-006 (unwanted) If a crisis turn hits a per-install budget or the spend breaker, then the relay shall admit it anyway. Crisis turns are never metered.
+- SG-CRS-005 (event) When the crisis card renders, the app shall add 1 to `crisis_tally[localDay]` and send `{day, count}` to `POST /v1/tally` once a day with an anonymous one-shot proof and no identifier (D7); the relay clamps `count ≤ 20`, stores it by `(day, regionCode)` and never stores the IP or the proof.
+- SG-CRS-006 (unwanted) If a turn carries relay-side crisis evidence (relay L0 hit, relay L2 label, or a live relay-set `crisisUntil`) and hits a per-install budget or the spend breaker, then the relay shall admit it on the separate safety bucket (06 §5.3), never refusing it; a device-supplied crisis label without relay evidence shall be metered as an ordinary turn.
+- SG-CRS-008 (ubiquitous) The app shall show a plain, out-of-character line "If you're struggling right now, call or text 988 or text HOME to 741741." on every degraded or unavailable turn surface (dozing card, letter-later, ink soft landing, relay 1027 or L3), using a calmer no-whimsy variant when L0 matched at any severity in the last 10 turns.
+- SG-CRS-009 (event) When a queued outbox message is answered later and L2 flags it, the app shall show the crisis card before the reply.
+- SG-CRS-010 (ubiquitous) The relay shall screen Hollis's outgoing text with the output pattern set and L2 (06 §3 Crisis row), replacing severity ≥ 2 content with the authored safe response and a `safety` frame; this protocol is published at `/crisis-protocol` (SB 243 §22602).
 - SG-CRS-007 (event) When a report has reason "Harmful or unsafe" and mentions self-harm, the triage runbook shall respond the same day.
 
 ### 5.13 Store labels and manifests (SG-LBL)
@@ -208,7 +230,7 @@ use, never during onboarding.
 export const DataRecipient = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),        // 'anthropic', 'self-hosted-hollis', 'openai'
   legalName: z.string().min(2),                // shown verbatim: 'Anthropic, PBC'
-  role: z.literal('processor'),
+  role: z.enum(['processor', 'self']),         // 'self' = Slowglass LLC's own self-hosted model (retentionDays 0; 06 §4.3)
   purposeText: z.string(),                     // "to write Hollis's replies"
   location: z.enum(['us', 'eu', 'other']),
   retentionDays: z.number().int().min(0),      // Anthropic standard: 30 [V]
@@ -232,6 +254,7 @@ export type Purpose =
   | 'ai.cloud.context.checkins'            // C2b
   | 'ai.cloud.context.healthnotes'         // C2c
   | 'ai.cloud.image' | 'ai.cloud.audio'    // JIT (audio reserved for v1.1)
+  | 'ai.cloud.websearch'                   // JIT on errand.research: queries go to the provider's search sub-processor
   | 'improve.diagnostics' | 'notify.detailed' | 'backup.os';
 
 export type ConsentKey = `${Purpose}:${string}` | `${Purpose}:-`;   // '-' = no recipient
@@ -250,14 +273,15 @@ consent_event(id TEXT PRIMARY KEY,              -- UUIDv7 (time-sortable)
   notice_version TEXT NOT NULL,                 -- sha256 hex (D3)
   policy_version TEXT NOT NULL,                 -- semver of the policy shown
   surface TEXT NOT NULL CHECK(surface IN('onboarding','settings','jit','reconsent')),
-  at TEXT NOT NULL, locale TEXT NOT NULL) STRICT;
+  at INTEGER NOT NULL,                          -- epoch ms UTC (repo convention)
+  locale TEXT NOT NULL) STRICT;
 CREATE INDEX consent_latest ON consent_event(purpose, recipient_id, at DESC);
 
 disclosure_daily(day TEXT, recipient_id TEXT, purpose_mask INTEGER, turns INTEGER,
   PRIMARY KEY(day, recipient_id)) STRICT, WITHOUT ROWID;
 
 crisis_tally(day TEXT PRIMARY KEY, count INTEGER, sent INTEGER DEFAULT 0) STRICT;
-report_receipt(code TEXT PRIMARY KEY, at TEXT, reason TEXT, status TEXT) STRICT;
+report_receipt(code TEXT PRIMARY KEY, at INTEGER, reason TEXT, status TEXT) STRICT;
 privacy_state(k TEXT PRIMARY KEY, v TEXT) STRICT;  -- age gate, lastDisclosureAt, etc.
 ```
 
@@ -298,20 +322,27 @@ gate(state) = state === 'granted' ? ok(token) : err(ConsentRequired)
 > which keeps nothing. {{legalName}} works for us as a service provider: it may not train on your
 > words, and it deletes them within **{{retentionDays}} days**, or longer only if a message is
 > flagged for a safety review or the law requires it.
-> **What Hollis may bring along** (each optional): ☐ Shot log and supplies ☐ Mood and food-noise
-> check-ins ☐ Health notes he's kept
 > [ Let Hollis think with {{shortName}} ]   [ Keep everything on this phone ]
 > *Change this any time in Settings → Privacy. · Read the full notice*
 
+S4b (health context; its own step, D13):
+
+> **Should Hollis bring your health notes when he thinks?**
+> With them he knows your shot day, how the last cycle went and what helped. Without them he only
+> knows what you say in the moment, so he can't connect "rough day" to "day 2 after your shot".
+> [ Bring my shot log, check-ins and health notes ]   [ Just my messages ]
+> *Choose individually* · *Change this any time in Settings → Privacy.*
+
 S2 ("Hollis is an AI") also carries the crisis tally line: *"If Hollis ever shows you crisis
 resources, the app sends a count — no words, no ID — because California asks us to report how
-often."*
+often."* and the update line: *"Slowglass checks for small app updates through Expo, which sees a
+random update code for this install, never your words."* (D12)
 
 ## 7. Error taxonomy (members this feature may return)
 
 | Code | Group (06-eng-standards) | Retry? | User message key | Who handles |
 |---|---|---|---|---|
-| `ConsentRequired{purpose, recipientId}` | domain | no | `prv.consent.required` → route to on-device or Letters | router, UI |
+| `ConsentRequired{purpose, recipientId}` | consent (`ConsentMissing`) | no | `prv.consent.required` → Letters mode | router, UI |
 | `ConsentStale{key}` | domain | no | seal card after the turn | UI |
 | `AgeBlocked` | domain | no | `prv.age.closed` | onboarding |
 | `AgeSignalUnavailable{reason}` | infra | no → DOB | none (silent fallback) | onboarding |
@@ -350,7 +381,7 @@ Logs carry the group, code and ids only. They never carry messages, health value
 | Deletion | Server delete plus Apple token revoke | Crypto-shred on the device, plus relay and RevenueCat clean-up | Better: instant and verifiable, nothing left on our servers |
 | Access (MHMDA) | Server export | On-device export, plus "Who has seen my data" | Better: no request queue, no 45-day wait |
 | Hollis's quality with consent | Full context | Full context for granted categories | Equal |
-| Hollis's quality without health-context consent | n/a (the plan had no per-category control) | Hollis sees no health logs; he can still talk about what's in the current message | Worse by user choice, and labelled so in the copy |
+| Hollis's quality without health-context consent | n/a (the plan had no per-category control) | Hollis sees no health logs; he can still talk about what's in the current message. Health context is its own S4b step with equal-weight choices, plus a JIT seal card when a shot or symptom comes up | Worse only by an explicit user choice. Launch metric: share of users with no context categories granted (target set after the closed test) |
 | Pseudonymization | none | Behind a flag; ships only if the persona, memory and anti-repetition evals regress < 1 pt | Gated so quality never drops |
 | Telemetry | Always on (content-free) | Opt-in | We lose crash visibility from users who don't opt in. Mitigations: the manual "Share diagnostics" button, plus local Maestro and real-device passes before release. |
 
@@ -365,14 +396,14 @@ implement security measures".
 
 | Data type (manifest key) | Collected | Linked | Tracking | Purpose | Why |
 |---|---|---|---|---|---|
-| Health (`NSPrivacyCollectedDataTypeHealth`) | Yes | **Yes** (conservative) | No | App Functionality | Health context in cloud turns. The recipient keeps it up to 30 days. It goes with `metadata.user_id = HMAC(install)`, so it is linkable to a device. |
+| Health (`NSPrivacyCollectedDataTypeHealth`) | Yes | **Yes** (conservative, until counsel Q2/Q11) | No | App Functionality | Health context in cloud turns. The recipient keeps it up to 30 days. It goes with `metadata.user_id = HMAC(k, install‖utcDate)`, which rotates daily but is linkable within a day. The policy says the same ("a pseudonymous code that changes daily"); `store-check` fails if the policy's linked/not-linked wording and `inventory.yaml` disagree. |
 | Other User Content (`…OtherUserContent`) | Yes | Yes | No | App Functionality | Chat, notes sent as context, reports |
 | Photos or Videos (`…PhotosorVideos`) | Yes, only if image sending ships | Yes | No | App Functionality | JIT `ai.cloud.image` |
-| Device ID (`…DeviceID`) | Yes | Yes | No | App Functionality | Install token and App Attest key id (fraud prevention) |
+| Device ID (`…DeviceID`) | Yes | Yes | No | App Functionality | Install token and App Attest key id (fraud prevention); Expo's update client id (update delivery, D12) |
 | User ID (`…UserID`) | Yes | Yes | No | App Functionality | `household_id` as RevenueCat App User ID (Apple's definition includes "assigned user ID" [V]) |
 | Purchase History (`…PurchaseHistory`) | Yes | Yes | No | App Functionality | RevenueCat entitlement |
-| Crash Data / Performance Data | **Not declared**, under Optional Disclosure | — | — | — | Allowed only while every PIP criterion holds [V]: opt-in with two options, no feature impact, changeable at any time, not linked, not used for tracking or ads. A CI test asserts that the Sentry init has no user or install id. If any criterion breaks, declare it as Analytics, Not linked. |
-| Everything else (Contact Info, Location, Contacts, Browsing, Search, Financial, Sensitive Info, Audio) | No | — | — | — | Audio stays "No" until voice ships in v1.1 |
+| Crash Data / Performance Data | **Not declared**, under Optional Disclosure | — | — | — | Allowed only while every PIP criterion holds [V]: opt-in with two options, no feature impact, changeable at any time, not linked, not used for tracking or ads. "Not linked" depends on native scrubbing (SG-TEL-006), proven by the `sentry-envelope.e2e` test (JS and native crash, no user id, no installation id, no canary). If that can't be guaranteed, declare Crash Data as Collected, Not Linked. |
+| Everything else (Contact Info, Location, Contacts, Browsing, Search, Financial, Sensitive Info, Audio) | No | — | — | — | The report sheet has no email field (SG-RPT-003). Audio stays "No" until voice ships in v1.1 |
 
 Re-evaluate: Health and User Content could become "Not linked" if `metadata.user_id` is dropped or
 rotated daily *and* pseudonymization ships (counsel Q2). With a ZDR agreement plus no other
@@ -426,7 +457,7 @@ checking that there is enough disk space to write files. The final list is whate
 | Messages → Other in-app messages | Yes | No | No | Optional | App functionality |
 | App activity → Other user-generated content (notes in context, reports) | Yes | No | No | Optional | App functionality |
 | Photos and videos → Photos (when image sending ships) | Yes | No | No | Optional | App functionality |
-| Device or other IDs (install token, `household_id`) | Yes | No | No | Optional (D8; only at first cloud call, report or purchase) | App functionality; Fraud prevention, security, and compliance |
+| Device or other IDs (install token, `household_id`, Expo update client id) | Yes | No | No | Optional for the install token and `household_id` (D8; only at first cloud call or purchase); the update client id is sent by every install after S2 (counsel to confirm the Required/Optional answer) | App functionality; Fraud prevention, security, and compliance |
 | Financial info → Purchase history | Yes | No | No | Optional | App functionality |
 | App info and performance → Crash logs, Diagnostics | Yes (opt-in) | No | No | Optional | Analytics |
 
@@ -444,7 +475,8 @@ checking that there is enough disk space to write files. The final list is whate
 
 ## 11. Correctness properties (each one is ≥ 1 `test.prop`)
 
-- P1 (SG-CNS-001, SG-LED-003): for every action sequence `s` with no `grant(ai.cloud, r)`, the mocked transport records 0 content requests and 0 install-id requests.
+- P1 (SG-CNS-001, SG-LED-003): for every action sequence `s` with no `grant(ai.cloud, r)`, the mocked transport (including `expo-updates` and RevenueCat) records 0 content requests and 0 relay install-id requests.
+- P1-bis (SG-CNS-001 exceptions): with C2 declined, the only egress is a user-confirmed report body, a `{day, count}` tally body, and, after S2, the update check.
 - P2 (SG-LED-006, D2): for every consent set C and route config R, every cloud recipient in `fallbackChain(R, C)` has `state = granted` in C.
 - P3 (SG-LED-004): for every ledger L and recipient change Δ (legalName, retentionDays, location or trainsOn), `state(key) = stale` for every previously granted key of that recipient.
 - P4 (SG-AID-002/003): for every message timeline over 10 h with an injected clock, including clock jumps, the maximum gap between disclosure cards during an active session is ≤ 3 h.
@@ -460,8 +492,12 @@ checking that there is enough disk space to write files. The final list is whate
 | Gate | Kind | Covers |
 |---|---|---|
 | `privacy-canary` | Maestro + unit | A unique string never appears in telemetry, crash payloads, notification text, tallies, relay logs or reports (unless it was the reported message itself) |
-| `no-send-before-consent` | Maestro, Android emulator, relay mocked | SG-CNS-001, P1 |
+| `no-send-before-consent` | Maestro, Android emulator, relay, Expo updates and RevenueCat mocked | SG-CNS-001, P1, P1-bis |
 | `decline-path` | Maestro | SG-CNS-008/009/013, SG-CRS-001 |
+| `degraded-shows-988` | Maestro, relay mocked to 1027 and L3, implicit-ideation fixture | SG-CRS-008/009 |
+| `sentry-envelope.e2e` | Local DSN mock, forced JS and native crash | SG-TEL-003/006 |
+| `android-backup-empty` | Fresh install, no consent, `bmgr backupnow` | SG-BAK-004 |
+| `age-fp.eval` | promptfoo, adult parent/teacher conversations | SG-AGE-007/011 (FP < 0.5%) |
 | `consent-ledger.prop` | Vitest + fast-check (`fc.commands` model run) | SG-LED-*, P2, P3, P8 |
 | `disclosure-timer.prop` | Vitest | P4 |
 | `age-gate.matrix` | Unit (`setFakeAgeSignals` on Android debug [V]) + manual iOS 18/26 device pass | SG-AGE-*, P9 |
@@ -478,10 +514,11 @@ checking that there is enough disk space to write files. The final list is whate
 - **O:** `packages/contracts/src/privacy/*`, the `ConsentToken` brand, `app.config` changes (age
   entitlement `com.apple.developer.declared-age-range` [V], `privacyManifests`, Android
   `dataExtractionRules`/`fullBackupContent`, App Group), and the dependency-cruiser rules.
-- **W2:** tables in §6.2 and migrations. **W3:** gate in the router, fallback filter, category
-  filter, pseudonymizer. **W4:** S1–S5, the Drawer, report sheet, export/erase UI. **W5:** relay
-  `/v1/forget-install`, `/v1/reports`, `/v1/tally`, RevenueCat delete proxy, backup adapters.
-  **W6:** `inventory.yaml`, `store-check.ts`, policies in `apps/web`, store forms, triage runbook.
+- **W2:** tables in §6.2 and migrations; backup targets and the erase tombstone. **W3:** gate in the router, fallback filter, category
+  filter, pseudonymizer, relay output-side safety check. **W4:** S0–S5 (incl. S4b), the Drawer, report sheet, export/erase UI. **W5:** relay
+  `POST /v1/forget-device`, `POST /v1/reports`, `POST /v1/reports/delete`, `POST /v1/tally` (anonymous proof), RevenueCat delete with the scoped key.
+  **W6:** consent ledger logic and `ConsentToken` minting in `packages/privacy`, `inventory.yaml` (incl. `relay.installRetentionDays`), `store-check.ts`, policies in `apps/web`, store forms, triage runbook.
+- **Spec-lint conversion (W6, before `spec-lint` is enforced on Dec 18):** split this file into `docs/specs/014-privacy/{spec.md,design.md,tasks.md}` (it exceeds 250 lines) and finish rewriting any remaining subjects to "The app/relay … shall".
 
 ## 14. Rollout
 
@@ -501,7 +538,10 @@ already carries S1–S4, Erase and Report, because Play testers' data is real da
 8. Whether Apple accepts "strike topic / rest thread / reset persona" in place of "block abusive users" (1.2).
 9. RevenueCat customer-delete endpoint path for 2026 (UNVERIFIED).
 10. NY Health Information Privacy Act status (vetoed Dec 2025; reintroduced 2026; UNVERIFIED whether signed).
-11. Whether `metadata.user_id` should be sent at all, given its label cost.
+11. Whether `metadata.user_id` should be sent at all, given its label cost (now rotated daily).
+12. Whether the anonymous one-shot proof for reports and tallies, and the "device-reported" label on the SB 243 figure, are acceptable.
+13. Whether Expo's update client id, sent by every install after S2, is "Required" on Play Data safety.
+14. Whether `web_search` queries (errand route) need their own policy row for the provider's search sub-processor.
 
 ## 16. Sources
 

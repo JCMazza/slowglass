@@ -25,7 +25,7 @@ These facts come from `docs/research/06-raw-spec-dsa.md` Part A (checked 2026-12
 Every spec is reviewed against these articles. O owns them. Changing one needs an ADR and the founder's approval. (O may move this section to `docs/specs/CONSTITUTION.md`.)
 
 1. **Local-first with parity.** Data stays on the device unless keeping it local would make Hollis measurably dumber, slower or less safe. A spec that moves anything off the device states the quality it would lose locally, with an eval or bench number. A spec that moves something *onto* the device shows parity the same way.
-2. **Hollis finishes his thought.** No limiter, quota, breaker or error path may cut a reply mid-stream. Limits apply between turns.
+2. **Hollis finishes his thought.** No limiter, quota, breaker or error path may cut a reply mid-stream. Limits apply at session admission, with a bounded in-session grace; tool steps ride a turn lease; breaker levels never change a running session's model.
 3. **Safety is never paywalled, metered or network-dependent.** The crisis pre-screen and crisis card work offline and outside every error boundary.
 4. **Model-agnostic.** No spec names a vendor model outside an adapter or a config entry. Budgets come from capability descriptors. Swaps are eval-gated.
 5. **Consent before data leaves.** Every off-device flow names its `DataRecipient`, its consent purpose and its retention.
@@ -53,7 +53,7 @@ contracts/__snapshots__/      # z.toJSONSchema snapshots: the machine-readable h
 - **Property IDs** are `P<n>` scoped to the spec and written `SPEC-012/P2` when cited outside it.
 - **Bench IDs** are `BENCH-<AREA>-<NAME>`; **eval suite IDs** are `EVAL-<suite>`; Maestro flows are `.maestro/flows/<area>-<name>.yaml`.
 
-Area codes: `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec).
+Area codes: `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec), plus the privacy spec's sub-areas `CNS`, `AGE`, `AID`, `POL`, `SET`, `LED`, `EXP`, `ERS`, `BAK`, `TEL`, `RPT`, `CRS`, `LBL`.
 
 ---
 
@@ -68,7 +68,7 @@ draft ──► proposed ──► accepted ──► implementing ──► ver
 |---|---|---|---|
 | **1. Spec** (`draft`) | Owning session writes `docs/specs/NNN-slug.md` from the template in a spec-only PR titled `spec(NNN): …` | Spec author | `spec-lint` green: front matter valid; every requirement matches EARS; IDs unique; all template sections present (or marked `n/a` with a reason) |
 | **2. Review** (`proposed`) | Independent critique, then O review, then human review if a trigger applies | Spec critic subagent, O, founder | Critic checklist (§6) has no open blocker; O approves; founder approves if `reviewers` includes `human` |
-| **3. Contracts and tests** (`accepted`) | O lands the `contracts:` PR (zod schemas, port changes; one in flight at a time). The owning session writes **failing** tests: one per requirement and per property, benches with budgets, eval cases | O; test author | Tests compile, fail for the right reason, and `spec-trace` sees every ID |
+| **3. Contracts and tests** (`accepted`) | O lands contract changes in **one batched `contracts:` PR per day** (zod schemas, port changes from every stream that day). The owning session writes **failing** tests: one per requirement and per property, benches with budgets, eval cases | O; test author | Tests compile, fail for the right reason, and `spec-trace` sees every ID |
 | **4. Code** (`implementing`) | Small PRs on `ws/<id>-<slice>`; each cites requirement IDs in its title or body | Implementer | CI green; PR checklist ([STANDARDS §17](./STANDARDS.md#17-pull-request-checklist)) complete |
 | **5. Eval** | Behavioural evals for any prompt, model, route or safety change; device bench for hot paths | Eval runner (W6), O | Eval thresholds met; device p95 within budget (or a recorded exception) |
 | **6. Merge and verify** (`verified`) | O merges in order, runs `pnpm verify` and Maestro, then flips status | O | `spec-trace --strict` green; all tasks checked; bench results recorded in `docs/perf/` |
@@ -94,7 +94,7 @@ Rules:
 | **Eval runner** | W6 | promptfoo suites, `gate.ts`, eval-lock proposals, device bench runs | Lower a threshold without an ADR |
 | **Code reviewer** | a fresh subagent per PR (e.g. `/code-review`) | Findings against STANDARDS | Merge |
 
-**Safety-critical specs** (separation of duties required): crisis layers, consent and disclosure, forget/erase/export, rate limits and breakers, backup cryptography, age gate.
+**Safety-critical specs** (separation of duties required: a different session writes the tests): crisis layers, consent and disclosure, erase, backup cryptography. Rate limits, breakers, age gate and export still get the full lifecycle and founder review, but the implementer may write their tests until Dec 18 (§14).
 
 Agent instructions (proposed for CLAUDE.md, which O owns):
 - Read the constitution and your spec before coding. Cite IDs in commit bodies: `Refs: SG-MEM-001, SPEC-011/P2`.
@@ -115,7 +115,7 @@ Every requirement is one sentence in one of five EARS patterns, with a stable ID
 | Unwanted behaviour | If `<trigger>`, then the `<system>` shall `<response>`. | SG-MEM-002 If a fact matches a tombstone, then the Notebook shall neither store nor return it. |
 | Optional feature | Where `<feature>`, the `<system>` shall `<response>`. | SG-MEM-004 Where no on-device embedder is available, the Brain shall rank memories with full-text, recency and pin signals only. |
 
-Combine clauses in this order only: **Where → While → When/If → the system shall**. Example: *SG-CHAT-007 While a reply is streaming, when the relay reports a mid-stream error, the Brain shall send a `replace` frame and continue the reply on the next model in the chain.*
+Combine clauses in this order only: **Where → While → When/If → the system shall**. Example: *SG-CHAT-007 While a reply is streaming, when the upstream model fails after the first token, the relay shall continue the reply on the next chain entry inside the same response without a `replace` frame.* (06 §5.5 is normative: `replace` follows only a refusal or an output-safety intervention.)
 
 Style rules:
 - `<system>` comes from the spec's declared `systems:` list (`app`, `relay`, `Brain`, `Notebook`, `Planner`, `Router`, …). No "the user shall".
@@ -128,7 +128,7 @@ Style rules:
 
 ```ts
 // scripts/spec-lint.ts (excerpt)
-const EARS = /^(?:Where .+?, )?(?:While .+?, )?(?:When .+?, |If .+?, then )?[Tt]he [A-Za-z][\w -]* shall (?:not )?.+\.$/u;
+const EARS = /^(?:Where .+?, )?(?:While .+?, )?(?:[Ww]hen .+?, |[Ii]f .+?, then )?[Tt]he [A-Za-z][\w -]* shall (?:not )?.+\.$/u;
 const REQ_LINE = /^- (SG-[A-Z]+-\d{3}) \((ubiquitous|state|event|unwanted|optional|complex)\) (.+)$/u;
 ```
 
@@ -194,7 +194,7 @@ The template has a section for each. The critic checks each one.
 1. `pnpm verify` is green locally and in CI (types, lint, depcruise, Knip, unit, property, `spec-lint`, `spec-trace`).
 2. Every requirement ID the PR claims has a passing test whose title cites it.
 3. Every property the PR claims has a passing `test.prop`, and stateful code has a model-based test.
-4. Hot-path changes: CI bench within 15% of baseline; device p95 within budget before the spec is `verified`; ALGORITHMS.md updated.
+4. Hot-path changes: bench within 15% of baseline on the gating (self-hosted) runner; device p95 within budget before the spec is `verified`; ALGORITHMS.md updated.
 5. Errors: no new `try/catch` outside boundaries; every new code is in the taxonomy and the policy tables.
 6. Privacy: privacy canary and deletion-coverage tests pass; no P2 in logs; consent purpose wired for new off-device flows.
 7. UI: RNTL tests, `testID`s, accessibility labels, `toBeAccessible` on new screens; Maestro updated if a critical path changed.
@@ -258,7 +258,13 @@ exitWith(untested, unknown);
 
 ## 14. Initial spec backlog
 
-Written before code, in roughly this order. "H" marks specs that need the founder's review.
+Written before code, in roughly this order. "H" marks specs that need the founder's review. Owners follow the canonical tree in 06 §11.1 (generated by `scripts/gen-ownership.ts`).
+
+**Dated v1 schedule (the lifecycle above is compressed until the Dec 18 iOS candidate):**
+- **By Dec 8 (M0):** "lite" specs (requirements, error table, budget rows only) for the build #1 slices: SPEC-001, 003, 005, 006, 008, 009, 014. O reviews them in one pass; the founder reviews 006, 008, 009 and 014.
+- **Dec 9–18:** for non-safety-critical specs, spec and code may land in the same PR (the mini-spec rule widened); design.md and tasks.md may follow. Contract changes are batched into one O PR per day.
+- **Separate test author** is required only for crisis (008), consent/disclosure (014), erase (015) and backup crypto (016).
+- **After Dec 18:** the full lifecycle applies, and every lite spec is completed before its spec is marked `verified`.
 
 | Spec | Title | Owner | H |
 |---|---|---|---|
@@ -267,19 +273,19 @@ Written before code, in roughly this order. "H" marks specs that need the founde
 | SPEC-003 | `ModelProvider` port, capability descriptors and normalized events | O + W3 | |
 | SPEC-004 | Router, fallback chain, retry policy and circuit breakers | W3 | |
 | SPEC-005 | Relay turn protocol (SSE), stream normalization and resume | W3 | |
-| SPEC-006 | Install identity, attestation and per-install limits | W3/W5 | H |
-| SPEC-007 | Global spend breaker and degradation levels | W3 | H |
+| SPEC-006 | Install identity, attestation, per-install limits, leases and session grace | W5 | H |
+| SPEC-007 | Global spend breaker, tier pools and degradation levels | W5 | H |
 | SPEC-008 | Crisis layers (L0 lexical on device and relay, L2 classifier) | W3 | H |
 | SPEC-009 | Encrypted storage, key vault and migrations | W2 | H |
 | SPEC-010 | Memory schema and bitemporal Field Notes | W2 | H |
 | SPEC-011 | Memory retrieval ranking (hybrid) and embeddings | W2 | |
 | SPEC-012 | Prompt planning, context packing and prompt profiles | W3 | H |
 | SPEC-013 | Anti-repetition (avoid list and detection) | W3 | H |
-| SPEC-014 | Consent ledger, data recipients and AI disclosure timer | W4/W6 | H |
+| SPEC-014 | Privacy and consent (ledger, data recipients, AI disclosure, age, reports, labels; `docs/specs/privacy-and-consent.md`) | W6 (ledger) / W4 (screens) | H |
 | SPEC-015 | Forget, topic wipe, export and erase everything | W2/W4 | H |
-| SPEC-016 | Backup format (`.sgk`), targets and key escrow | W2/W5 | H |
-| SPEC-017 | Proactive planner and local notifications | W5 | |
-| SPEC-018 | Outbox and offline sends | W4 | |
+| SPEC-016 | Backup format (`.sgk`), targets and key escrow | W2 | H |
+| SPEC-017 | Proactive planner, generate-on-open and local notifications | W5 | |
+| SPEC-018 | Outbox and offline sends | W2 (repository) / W4 (lane policy) | |
 | SPEC-019 | Streaming letter render | W4 | |
 | SPEC-020 | Shot-cycle pattern detection ("Hollis noticed") | W2 | H |
 | SPEC-021 | Hollis rig runtime (Skia + Reanimated) | W1 | |

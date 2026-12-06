@@ -23,7 +23,7 @@ Marking: **UNVERIFIED** means not confirmed against a primary source this sessio
 7. A cloud call cannot compile without a `ConsentToken` (§14).
 8. Hot-path code declares `@complexity`, `@bounds` and a budget, and has a bench plus a property test (§15, [ALGORITHMS.md](./ALGORITHMS.md)).
 9. The crisis card sits outside every React error boundary. It works offline, with no model, no database and no network (§7).
-10. No limiter, quota or error path cuts Hollis off mid-reply. Limits apply only between turns.
+10. No limiter, quota or error path cuts Hollis off mid-reply. Limits apply at session admission (with a bounded in-session grace and turn leases for tool steps), never mid-conversation (06 §5.3).
 
 ---
 
@@ -31,28 +31,34 @@ Marking: **UNVERIFIED** means not confirmed against a primary source this sessio
 
 Hexagonal: pure domain in the middle, ports at its edge, adapters outside, one composition root per runtime.
 
+**The canonical tree is `docs/research/06-local-first-architecture.md` §11.1** (O generates the ownership table and the lint globs from it with `scripts/gen-ownership.ts`). The summary below follows it exactly.
+
 ```
 apps/mobile/                         Expo SDK 58 app (device runtime: Hermes)
-  src/app/                           expo-router routes. Thin: import feature public APIs only
-  src/features/<name>/               chat, notebook, rituals, errands, onboarding, privacy,
-    index.ts                         settings, character, backup, (gamification later)
+  app/                               expo-router routes. Thin: import feature public APIs only
+  src/features/<name>/               chat, notebook, rituals, errands, onboarding, privacy, settings,
+    index.ts                         customization, paywall, proactive, safety, home (gamification later)
     ui/ model/ data/                 private to the feature
   src/shared/{ui,lib}/               cross-feature, imports no feature
-  src/platform/<capability>/         device adapters: notifications, attest, models/<id>,
-                                     embedder, telemetry, widgets, haptics, files
-  src/composition/                   composition root (O-owned)
+  src/platform/<capability>/         device adapters: sqlite, secure-store, key-escrow, embedder, models/<id>,
+                                     notifications, background-task, widgets, attest, purchases, telemetry, backup-targets
+  src/composition/                   composition root (O-owned); imports the generated adapters.manifest.ts
 relay/                               Cloudflare Worker (stateless relay; workerd runtime)
-  src/adapters/llm/<id>/             hosted model adapters (anthropic, openai-compat)
-  src/limits/                        Durable Objects: install bucket, spend breaker
+  src/adapters/llm/<id>/             hosted model adapters (anthropic, openai-compat, fixture; _shared/ stream encode)
+  src/admission/  src/do/            tokens, buckets, leases, breaker; InstallDO, HouseholdDO, SpendDO, ReportDO, TallyDO
+  src/safety/  src/persona/          relay L0 in/out + L2 subrequest; persona segments built from packages/persona-artifacts
   src/index.ts                       entry boundary: handler(req, env, deps)
+  config/models.ts                   relay model allowlist (O)
 packages/
-  contracts/                         zod 4 schemas, branded IDs, SSE events, fast-check arbitraries
-  core/                              Result, errors, ports, logger, shared hot primitives (src/hot/)
-  companion-brain/                   prompt planning + packing, retrieval ranking, anti-repetition,
-                                     crisis lexicon, patterns, proactive planner. Pure TS
+  contracts/                         zod 4 schemas, branded IDs, SSE events, RelayRoutes, route table, privacy types
+  core/                              Result, errors, ports, logger, shared hot primitives (src/hot/), llm/ router, proactive/
+  companion-brain/                   prompt planning + packing, prompt profiles, tool loop, anti-repetition,
+                                     crisis lexicon, errand policy. Pure TS
+  memory/                            retrieval ranking (rank.ts), JsQuantizedIndex, tombstones, extraction schema, patterns
+  storage/                           SqlDriver/KeyVault/FullTextIndex adapters (expo-sqlite), schema, migrations, outbox repo
   backup-core/                       .sgk format, chunked AEAD, restore planner. Pure TS, Node-testable
-  storage-expo-sqlite/               SqlDriver/KeyVault/FullTextIndex adapters (default)
-  storage-op-sqlite/                 alternative SqlDriver adapter (behind the same port)
+  privacy/                           consent ledger, ConsentToken mint (only minter), disclosure timer, policy/label generators
+  persona-artifacts/                 versioned persona sources → relay segments + device persona cards
   design-system/  character/         tokens + primitives; Skia/Reanimated Hollis rig (replaces Rive)
 apps/web/                            static legal pages (privacy policy, MHMDA policy, crisis protocol)
 evals/  .maestro/  docs/{adr,specs,engineering,perf}/
@@ -61,10 +67,11 @@ evals/  .maestro/  docs/{adr,specs,engineering,perf}/
 Dependency direction (enforced in §9):
 
 ```
-routes → features → shared            features → @slowglass/{core,contracts,companion-brain}
-composition → features, platform, packages/storage-*      platform → core (implements ports)
-companion-brain → core, contracts     core → contracts      contracts → zod only
+routes → features → shared            features → @slowglass/{core,contracts,companion-brain,memory,privacy}
+composition → features, platform, packages/storage      platform → core (implements ports)
+companion-brain, memory, privacy → core, contracts       core → contracts      contracts → zod only
 relay/src/index.ts → relay/src/* → core, contracts, companion-brain/safety (crisis lexicon only)
+apps/mobile ↛ relay/** (including relay/src/persona)
 ```
 
 `core` and `companion-brain` import nothing that touches I/O. They run identically under Hermes, workerd and Node (Vitest), which is what makes them cheap to test and benchmark.
@@ -75,12 +82,12 @@ relay/src/index.ts → relay/src/* → core, contracts, companion-brain/safety (
 |---|---|---|---|
 | `ModelProvider` | `core/src/ports/model.ts` | `RelayModelProvider` (device) / `AnthropicAdapter` (relay) | `OpenAICompatAdapter` (vLLM, Ollama, self-hosted fine-tune, Workers AI), `AiSdkBridgeAdapter` (Apple Foundation Models, Gemini Nano, llama.rn), `FixtureProvider` |
 | `Embedder` | `core/src/ports/embedder.ts` | `ExecuTorchMiniLM` (on device) | `RelayEmbedder` (stateless hosted) |
-| `SqlDriver`, `KeyVault` | `core/src/ports/storage.ts` | `ExpoSqliteDriver` (SQLCipher + FTS5), `SecureStoreKeyVault` | `OpSqliteDriver` |
+| `SqlDriver`, `KeyVault` | `core/src/ports/storage.ts` | `ExpoSqliteDriver` (SQLCipher + FTS5), `SecureStoreKeyVault` | `OpSqliteDriver` (v1.1 option; native, not installed in v1) |
 | `VectorIndex` | `core/src/ports/vector-index.ts` | `JsQuantizedIndex` (int8 + 1-bit) | `NativeKernelIndex`, `SqliteVecIndex` |
 | `FullTextIndex` | same | `Fts5Index` | — |
 | `MemoryRepository`, `LedgerRepository`, `ConsentLedger`, `AuditLog`, `Outbox` | `core/src/ports/repos.ts` | SQLite implementations | in-memory fakes in `core/testing` |
 | `LocalNotifier` | `core/src/ports/notifier.ts` | `ExpoNotifications` | fake |
-| `BackupTarget`, `KeyEscrow` | `core/src/ports/backup.ts` | iCloud Drive / Android Auto Backup / Keepsake file; iCloud Keychain / Block Store | Google Drive appData (v1.1) |
+| `BackupTarget`, `KeyEscrow` | `core/src/ports/backup.ts` | Keepsake file / Android Auto Backup (opt-in); iCloud Keychain / Block Store (if the escrow module makes the freeze, else `none`) | iCloud Drive (flag off), Google Drive appData (v1.1) |
 | `Attestor` | `core/src/ports/attest.ts` | `@expo/app-integrity` wrapper | probation (none) |
 | `Entitlements` | `core/src/ports/entitlements.ts` | RevenueCat | StoreKit 2 / Play Billing via relay |
 | `LogSink` | `core/src/log/` | Console (dev), RingBuffer, Sentry (consent-gated) | none |
@@ -91,13 +98,13 @@ relay/src/index.ts → relay/src/* → core, contracts, companion-brain/safety (
 
 Adding any adapter (a new LLM, embedder, storage driver or backup target) is exactly:
 
-1. One folder: `<adapter-root>/<id>/` with `index.ts` exporting a factory `create<Id>(cfg: unknown, deps): Result<Port, ValidationError>`. The factory parses `cfg` with the adapter's own zod schema.
-2. A capability descriptor (models: `Capabilities`, see `06-raw-model-agnostic.md` §5), plus a `DataRecipient` for anything that sends data off the device.
-3. One config entry in the registry (`relay/src/config/models.ts` or `apps/mobile/src/config/device-models.ts`).
+1. One folder: `<adapter-root>/<id>/` with `index.ts` exporting a factory `create<Id>(cfg: unknown, deps): Result<Port, ValidationError>` and an `adapter.json` (`{providerKind, runtime, sdkPackages}`). The factory parses `cfg` with the adapter's own zod schema.
+2. A capability descriptor (models: `Capabilities`, 06 §4.2), plus a `DataRecipient` (privacy spec §6.1) for anything that sends data off the device.
+3. One config entry (`relay/config/models.ts` or `apps/mobile/src/config/device-models.ts`) and, for a new chain, a route-table entry with its `locality` (`packages/contracts/src/routes/routes.ts`).
 4. Recorded fixtures that pass the shared **conformance kit** for the port (`@slowglass/core/testing`).
-5. Model adapters also need an `evals/eval-lock.json` entry and a passing eval run (SPEC-PROCESS §6). New data recipients also need a consent and privacy-policy update.
+5. Model adapters also need an `evals/eval-lock.json` entry and a passing eval run (SPEC-PROCESS §11). New data recipients also need a consent and privacy-policy update.
 
-Nothing else in the codebase changes. If a change outside those files is needed, the port is wrong: propose a port change to O instead.
+`scripts/gen-adapters.ts` regenerates `adapters.manifest.ts` (the `ProviderKind` registry imported by the composition roots) and the SDK import rules from every `adapter.json`, so no hand-edited frozen file changes. The acceptance test `adapter-swap.e2e` (06 §4.6) proves it. If a change outside those files is needed, the port is wrong: propose a port change to O instead.
 
 ---
 
@@ -111,11 +118,11 @@ Nothing else in the codebase changes. If a change outside those files is needed,
 | Chain of Responsibility | model fallback chain | Pure `resolveChain()` plus `FallbackExecutor` |
 | Decorator | retry, timing, circuit breaker, redacting logger around a `ModelProvider` | Decorators wrap the port; adapters stay naive |
 | Circuit Breaker | per `(provider, model)`; global spend breaker | Ring buffers, O(1) per event |
-| Repository | every table group | Returns `Result`; no SQL outside `storage-*` and repository files |
+| Repository | every table group | Returns `Result`; no SQL outside `packages/storage` and repository files |
 | Outbox / Command | network-bound commands (chat turns, reports, backup uploads) | UUIDv7 idempotency keys |
 | State machine | chat turn, onboarding, consent, outbox row, Hollis rig moods | Explicit `type State = …` unions with an exhaustive `transition()` |
 | Event log + projection | `domain_event` table; gamification later | New features project over events; no migration of old tables |
-| Abstract Factory | adapter registry keyed by `providerKind` | `MODEL_FACTORIES satisfies Record<ProviderKind, ProviderFactory>` |
+| Abstract Factory | adapter registry keyed by `providerKind` | `MODEL_FACTORIES` is generated into `adapters.manifest.ts` from `adapter.json` files; `ProviderKind` is a branded string validated against it |
 | Template Method | conformance kits | One kit, run against every adapter |
 
 Banned: service locators, module-level mutable singletons (outside composition and adapter caches), inheritance hierarchies for domain types, decorators (`@Injectable`), `reflect-metadata`, TS `enum`, `namespace`, and constructor parameter properties (`erasableSyntaxOnly` rejects the last three).
@@ -243,7 +250,7 @@ export type NetworkCode = 'Offline' | 'Timeout' | 'HttpStatus' | 'ProtocolError'
 export type ProviderCode =                                  // normalized across EVERY model adapter
   | 'RateLimited' | 'Overloaded' | 'Unavailable' | 'Timeout' | 'QuotaExhausted' | 'ContextOverflow'
   | 'CapabilityMissing' | 'DeviceModelUnavailable' | 'NotForeground' | 'ContentFiltered'
-  | 'OutputInvalid' | 'InvalidRequest' | 'Auth' | 'AdapterBug';
+  | 'OutputInvalid' | 'StreamDropped' | 'InvalidRequest' | 'Auth' | 'AdapterBug';
 export type PlatformCode = 'PermissionDenied' | 'NativeModuleMissing' | 'NotSupported' | 'ExactAlarmDenied';
 export type ConsentCode = 'ConsentMissing' | 'ConsentRevoked' | 'DisclosureChanged' | 'AgeNotConfirmed';
 export type SafetyCode = 'PolicyBlocked' | 'InjectionSuspected' | 'ErrandTierDenied';
@@ -300,6 +307,7 @@ export const PROVIDER_POLICY = {
   NotForeground:          { retrySameModel: 'never', fallback: true,  breaker: false },  // Gemini Nano in background
   ContentFiltered:        { retrySameModel: 'never', fallback: true,  breaker: false },  // on-device guardrails → cloud twin
   OutputInvalid:          { retrySameModel: 'once-before-first-byte', fallback: true, breaker: false },
+  StreamDropped:          { retrySameModel: 'never', fallback: true,  breaker: true  },  // partial kept; signed continuation follows
   InvalidRequest:         { retrySameModel: 'never', fallback: false, breaker: false },  // our bug: alert, never loop
   Auth:                   { retrySameModel: 'never', fallback: true,  breaker: true  },
   AdapterBug:             { retrySameModel: 'never', fallback: false, breaker: true  },
@@ -320,7 +328,7 @@ export function isRetryable(e: AppError): boolean {
 /** i18n key in Hollis's voice. Raw messages never reach the UI. */
 export function userMessageKey(e: AppError): `errors.${string}` {
   switch (e.kind) {
-    case 'provider':   return e.afterFirstToken ? 'errors.provider.restarting' : 'errors.provider.letterLater';
+    case 'provider':   return e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater'; // never "restarting": shown text is kept
     case 'network':    return e.code === 'Offline' ? 'errors.network.offline' : 'errors.network.flaky';
     case 'storage':    return `errors.storage.${e.code}`;
     case 'consent':    return 'errors.consent.needed';
@@ -345,9 +353,9 @@ Expected failures travel as `Result`. Exceptions are converted to values at a sm
 
 | Boundary | Files (glob) | What it catches | Converts to |
 |---|---|---|---|
-| Adapter | `**/platform/**`, `relay/src/adapters/**`, `packages/storage-*/**` | SDK throws, native module rejections, iterator errors | taxonomy codes; `stream()` never throws |
-| Worker entry | `relay/src/index.ts` | anything unexpected | SSE `error` frame + correlation id; `Defect` reported with no content |
-| Route | `apps/mobile/src/app/**/_layout.tsx` and the `ErrorBoundary` exports | render-time throws | fallback UI (§7) |
+| Adapter | `**/platform/**`, `relay/src/adapters/**`, `packages/storage/**` | SDK throws, native module rejections, iterator errors | taxonomy codes; `stream()` never throws |
+| Worker entry | `relay/src/index.ts` | anything unexpected, in **one** top-level try/catch around `fetch` | SSE `error` frame + correlation id; `{kind, code}` only, never `.message` (V8 `JSON.parse` errors quote input); `SyntaxError` → `OutputInvalid` with paths only; never re-thrown |
+| Route | `apps/mobile/app/**/_layout.tsx` and the `ErrorBoundary` exports | render-time throws | fallback UI (§7) |
 | Parse | `packages/core/src/validate.ts` (`parseAt`, `parseJsonAt`) | `JSON.parse`, zod | `ValidationError` |
 | Result helpers | `packages/core/src/result.ts` | `fromPromise`, `fromThrowable` | caller-supplied mapper |
 | Composition | `apps/mobile/src/composition/**` | startup failures (missing cipher, bad env) | fatal `Defect` → boot error screen with crisis card |
@@ -423,7 +431,7 @@ Boundaries catch **render** errors. Event-handler and async errors travel as `Re
 
 Placement:
 1. **Root `app/_layout.tsx`**, the last resort: static painted Hollis ("The glass has fogged. Let's wipe it."), Restart, and "Share diagnostics" (the user can read the ring-buffer export before sharing).
-2. **One boundary per route group**: `(onboarding)`, `(glasshouse)`, `(pane)`, `(notebook)`, `(settings)`. Use per-screen `export function ErrorBoundary({ error, retry })` via one shared component. Avoid the `unstable_*` navigator props.
+2. **One boundary per route group**: `(onboarding)`, `(home)`, `(chat)`, `(notebook)`, `(rituals)`, `(errands)`, `(settings)`, `(paywall)`. Use per-screen `export function ErrorBoundary({ error, retry })` via one shared component. Avoid the `unstable_*` navigator props.
 3. **Component boundaries** (`react-error-boundary@6.1.6`) around:
    - the Hollis rig (Skia/Reanimated). Fallback: the static PNG for the current mood;
    - **each** chat letter renderer, so one malformed message cannot blank the transcript;
@@ -438,7 +446,7 @@ export function RouteErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { telemetry.captureDefect(error); }, [error, telemetry]); // a shown fallback counts as "handled": report explicitly
   return <FoggedGlass onRetry={retry} testID="route-error" />;
 }
-// apps/mobile/src/app/(pane)/index.tsx
+// apps/mobile/app/(chat)/index.tsx
 export { RouteErrorBoundary as ErrorBoundary } from '@/shared/ui/route-error-boundary';
 ```
 
@@ -490,7 +498,7 @@ Sinks (each one file, chosen in the composition root):
 - `ConsoleSink`: dev builds only. `no-console` is an error everywhere else.
 - `RingBufferSink`: 256 records, fixed array plus head index, O(1) write. Backs "Share diagnostics", which the user reads before sending.
 - `SentrySink`: breadcrumbs from catalog events, `captureException` for `Defect`. Registered **only after telemetry consent**.
-- Relay: `WorkersLogSink`, one JSON line per catalog event to Workers Logs. Same catalog, so prompts and replies never appear.
+- Relay: `WorkersLogSink`, one JSON line per catalog event to Workers Logs. Same catalog, so prompts and replies never appear. Workers Logs are on by default with invocation logs that carry request/response details and `head_sampling_rate` 1 [V https://developers.cloudflare.com/workers/observability/logs/workers-logs/], so `relay/wrangler.jsonc` sets `observability.logs.invocation_logs: false` and `head_sampling_rate: 0.1`, and no credential (session token, report receipt) ever travels in a URL.
 
 ### 8.1 Redaction rules (normative)
 
@@ -504,8 +512,9 @@ Sinks (each one file, chosen in the composition root):
 | R6 | Lock-screen notification text is content-free by default | `LocalNotifier` contract; spec SG-NOTIFY |
 | R7 | Telemetry sinks are registered only after consent; turning consent off removes them at once | composition root; unit test |
 | R8 | The relay stores no content: only key hashes, counters, buckets and daily totals | relay spec; code review trigger |
+| R9 | Native crash events carry no `user`, no installation id and no unscrubbed `exception.value`/`message` | native Sentry options; envelope-capture test |
 
-Sentry configuration (second line of defence, `@sentry/react-native@8.38.0`):
+Sentry configuration (second line of defence, `@sentry/react-native@8.38.0`). **The JS `beforeSend` "only filters events generated from the JavaScript layer. Native events (from Android, iOS, or other native code) are not filtered"** [V https://docs.sentry.io/platforms/react-native/configuration/filtering/], and the SDK's default user is an installation id (as reported by the review; re-check at M0). So scrubbing is configured in both layers:
 
 ```ts
 Sentry.init({
@@ -521,7 +530,12 @@ Sentry.init({
   },
   beforeSend: (e) => { delete e.request; delete e.extra; delete e.user; return scrubStrings(e); },
 });
+// Native layers (O-owned config plugin / native init): Android SentryOptions.BeforeSendCallback and Cocoa options.beforeSend
+// drop `user` and scrub exception.value / message; iOS enableMemoryIntrospection:false explicit. Exact Expo plugin keys UNVERIFIED at M0.
 ```
+
+- **Test (replaces "Sentry init has no user id"):** `sentry-envelope.e2e` points the DSN at a local mock, forces a JS crash and a native crash, and asserts there is no `user.id`, no installation id and no canary string in any envelope.
+- **Fallback:** if native scrubbing can't be guaranteed, declare Crash Data on the App Privacy label as Collected, Not Linked (privacy spec §10.1).
 
 The Sentry free plan figures (5k errors/month, 1 user) are UNVERIFIED on sentry.io. Because `LogSink` is a port, moving to "ring buffer only" or self-hosted GlitchTip is a one-file change.
 
@@ -546,7 +560,7 @@ export const boundariesConfig = {
   plugins: { boundaries },
   settings: {
     'boundaries/elements': [
-      { type: 'route',       pattern: 'apps/mobile/src/app/**',         mode: 'full' },
+      { type: 'route',       pattern: 'apps/mobile/app/**',             mode: 'full' },
       { type: 'feature',     pattern: 'apps/mobile/src/features/*',     capture: ['feature'] },
       { type: 'shared',      pattern: 'apps/mobile/src/shared/*',       capture: ['lib'] },
       { type: 'platform',    pattern: 'apps/mobile/src/platform/*',     capture: ['capability'] },
@@ -582,18 +596,21 @@ module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     { name: 'pure-packages-stay-pure', severity: 'error',
-      from: { path: '^packages/(core|contracts|companion-brain|backup-core)/src' },
-      to: { dependencyTypes: ['npm'], pathNot: 'node_modules/zod/' } },
-    { name: 'mobile-never-imports-relay', severity: 'error', from: { path: '^apps/mobile' }, to: { path: '^relay/' } },
+      from: { path: '^packages/(core|contracts|companion-brain|memory|backup-core|privacy)/src', pathNot: '\\.(test|bench)\\.tsx?$' },
+      to: { dependencyTypes: ['npm'], pathNot: 'node_modules/(zod|fflate)/' } },   // fflate: backup compression (Hermes has no CompressionStream)
+    { name: 'mobile-never-imports-relay', severity: 'error', from: { path: '^apps/mobile' }, to: { path: '^relay/' } }, // incl. relay/src/persona
+    { name: 'testing-only-from-tests', severity: 'error',
+      from: { pathNot: '(\\.(test|bench)\\.tsx?$|/testing/|/__tests__/)' }, to: { path: '^packages/core/src/testing/' } },
+    // SDK rules below are GENERATED by scripts/gen-adapters.ts from each adapter.json; shown as generated today.
     { name: 'model-sdks-only-in-their-adapter', severity: 'error',                     // founder req 4, CI-enforced
       from: { pathNot: '^relay/src/adapters/llm/anthropic/' }, to: { path: 'node_modules/@anthropic-ai/' } },
     { name: 'openai-sdk-only-in-its-adapter', severity: 'error',
       from: { pathNot: '^relay/src/adapters/llm/openai-compat/' }, to: { path: 'node_modules/openai/' } },
-    { name: 'on-device-ai-only-in-bridge', severity: 'error',
-      from: { pathNot: '^apps/mobile/src/platform/models/ai-sdk-bridge/' },
+    { name: 'on-device-ai-only-in-its-adapter', severity: 'error',
+      from: { pathNot: '^apps/mobile/src/platform/(models/[^/]+|embedder)/' },
       to: { path: 'node_modules/(ai|@ai-sdk|@react-native-ai|llama\\.rn|react-native-executorch)/' } },
-    { name: 'storage-natives-only-in-storage-packages', severity: 'error',
-      from: { pathNot: '^packages/storage-' },
+    { name: 'storage-natives-only-in-storage', severity: 'error',
+      from: { pathNot: '^(packages/storage|apps/mobile/src/platform/(sqlite|secure-store))/' },
       to: { path: 'node_modules/(expo-sqlite|@op-engineering/op-sqlite|expo-secure-store)/' } },
     { name: 'adapters-do-not-import-adapters', severity: 'error',
       from: { path: '(relay/src/adapters/llm|apps/mobile/src/platform/models)/([^/]+)/' },
@@ -605,7 +622,7 @@ module.exports = {
 };
 ```
 
-(`react-native-executorch` is also imported by the embedder adapter; in practice that rule's `pathNot` lists both `platform/models/ai-sdk-bridge/` and `platform/embedder/`.)
+(The generated rule is per adapter folder, using each `adapter.json`'s `sdkPackages`; the regex above is the union shown for readability.)
 
 ### 9.1 The rest of the ESLint config
 
@@ -613,8 +630,8 @@ Base: `eslint-config-expo/flat` + `typescript-eslint` `strictTypeChecked` + Pret
 
 ```js
 // eslint.config.mjs (root, O-owned) — additions to the harness base
-const BOUNDARY_FILES = ['**/platform/**', 'relay/src/adapters/**', 'relay/src/index.ts', 'packages/storage-*/**',
-  '**/composition/**', '**/app/**/_layout.tsx', 'packages/core/src/{result,validate}.ts'];
+const BOUNDARY_FILES = ['**/platform/**', 'relay/src/adapters/**', 'relay/src/index.ts', 'packages/storage/**',
+  '**/composition/**', 'apps/mobile/app/**/_layout.tsx', 'packages/core/src/{result,validate}.ts'];
 export default defineConfig([
   boundariesConfig,
   { files: ['**/*.{ts,tsx}'], plugins: { 'check-file': checkFile }, rules: {
@@ -629,7 +646,7 @@ export default defineConfig([
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-restricted-syntax': ['error', /* TryStatement, TSEnumDeclaration, JSON.parse — see §5 */],
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Network calls live in adapters (consent + attestation).' }],
-      'check-file/filename-naming-convention': ['error', { '**/*.{ts,tsx}': 'KEBAB_CASE' }, { ignoreMiddleExtensions: true }],
+      'check-file/filename-naming-convention': ['error', { 'src/**/*.{ts,tsx}': 'KEBAB_CASE' }, { ignoreMiddleExtensions: true }], // expo-router files under apps/mobile/app (_layout, [id], +not-found) are excluded
       'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
       'max-lines-per-function': ['error', { max: 60, skipBlankLines: true, skipComments: true }],
       complexity: ['error', 10], 'max-depth': ['error', 3], 'max-params': ['error', 3],
@@ -645,6 +662,7 @@ export default defineConfig([
   } },
   { files: ['**/src/hot/**/*.ts'], rules: {                 // hot kernels mutate preallocated typed arrays by design
       'functional/immutable-data': 'off', 'functional/no-let': 'off', 'local/require-complexity-doc': 'error',
+      'max-params': 'off',                                  // kernels take preallocated outputs (topK 6, scan 5, minhash64 5, composePose 4)
       // typed-array reads are `number | undefined` under noUncheckedIndexedAccess; loop guards prove the bound,
       // and a `?? 0` per element costs a branch in an interpreter. `!` is allowed here only.
       '@typescript-eslint/no-non-null-assertion': 'off' } },
@@ -652,8 +670,11 @@ export default defineConfig([
   { files: ['**/*.{test,bench}.{ts,tsx}', '**/testing/**'], rules: {
       'max-lines': 'off', 'max-lines-per-function': 'off', '@typescript-eslint/consistent-type-assertions': 'off',
       'no-restricted-syntax': 'off' } },
+  // ConsentToken minting: only packages/privacy/src/consent.ts may construct the brand (lint exemption + grep test).
 ]);
 ```
+
+The `**/testing/**` override relaxes assertions inside test helpers, so the dependency-cruiser rule `testing-only-from-tests` stops production code from importing them, and a CI test greps that the `ConsentToken` brand symbol is constructed only in `packages/privacy/src/consent.ts`. All §9 rules are validated on an M0 fixture (a two-feature app, a hot kernel, a router file, a storage adapter, a colocated test) before `eslint.config.mjs` is frozen.
 
 `switch-exhaustiveness-check` option names come from the typescript-eslint docs via a search summary (UNVERIFIED primary read). `local/require-complexity-doc` is a ~40-line in-repo rule: every export under `src/hot/**` needs JSDoc `@complexity` and `@bounds` tags.
 
@@ -756,30 +777,25 @@ Every field in a spec carries a data class:
 | P1 | Pseudonymous device data (install HMAC, counters, durations) | relay counters, consent-gated telemetry |
 | P2 | Personal or health content (messages, notes, doses, check-ins, photos, names) | the encrypted DB; a consented model provider **for one request**; the user's own encrypted backup or export. Never logs, telemetry, notification text or the widget |
 
-Consent is a type, not a convention (proposal from `06-raw-privacy-compliance.md` §5):
+Consent is a type, not a convention. **The canonical types are the privacy spec §6.1** (`Purpose`, `ConsentKey`, `ConsentToken = {[brand], key, noticeVersion}`) and its `consent_event` DDL (§6.2, `at` INTEGER epoch ms), frozen by O in `packages/contracts/src/privacy`. This section does not restate them.
 
 ```ts
-// packages/core/src/privacy/consent.ts — only this module mints tokens
-declare const consentBrand: unique symbol;
-export type Purpose = 'ai.cloud' | 'ai.cloud.image' | 'health.process' | 'telemetry.crash' | 'backup.cloud';
-export type ConsentToken<P extends Purpose> = Readonly<{
-  purpose: P; recipientId: RecipientId; disclosureHash: string; [consentBrand]: true }>;
-
+// packages/privacy/src/consent.ts — the only module that constructs the ConsentToken brand
+import type { ConsentToken, Purpose } from '@slowglass/contracts/privacy';
 export interface ConsentLedger {
-  /** O(1): Map lookup keyed `${purpose}:${recipientId}`; compares the stored disclosure hash. */
-  require<P extends Purpose>(purpose: P, recipient: DataRecipient): Result<ConsentToken<P>, ConsentError>;
+  /** O(1): Map lookup keyed `${purpose}:${recipientId}`; compares the stored noticeVersion. */
+  require(purpose: Purpose, recipient: DataRecipient | null): Result<ConsentToken, ConsentError>;
 }
-
-// The relay model provider cannot be called without one.
+// The relay model provider cannot be called without one per recipient in the request.
 export interface RelayTransport {
-  turn(req: ModelRequest, consent: ConsentToken<'ai.cloud'>, signal: AbortSignal): AsyncIterable<ModelEvent>;
+  turn(req: ModelRequest, consent: readonly ConsentToken[], signal: AbortSignal): AsyncIterable<ModelEvent>;
 }
 ```
 
-- The `as` ban means only `consent.ts` (which has a lint exemption) can mint a `ConsentToken`.
+- The `as` ban plus the `testing-only-from-tests` rule and a grep test mean only `packages/privacy/src/consent.ts` can mint a `ConsentToken`.
 - Fallback chains are filtered **at config load** to recipients the user has already consented to. A cross-vendor hop without consent is skipped, never prompted mid-conversation.
 - On-device providers have `recipient: null` and need no AI consent.
-- Declining cloud AI leaves a working app: on-device Hollis where supported, otherwise "Letters mode". Rituals, logs, crisis help, export and erase never depend on cloud consent.
+- Declining cloud AI leaves a working app in **Letters mode** (authored lines plus the letter-later outbox; there is no on-device generative Hollis in v1, 06 §0.5). Rituals, logs, crisis help, report, export and erase never depend on cloud consent.
 
 ---
 
@@ -798,7 +814,7 @@ export interface RelayTransport {
 |---|---|---|
 | Static | `tsc`, ESLint, Prettier, Knip, depcruise, `spec-lint` | 0 errors |
 | Pure packages | Vitest 5 + `@fast-check/vitest` | ≥ 90% lines; every SPEC property has a `test.prop`; every hot path has a differential or model-based property |
-| Benches | Vitest 5 `*.bench.ts` (relative); Reassure (render counts); on-device bench screen (absolute) | No regression > 15% against the stored baseline; device p95 within budget |
+| Benches | Vitest 5 `*.bench.ts` (relative); Reassure (render counts); on-device bench screen (absolute) | No regression > 15% against the stored baseline (asserted on the self-hosted runner; report-only on `ubuntu-slim`); device p95 within budget |
 | App | Jest + `jest-expo` + RNTL + MSW (fixtures built from contracts) | ≥ 70% lines, ≥ 60% branches; every screen has a render, main-interaction and `toBeAccessible` test |
 | Relay | Vitest in the Workers runtime (pool package to confirm at M0, UNVERIFIED) | Every route; every taxonomy mapping; 429/529/abort/mid-stream error; CPU per turn recorded |
 | Conformance kits | `@slowglass/core/testing` | Every adapter of every port passes the shared kit with recorded fixtures (no network) |
@@ -815,19 +831,27 @@ Test-writing rules:
 - Vitest 5 changed benchmarks: `bench` is a test-context fixture inside files matching `*.bench.ts`, run with `vitest bench`. `--compare` and `--outputJson` are gone; baselines use `writeResult` and `bench.from()` ([Vitest migration guide](https://github.com/vitest-dev/vitest/blob/main/docs/guide/migration/index.md), via Context7).
 
 ```ts
-// packages/companion-brain/src/hot/top-k.bench.ts
-import { test } from 'vitest';
+// packages/core/src/hot/top-k.bench.ts
+import { test, expect } from 'vitest';
 import { topK } from './top-k';
-import { seededScores } from '../testing/fixtures';
+import { seededCandidates } from '../testing/fixtures';
 
 test('BENCH-MEM-TOPK m=150 k=8', async ({ bench }) => {
-  const scores = seededScores(150, 42);
-  await bench.compare(
+  const { scores, ids } = seededCandidates(150, 42);
+  const outScores = new Float64Array(8), outIds = new Int32Array(8);
+  const result = await bench.compare(
     bench.from('baseline', './__bench__/top-k.baseline.json'),
-    bench('current', { writeResult: './__bench__/top-k.current.json' }, () => { topK(scores, 8); }),
+    bench('current', { writeResult: './__bench__/top-k.current.json', warmupIterations: 50 },
+      () => { topK(scores, ids, 150, 8, outScores, outIds); }),
   );
+  if (process.env['BENCH_GATE'] === '1') {   // set only on the self-hosted Windows runner
+    const ratio = result.get('current')!.mean / result.get('baseline')!.mean;   // field names UNVERIFIED (open item 6)
+    expect(ratio).toBeLessThan(1.15);
+  }
 });
 ```
+
+Benches gate only on the pinned self-hosted runner; on `ubuntu-slim` they run report-only, because shared-runner variance often exceeds 15%.
 
 ---
 
@@ -883,7 +907,8 @@ See [SPEC-PROCESS.md §9](./SPEC-PROCESS.md#9-definition-of-done). It replaces P
 | D1 | Error shape | `ModelError` with `retryable/fallbackable` flags (model-agnostic) vs `kind/code` union (eng-standards) vs per-port codes (storage, on-device) | One `kind/code` union; flags derived from a `satisfies Record<ProviderCode, …>` table | One place to change policy; codes stay serializable; exhaustive |
 | D2 | Refusal | error code (eng-standards) vs finish reason (model-agnostic) | Finish reason | A refusal is a successful response; escalation is a routing decision |
 | D3 | Retry layering | SDK `maxRetries` 1–2 (model-agnostic) vs 0 (relay-scale, spec-dsa) | `maxRetries: 0`; one `RetryPolicy` in core | Identical behaviour for every adapter; retries limited to before the first byte; no stacked loops |
-| D4 | Adapter folders | `packages/model-adapters` vs `relay/src/adapters/llm` | `relay/src/adapters/llm/<id>` (hosted), `apps/mobile/src/platform/models/<id>` (device), `packages/storage-*` (storage) | Adapters live with their runtime; depcruise rules name each folder |
+| D4 | Adapter folders | `packages/model-adapters` vs `relay/src/adapters/llm` | `relay/src/adapters/llm/<id>` (hosted), `apps/mobile/src/platform/models/<id>` (device), `packages/storage` (storage) | Adapters live with their runtime; depcruise rules are generated per folder from `adapter.json` |
+| D6 | Mid-stream failure copy | `errors.provider.restarting` vs continuation | `errors.provider.continuing`; shown text is never wiped (06 §5.5) | "Hollis finishes his thought" |
 | D5 | Spec location | `features/<x>/<x>.spec.md` vs `specs/NNN-slug/` | `docs/specs/NNN-slug.md` (single file; folder only when large) | One discoverable place across workstreams; owner in front matter |
 
 ## Open items for M0 (UNVERIFIED)
