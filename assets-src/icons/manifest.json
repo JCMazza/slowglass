@@ -1,0 +1,262 @@
+{
+  "version": "0.1.0",
+  "grid": 24,
+  "stroke": 1.25,
+  "icons": [
+    {
+      "name": "bench",
+      "group": "rooms",
+      "label": "The Bench (home)"
+    },
+    {
+      "name": "pane",
+      "group": "rooms",
+      "label": "The Pane (letters with Hollis)"
+    },
+    {
+      "name": "cabinet",
+      "group": "rooms",
+      "label": "Specimen Cabinet (Field Notes)"
+    },
+    {
+      "name": "potting-shed",
+      "group": "rooms",
+      "label": "Potting Shed (logs)"
+    },
+    {
+      "name": "week-dial",
+      "group": "rooms",
+      "label": "Week Dial"
+    },
+    {
+      "name": "almanac",
+      "group": "rooms",
+      "label": "Almanac Shelf"
+    },
+    {
+      "name": "amend",
+      "group": "notes",
+      "label": "Amend (fountain-pen nib)"
+    },
+    {
+      "name": "strike",
+      "group": "notes",
+      "label": "Strike"
+    },
+    {
+      "name": "press",
+      "group": "notes",
+      "label": "Press (keep this note)"
+    },
+    {
+      "name": "forget",
+      "group": "notes",
+      "label": "Forget"
+    },
+    {
+      "name": "receipt",
+      "group": "notes",
+      "label": "Memory Receipt (why that?)"
+    },
+    {
+      "name": "search",
+      "group": "notes",
+      "label": "Search"
+    },
+    {
+      "name": "off-record",
+      "group": "notes",
+      "label": "Off the record"
+    },
+    {
+      "name": "send",
+      "group": "letters",
+      "label": "Send"
+    },
+    {
+      "name": "letter",
+      "group": "letters",
+      "label": "Sunday Letter"
+    },
+    {
+      "name": "postcard",
+      "group": "letters",
+      "label": "Note on the Doormat (postcard)"
+    },
+    {
+      "name": "report",
+      "group": "letters",
+      "label": "Report this message"
+    },
+    {
+      "name": "ring",
+      "group": "rituals",
+      "label": "The Ring"
+    },
+    {
+      "name": "pot",
+      "group": "rituals",
+      "label": "Terracotta pot (Shot Day)"
+    },
+    {
+      "name": "crate",
+      "group": "rituals",
+      "label": "Supply Crate"
+    },
+    {
+      "name": "appointment",
+      "group": "rituals",
+      "label": "Appointment"
+    },
+    {
+      "name": "visit-brief",
+      "group": "rituals",
+      "label": "Visit Brief"
+    },
+    {
+      "name": "table-talk",
+      "group": "rituals",
+      "label": "Table Talk"
+    },
+    {
+      "name": "site-rotation",
+      "group": "rituals",
+      "label": "Site rotation"
+    },
+    {
+      "name": "shell",
+      "group": "keeping",
+      "label": "Shell (Look)"
+    },
+    {
+      "name": "lamp",
+      "group": "keeping",
+      "label": "Lamp (Lamplight mode)"
+    },
+    {
+      "name": "mist",
+      "group": "keeping",
+      "label": "Mist the ferns"
+    },
+    {
+      "name": "watering-can",
+      "group": "keeping",
+      "label": "Watering can"
+    },
+    {
+      "name": "fern",
+      "group": "keeping",
+      "label": "Plant"
+    },
+    {
+      "name": "straw-box",
+      "group": "keeping",
+      "label": "Winter Rest"
+    },
+    {
+      "name": "keepsake",
+      "group": "keeping",
+      "label": "Keepsake"
+    },
+    {
+      "name": "sun",
+      "group": "keeping",
+      "label": "Day"
+    },
+    {
+      "name": "moon",
+      "group": "keeping",
+      "label": "Quiet hours"
+    },
+    {
+      "name": "rough-day",
+      "group": "keeping",
+      "label": "Rough day"
+    },
+    {
+      "name": "close",
+      "group": "system",
+      "label": "Close"
+    },
+    {
+      "name": "back",
+      "group": "system",
+      "label": "Back"
+    },
+    {
+      "name": "forward",
+      "group": "system",
+      "label": "Forward"
+    },
+    {
+      "name": "add",
+      "group": "system",
+      "label": "Add"
+    },
+    {
+      "name": "check",
+      "group": "system",
+      "label": "Done"
+    },
+    {
+      "name": "more",
+      "group": "system",
+      "label": "More"
+    },
+    {
+      "name": "undo",
+      "group": "system",
+      "label": "Undo"
+    },
+    {
+      "name": "export",
+      "group": "system",
+      "label": "Export"
+    },
+    {
+      "name": "share",
+      "group": "system",
+      "label": "Share a card"
+    },
+    {
+      "name": "drawer",
+      "group": "system",
+      "label": "Brass Drawer (settings)"
+    },
+    {
+      "name": "lock",
+      "group": "system",
+      "label": "Privacy"
+    },
+    {
+      "name": "bell",
+      "group": "system",
+      "label": "Notes and reminders"
+    },
+    {
+      "name": "crisis-help",
+      "group": "system",
+      "label": "Help now"
+    },
+    {
+      "name": "info",
+      "group": "system",
+      "label": "About this"
+    },
+    {
+      "name": "eye",
+      "group": "system",
+      "label": "Show numbers"
+    },
+    {
+      "name": "eye-off",
+      "group": "system",
+      "label": "Hide numbers"
+    },
+    {
+      "name": "text-size",
+      "group": "system",
+      "label": "Text size"
+    }
+  ]
+}
