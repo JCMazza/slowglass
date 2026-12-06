@@ -12,9 +12,6 @@ catalogs:
     '@types/node':
       specifier: ^24.0.0
       version: 24.19.4
-    fast-check:
-      specifier: ^4.11.0
-      version: 4.11.0
     typescript:
       specifier: ~6.0.3
       version: 6.0.3
@@ -74,15 +71,40 @@ importers:
       typescript-eslint:
         specifier: ^8.73.0
         version: 8.74.0(eslint@9.39.5(jiti@2.7.0))(typescript@6.0.3)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+
+  apps/mobile:
+    dependencies:
+      '@slowglass/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/backup-core:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/character:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/companion-brain:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
   packages/contracts:
     dependencies:
@@ -93,9 +115,6 @@ importers:
       '@fast-check/vitest':
         specifier: 'catalog:'
         version: 0.6.1(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
-      fast-check:
-        specifier: 'catalog:'
-        version: 4.11.0
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -115,15 +134,55 @@ importers:
       '@fast-check/vitest':
         specifier: 'catalog:'
         version: 0.6.1(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
-      fast-check:
-        specifier: 'catalog:'
-        version: 4.11.0
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/design-system:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/memory:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/persona-artifacts:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/privacy:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  packages/storage:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
+  relay:
+    dependencies:
+      '@slowglass/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@slowglass/core':
+        specifier: workspace:*
+        version: link:../packages/core
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
 packages:
 

@@ -9,8 +9,9 @@
   },
   "scripts": {
     "verify": "pnpm run --silent verify:static && turbo run typecheck test",
-    "verify:static": "pnpm gen:check && pnpm format:check && pnpm lint && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace && pnpm lint:fixtures",
+    "verify:static": "pnpm gen:check && pnpm format:check && pnpm typecheck:root && pnpm lint && pnpm lint:fixtures && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace",
     "typecheck": "turbo run typecheck",
+    "typecheck:root": "tsc -p tsconfig.json",
     "test": "turbo run test",
     "lint": "eslint --max-warnings 0 .",
     "lint:fixtures": "tsx scripts/check-lint-fixtures.ts",
@@ -21,8 +22,7 @@
     "gen": "tsx scripts/gen-ownership.ts && tsx scripts/gen-adapters.ts",
     "gen:check": "tsx scripts/gen-ownership.ts --check && tsx scripts/gen-adapters.ts --check",
     "spec:lint": "tsx scripts/spec-lint.ts",
-    "spec:trace": "tsx scripts/spec-trace.ts",
-    "test:scripts": "vitest run --root scripts"
+    "spec:trace": "tsx scripts/spec-trace.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -40,7 +40,6 @@
     "turbo": "^2.11.12",
     "typescript": "catalog:",
     "typescript-eslint": "^8.73.0",
-    "vitest": "catalog:",
     "yaml": "^2.9.1",
     "zod": "catalog:"
   }
