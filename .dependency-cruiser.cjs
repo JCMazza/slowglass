@@ -5,6 +5,16 @@ const { rules: sdkRules } = require('./tooling/generated/sdk-rules.json');
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const TESTS = '(\\.(test|bench)\\.tsx?$|/testing/|/__tests__/)';
 
+/** Device SDK -> the only platform folder that may import it (storage natives have their own rule). */
+const PLATFORM_SDKS = {
+  '@sentry/react-native': 'telemetry',
+  'react-native-purchases': 'purchases',
+  '@expo/app-integrity': 'attest',
+  'expo-notifications': 'notifications',
+  'expo-background-task': 'background-task',
+  'expo-widgets': 'widgets',
+};
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -58,6 +68,13 @@ module.exports = {
       from: { pathNot: '^(packages/storage|apps/mobile/src/platform/(sqlite|secure-store))/' },
       to: { path: 'node_modules/(expo-sqlite|@op-engineering/op-sqlite|expo-secure-store)/' },
     },
+    // Device vendor SDKs live only inside their platform adapter folder (STANDARDS rule 5, §9).
+    ...Object.entries(PLATFORM_SDKS).map(([sdk, folder]) => ({
+      name: `platform-sdk-only-in-adapter:${sdk}`,
+      severity: 'error',
+      from: { pathNot: `^apps/mobile/src/platform/${folder}/` },
+      to: { path: `node_modules/${esc(sdk)}/` },
+    })),
     {
       name: 'testing-only-from-tests',
       severity: 'error',
@@ -90,7 +107,18 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(node_modules|\\.turbo|coverage|dist)/|^tooling/lint-fixtures/' },
+    // node_modules must NOT be excluded: the SDK rules match resolved node_modules paths, and an excluded
+    // module drops every edge to it (doNotFollow already stops traversal there). Likewise only our own
+    // build output is excluded: a vendor's dist/ inside node_modules is a real dependency target.
+    exclude: {
+      path: [
+        '^(apps|packages)/[^/]+/(\\.turbo|coverage|dist|\\.expo)/',
+        '^relay/(\\.turbo|coverage|dist|\\.wrangler)/',
+        '^(\\.turbo|coverage|dist)/',
+        '^tooling/lint-fixtures/',
+        '^apps/mobile/(android|ios)/',
+      ],
+    },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.base.json' },
     enhancedResolveOptions: {

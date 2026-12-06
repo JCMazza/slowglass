@@ -5,12 +5,34 @@
   "tasks": {
     "typecheck": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["src/**", "config/**", "tsconfig*.json", "vitest.config.ts", "package.json"],
+      "inputs": [
+        "src/**",
+        "config/**",
+        "app/**",
+        "plugins/**",
+        "__tests__/**",
+        "app.config.ts",
+        "tsconfig*.json",
+        "vitest.config.ts",
+        "jest.config.js",
+        "package.json"
+      ],
       "outputs": []
     },
     "test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["src/**", "config/**", "schemas/**", "vitest.config.ts", "package.json"],
+      "inputs": [
+        "src/**",
+        "config/**",
+        "schemas/**",
+        "app/**",
+        "plugins/**",
+        "__tests__/**",
+        "app.config.ts",
+        "vitest.config.ts",
+        "jest.config.js",
+        "package.json"
+      ],
       "outputs": []
     }
   }

@@ -11,6 +11,14 @@ onlyBuiltDependencies:
   - esbuild
   - lefthook
   - workerd
+  # Downloads its prebuilt ExecuTorch .so/.xcframework from the project's GitHub release (sha256-checked);
+  # backends are limited by the "react-native-executorch" block in apps/mobile/package.json.
+  - react-native-executorch
+# Install scripts we deliberately skip: Sentry's CLI binary (source-map upload is not configured until
+# telemetry ships) and the Parcel watcher prebuild (optional; Metro falls back to its own watcher).
+ignoredBuiltDependencies:
+  - '@parcel/watcher'
+  - '@sentry/cli'
 
 catalog:
   zod: ^4.6.7
@@ -18,3 +26,11 @@ catalog:
   vitest: ^5.1.2
   '@fast-check/vitest': ^0.6.1
   '@types/node': ^24.0.0
+
+# Hidden hoisting (node_modules/.pnpm/node_modules) minus jsdom's types: TypeScript would otherwise find
+# @types/jsdom from vitest's optional-types.d.ts and pull lib.dom into the relay's workerd-only typecheck
+# (see .pnpmfile.cjs for the matching peer fix).
+hoistPattern:
+  - '*'
+  - '!@types/jsdom'
+  - '!jsdom'
