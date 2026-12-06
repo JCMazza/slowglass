@@ -1,0 +1,651 @@
+{
+  "name": "Slowglass palette",
+  "version": "0.1.0",
+  "status": "proposed for gate G0 (founder approval); see docs/design/art-bible.md section 4",
+  "notes": [
+    "Single source of truth for every colour in the app, the Blender pigment group and the Skia grades.",
+    "Pigments are raw paint. Themes map semantic tokens to pigment names. Code reads semantic tokens only.",
+    "Run `node design/scripts/palette.mjs check` after any edit. It fails on a missing token, a bad reference or a WCAG AA miss.",
+    "Scute light/shadow tints are derived by `node design/scripts/palette.mjs derive --write`; do not hand-edit them."
+  ],
+  "pigments": {
+    "huntsGlass": {
+      "hex": "#E8ECE2",
+      "note": "Daylight ground. Paper seen through Victorian horticultural glass, which carried a faint green cast."
+    },
+    "chalk": {
+      "hex": "#F6F2E7",
+      "note": "Card stock: letters, Field Note labels, postcards. Sits on the ground like paper on a bench."
+    },
+    "vellum": {
+      "hex": "#DCE2D5",
+      "note": "Sunken surfaces: text fields, wells, the ink-well meter track."
+    },
+    "ink": {
+      "hex": "#1F2A24",
+      "note": "Iron-gall green-black. All body text."
+    },
+    "inkSoft": {
+      "hex": "#45514A",
+      "note": "Secondary text, captions."
+    },
+    "inkFaint": {
+      "hex": "#58625B",
+      "note": "Tertiary text, placeholders, timestamps. Still AA on every daylight surface."
+    },
+    "hairline": {
+      "hex": "#BEC6B7",
+      "note": "Decorative rules only (almanac hairlines). Never the only edge of a control."
+    },
+    "controlEdge": {
+      "hex": "#7A847C",
+      "note": "Edges of inputs and toggles; 3:1 against the ground."
+    },
+    "verdigris": {
+      "hex": "#5E8C7F",
+      "note": "Brand primary as a pigment: ironwork, illustrated accents."
+    },
+    "verdigrisDeep": {
+      "hex": "#365F53",
+      "note": "Interactive colour in daylight: links, primary button fill, selection."
+    },
+    "verdigrisPressed": {
+      "hex": "#2A4C42",
+      "note": "Pressed state of verdigrisDeep."
+    },
+    "moss": {
+      "hex": "#4B5D3A",
+      "note": "Plants, secondary illustration."
+    },
+    "amber": {
+      "hex": "#B8742A",
+      "note": "Tortoiseshell amber. The single precious effect: rings, the Shot Day moment, the icon."
+    },
+    "amberDeep": {
+      "hex": "#83501A",
+      "note": "Amber when it must carry text."
+    },
+    "terracotta": {
+      "hex": "#C46A4A",
+      "note": "Shot Day only (pots, the Ring ritual)."
+    },
+    "terracottaDeep": {
+      "hex": "#94452B",
+      "note": "Terracotta when it must carry text."
+    },
+    "fig": {
+      "hex": "#5B3A4A",
+      "note": "Rare emphasis; Hollis's pressed notes."
+    },
+    "brass": {
+      "hex": "#B08D57",
+      "note": "Reserved for trust moments: price plate, pledges, Memory Receipts, consent and forget seals."
+    },
+    "brassDeep": {
+      "hex": "#6F5429",
+      "note": "Brass when it must carry text (seal captions, the price plate figure)."
+    },
+    "rust": {
+      "hex": "#8E3A24",
+      "note": "Problems that need the person's attention. Never used to shame."
+    },
+    "bottle": {
+      "hex": "#14201B",
+      "note": "Lamplight ground. Bottle-green glass at night."
+    },
+    "bottleRaised": {
+      "hex": "#1C2B24",
+      "note": "Lamplight cards."
+    },
+    "bottleSunken": {
+      "hex": "#0E1713",
+      "note": "Lamplight wells and fields."
+    },
+    "paperDim": {
+      "hex": "#D3CAB8",
+      "note": "Lamplight body text: paper under an oil lamp."
+    },
+    "paperDimSoft": {
+      "hex": "#B0A895",
+      "note": "Lamplight secondary text."
+    },
+    "paperDimFaint": {
+      "hex": "#968F7E",
+      "note": "Lamplight tertiary text."
+    },
+    "lampAmber": {
+      "hex": "#E0A458",
+      "note": "The lamp. Lamplight interactive colour and the one warm light source."
+    },
+    "lampAmberPressed": {
+      "hex": "#C98C42",
+      "note": "Pressed state of lampAmber."
+    },
+    "verdigrisLamp": {
+      "hex": "#86B5A7",
+      "note": "Verdigris as it reads by lamplight (links inside letters)."
+    },
+    "brassLamp": {
+      "hex": "#CDAA6E",
+      "note": "Brass by lamplight."
+    },
+    "rustLamp": {
+      "hex": "#E3907A",
+      "note": "Problems by lamplight."
+    },
+    "terracottaLamp": {
+      "hex": "#DB8A6C",
+      "note": "Shot Day by lamplight."
+    },
+    "hairlineLamp": {
+      "hex": "#2F3F37",
+      "note": "Lamplight decorative rules."
+    },
+    "controlEdgeLamp": {
+      "hex": "#6E7B73",
+      "note": "Lamplight control edges."
+    }
+  },
+  "themes": {
+    "daylight": {
+      "surface.ground": "huntsGlass",
+      "surface.card": "chalk",
+      "surface.sunken": "vellum",
+      "text.primary": "ink",
+      "text.secondary": "inkSoft",
+      "text.tertiary": "inkFaint",
+      "text.link": "verdigrisDeep",
+      "text.onAccent": "chalk",
+      "accent.primary": "verdigrisDeep",
+      "accent.primaryPressed": "verdigrisPressed",
+      "accent.pigment": "verdigris",
+      "line.hairline": "hairline",
+      "line.control": "controlEdge",
+      "line.focus": "verdigrisDeep",
+      "trust.brass": "brass",
+      "trust.text": "brassDeep",
+      "precious.amber": "amber",
+      "precious.text": "amberDeep",
+      "ritual.shotDay": "terracotta",
+      "ritual.shotDayText": "terracottaDeep",
+      "emphasis.fig": "fig",
+      "feedback.problem": "rust",
+      "crisis.surface": "chalk",
+      "crisis.text": "ink",
+      "crisis.action": "ink",
+      "crisis.onAction": "chalk"
+    },
+    "lamplight": {
+      "surface.ground": "bottle",
+      "surface.card": "bottleRaised",
+      "surface.sunken": "bottleSunken",
+      "text.primary": "paperDim",
+      "text.secondary": "paperDimSoft",
+      "text.tertiary": "paperDimFaint",
+      "text.link": "verdigrisLamp",
+      "text.onAccent": "bottle",
+      "accent.primary": "lampAmber",
+      "accent.primaryPressed": "lampAmberPressed",
+      "accent.pigment": "verdigris",
+      "line.hairline": "hairlineLamp",
+      "line.control": "controlEdgeLamp",
+      "line.focus": "lampAmber",
+      "trust.brass": "brassLamp",
+      "trust.text": "brassLamp",
+      "precious.amber": "amber",
+      "precious.text": "lampAmber",
+      "ritual.shotDay": "terracottaLamp",
+      "ritual.shotDayText": "terracottaLamp",
+      "emphasis.fig": "fig",
+      "feedback.problem": "rustLamp",
+      "crisis.surface": "bottleRaised",
+      "crisis.text": "paperDim",
+      "crisis.action": "paperDim",
+      "crisis.onAction": "bottle"
+    }
+  },
+  "contrastRules": {
+    "standard": "WCAG 2.2 AA: 4.5:1 for text, 3:1 for large text (>= 18pt, or 14pt bold) and for UI components and focus indicators (SC 1.4.3, 1.4.11).",
+    "pairs": [
+      {
+        "fg": "text.primary",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "body text on the ground"
+      },
+      {
+        "fg": "text.primary",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "body text on cards and letters"
+      },
+      {
+        "fg": "text.primary",
+        "bg": "surface.sunken",
+        "min": 4.5,
+        "use": "typed text in fields"
+      },
+      {
+        "fg": "text.secondary",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "captions"
+      },
+      {
+        "fg": "text.secondary",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "captions on cards"
+      },
+      {
+        "fg": "text.secondary",
+        "bg": "surface.sunken",
+        "min": 4.5,
+        "use": "captions in wells"
+      },
+      {
+        "fg": "text.tertiary",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "timestamps, placeholders"
+      },
+      {
+        "fg": "text.tertiary",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "timestamps on cards"
+      },
+      {
+        "fg": "text.tertiary",
+        "bg": "surface.sunken",
+        "min": 4.5,
+        "use": "placeholders in fields"
+      },
+      {
+        "fg": "text.link",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "links"
+      },
+      {
+        "fg": "text.link",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "links inside letters"
+      },
+      {
+        "fg": "text.onAccent",
+        "bg": "accent.primary",
+        "min": 4.5,
+        "use": "primary button label"
+      },
+      {
+        "fg": "text.onAccent",
+        "bg": "accent.primaryPressed",
+        "min": 4.5,
+        "use": "pressed primary button label"
+      },
+      {
+        "fg": "accent.primary",
+        "bg": "surface.ground",
+        "min": 3,
+        "use": "primary button edge against the ground"
+      },
+      {
+        "fg": "accent.primary",
+        "bg": "surface.card",
+        "min": 3,
+        "use": "primary button edge on a card"
+      },
+      {
+        "fg": "line.control",
+        "bg": "surface.ground",
+        "min": 3,
+        "use": "input and toggle edges"
+      },
+      {
+        "fg": "line.control",
+        "bg": "surface.card",
+        "min": 3,
+        "use": "input edges on cards"
+      },
+      {
+        "fg": "line.focus",
+        "bg": "surface.ground",
+        "min": 3,
+        "use": "focus ring"
+      },
+      {
+        "fg": "line.focus",
+        "bg": "surface.card",
+        "min": 3,
+        "use": "focus ring on cards"
+      },
+      {
+        "fg": "trust.text",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "seal captions, price plate figure"
+      },
+      {
+        "fg": "trust.text",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "pledge labels"
+      },
+      {
+        "fg": "trust.brass",
+        "bg": "surface.card",
+        "min": 2,
+        "use": "decorative brass rule (non-informative; floor only)"
+      },
+      {
+        "fg": "precious.text",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "ring numerals shown on tap"
+      },
+      {
+        "fg": "ritual.shotDayText",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "Shot Day label"
+      },
+      {
+        "fg": "ritual.shotDayText",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "Shot Day label on the ground"
+      },
+      {
+        "fg": "feedback.problem",
+        "bg": "surface.ground",
+        "min": 4.5,
+        "use": "problem text"
+      },
+      {
+        "fg": "feedback.problem",
+        "bg": "surface.card",
+        "min": 4.5,
+        "use": "problem text on cards"
+      },
+      {
+        "fg": "crisis.text",
+        "bg": "crisis.surface",
+        "min": 7,
+        "use": "crisis card text (AAA by choice)"
+      },
+      {
+        "fg": "crisis.onAction",
+        "bg": "crisis.action",
+        "min": 7,
+        "use": "crisis call buttons (AAA by choice)"
+      }
+    ]
+  },
+  "scuteSwatches": [
+    {
+      "id": "rawUmber",
+      "name": "Raw umber",
+      "base": "#6B4E2E",
+      "light": "#7E6245",
+      "shadow": "#452B20"
+    },
+    {
+      "id": "burntSienna",
+      "name": "Burnt sienna",
+      "base": "#8A4B2A",
+      "light": "#9C6240",
+      "shadow": "#5A2B28"
+    },
+    {
+      "id": "yellowOchre",
+      "name": "Yellow ochre",
+      "base": "#C49A45",
+      "light": "#D9B065",
+      "shadow": "#A06C4A"
+    },
+    {
+      "id": "tortoiseshell",
+      "name": "Tortoiseshell",
+      "base": "#B8742A",
+      "light": "#CA8C4B",
+      "shadow": "#8A4D3A"
+    },
+    {
+      "id": "horn",
+      "name": "Horn",
+      "base": "#D8B47A",
+      "light": "#EDCB96",
+      "shadow": "#B1876F"
+    },
+    {
+      "id": "oliveDrab",
+      "name": "Olive drab",
+      "base": "#6E6A3A",
+      "light": "#847E51",
+      "shadow": "#544026"
+    },
+    {
+      "id": "moss",
+      "name": "Moss",
+      "base": "#4B5D3A",
+      "light": "#636F4D",
+      "shadow": "#203A2C"
+    },
+    {
+      "id": "sage",
+      "name": "Sage",
+      "base": "#8F9A78",
+      "light": "#A8AE8E",
+      "shadow": "#5F7464"
+    },
+    {
+      "id": "verdigris",
+      "name": "Verdigris",
+      "base": "#5E8C7F",
+      "light": "#7BA08D",
+      "shadow": "#416362"
+    },
+    {
+      "id": "slateTeal",
+      "name": "Slate teal",
+      "base": "#3F5E5E",
+      "light": "#56726C",
+      "shadow": "#25393D"
+    },
+    {
+      "id": "lichen",
+      "name": "Lichen",
+      "base": "#A7AE82",
+      "light": "#C0C399",
+      "shadow": "#718972"
+    },
+    {
+      "id": "bone",
+      "name": "Bone",
+      "base": "#E3D7BF",
+      "light": "#FAEED8",
+      "shadow": "#BCABA0"
+    },
+    {
+      "id": "chalk",
+      "name": "Chalk",
+      "base": "#F1EBDD",
+      "light": "#FBF5E8",
+      "shadow": "#C9BFB8"
+    },
+    {
+      "id": "madder",
+      "name": "Madder",
+      "base": "#8E3B3A",
+      "light": "#A15449",
+      "shadow": "#582230"
+    },
+    {
+      "id": "fig",
+      "name": "Fig",
+      "base": "#5B3A4A",
+      "light": "#704E58",
+      "shadow": "#311D2B"
+    },
+    {
+      "id": "heather",
+      "name": "Heather",
+      "base": "#7D6A80",
+      "light": "#957E8F",
+      "shadow": "#534858"
+    },
+    {
+      "id": "indigoWash",
+      "name": "Indigo wash",
+      "base": "#3E4A66",
+      "light": "#5B5A77",
+      "shadow": "#22283B"
+    },
+    {
+      "id": "prussian",
+      "name": "Prussian",
+      "base": "#2E4A5C",
+      "light": "#3E5F69",
+      "shadow": "#182734"
+    },
+    {
+      "id": "terracotta",
+      "name": "Terracotta",
+      "base": "#C46A4A",
+      "light": "#D6845F",
+      "shadow": "#8C4A4C"
+    },
+    {
+      "id": "paleMadder",
+      "name": "Pale madder",
+      "base": "#C99A8F",
+      "light": "#DDB2A4",
+      "shadow": "#977578"
+    },
+    {
+      "id": "warmBlack",
+      "name": "Warm lamp-black",
+      "base": "#2B2622",
+      "light": "#3C3834",
+      "shadow": "#0D0908"
+    },
+    {
+      "id": "walnut",
+      "name": "Walnut",
+      "base": "#4A3626",
+      "light": "#5C4939",
+      "shadow": "#261612"
+    },
+    {
+      "id": "mustard",
+      "name": "Mustard",
+      "base": "#B0892E",
+      "light": "#C59F51",
+      "shadow": "#8E5C37"
+    },
+    {
+      "id": "pewter",
+      "name": "Pewter",
+      "base": "#7E8580",
+      "light": "#949A94",
+      "shadow": "#595F5D"
+    }
+  ],
+  "rings": {
+    "notes": "Ring inks are chosen by the person for how the week felt. Hard weeks get deep, handsome colours; none reads as failure. Quiet and rest bands are laid by time.",
+    "inks": [
+      {
+        "id": "amber",
+        "name": "Tortoiseshell",
+        "hex": "#B8742A"
+      },
+      {
+        "id": "madder",
+        "name": "Madder",
+        "hex": "#8E3B3A"
+      },
+      {
+        "id": "fig",
+        "name": "Fig",
+        "hex": "#5B3A4A"
+      },
+      {
+        "id": "prussian",
+        "name": "Prussian",
+        "hex": "#2E4A5C"
+      },
+      {
+        "id": "moss",
+        "name": "Moss",
+        "hex": "#4B5D3A"
+      },
+      {
+        "id": "ochre",
+        "name": "Ochre",
+        "hex": "#B88A35"
+      },
+      {
+        "id": "slateTeal",
+        "name": "Slate teal",
+        "hex": "#3F5E5E"
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut",
+        "hex": "#4A3626"
+      }
+    ],
+    "quiet": {
+      "hex": "#D2B98E",
+      "note": "A pale horn line: a week laid by time and not yet inscribed."
+    },
+    "rest": {
+      "hex": "#6E4A1E",
+      "note": "A narrow dark-amber band laid during Winter Rest."
+    }
+  },
+  "atmosphere": {
+    "notes": "Time-of-day grades applied by Skia over the glasshouse plates only. Hollis is never relit. Opacity is for a normal-alpha wash; saturation and warmth feed the ColorMatrix.",
+    "keys": {
+      "dawn": {
+        "wash": "#E7C7A6",
+        "opacity": 0.12,
+        "saturation": 0.92,
+        "warmth": 0.25
+      },
+      "day": {
+        "wash": "#FFFFFF",
+        "opacity": 0,
+        "saturation": 1,
+        "warmth": 0
+      },
+      "dusk": {
+        "wash": "#C4844A",
+        "opacity": 0.16,
+        "saturation": 0.9,
+        "warmth": 0.45
+      },
+      "lampNight": {
+        "wash": "#14201B",
+        "opacity": 0.58,
+        "saturation": 0.7,
+        "warmth": 0.1
+      }
+    },
+    "lampPool": {
+      "hex": "#E0A458",
+      "opacity": 0.22,
+      "note": "A painted pool of lamplight, a colour grade, never a bloom or glow."
+    },
+    "condensation": {
+      "hex": "#DDE3DA",
+      "note": "Fog tint for rough-day condensation. Reserved; frost-flowers use frost."
+    },
+    "frost": {
+      "hex": "#EEF2EF",
+      "note": "Winter Rest frost-flowers. Must read as distinct from condensation."
+    }
+  }
+}
