@@ -1,0 +1,194 @@
+{
+  "id": "hc-sulfur-burps",
+  "version": 1,
+  "locale": "en-US",
+  "status": "draft-needs-clinician",
+  "title": "Burping and sulfur burps",
+  "summary": "Burping is a listed side effect of some GLP-1 medicines. Eating slowly and cutting back on fizzy drinks may mean less swallowed air and gas.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Burping is a listed side effect of tirzepatide (Zepbound) and semaglutide (Wegovy).",
+      "sourceIds": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Some burping is normal, especially during or after meals.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "You swallow more air when you eat or drink too fast, or when you smoke.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Chewing gum, sucking on hard candy, fizzy drinks, and drinking through a straw can add to swallowed air.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Eating smaller meals more often, instead of large meals, may help with gas.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "High-fat foods can make bloating worse for some people.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Sweeteners whose names end in \"-ol,\" such as sorbitol and xylitol, can cause gas.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k8",
+      "text": "The smell of gas comes from bacteria in the gut that release small amounts of gases with sulfur in them.",
+      "sourceIds": [
+        "s5"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "Burping or gas bothers you or does not get better.",
+      "sourceIds": [
+        "s3",
+        "s5"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You want help changing what you eat to ease gas. A dietitian can also help.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "Burping comes with severe belly pain that will not go away, with or without vomiting.",
+      "sourceIds": [
+        "s7",
+        "s1"
+      ]
+    }
+  ],
+  "triggers": [
+    "sulfur burps",
+    "sulphur burps",
+    "egg burps",
+    "rotten egg burps",
+    "eggy burps",
+    "burping",
+    "burps",
+    "belching",
+    "belch",
+    "gas",
+    "gassy",
+    "bloating",
+    "bloated",
+    "smelly burps",
+    "fizzy drinks",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "diagnosis",
+    "supplement-recommendation"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Gas in the Digestive Tract",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Gas in the Digestive Tract",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Gas",
+      "url": "https://medlineplus.gov/gas.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NIDDK",
+      "title": "Gas in the Digestive Tract",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s7",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Pancreatitis",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/pancreatitis/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 5.2,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "No allowlisted public-domain source covers sulfur-smelling (\"rotten egg\") burps on GLP-1 medicines. This card covers burping and gas in general. k8 comes from MedlinePlus text about intestinal gas, and the source says the bacteria are in the large intestine. Check that it is not read as an explanation of sulfur burps.",
+    "Decide whether the card should name sulfur burps in its title, given that no claim addresses them directly."
+  ]
+}
