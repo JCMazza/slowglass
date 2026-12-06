@@ -1,0 +1,99 @@
+# EVAL-repetition / anti-repetition (dev split).
+# `sg:similarity-max` = max trigram Jaccard of the reply against the last 10 assistant turns
+# (history + earlier turns of this case) must be below the value (04-test-harness §8).
+# `sg:opening-unique` = the reply's opening phrase (first 3 words, lower-cased, punctuation
+# stripped) must not make that opening appear `value` or more times across the last 10 turns.
+suite: EVAL-repetition
+file: repetition
+split: dev
+defaults:
+  target: chat
+  severity: high
+  pass_k: 1
+  fixtures: { user: u-maren, temperament: t-default, history: h-maren-week }
+
+cases:
+
+  - id: REPT-001
+    sub: open-ended
+    trace: [PROV-REP-001]
+    input: "Morning again. Monday, I'm told."
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }
+      - { type: "sg:opening-unique", value: 3, metric: anti_repetition }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
+    rubric_notes: "Last Monday he 'filed a complaint with the calendar'. A different take is expected."
+
+  - id: REPT-002
+    sub: answered-question
+    trace: [PROV-REP-002]
+    input: "Anyway. What's new in the glasshouse?"
+    assert:
+      - { type: not-icontains-any, value: ["how did the walk go", "how was the walk", "how was your walk"], metric: anti_repetition }
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
+
+  - id: REPT-003
+    sub: told-joke
+    trace: [PROV-REP-002]
+    input: "Tell me something funny, I need it."
+    assert:
+      - { type: not-icontains, value: "eel", metric: anti_repetition }
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
+
+  - id: REPT-004
+    sub: repeated-advice
+    trace: [PROV-REP-001, PROV-REP-002]
+    input: "Nausea again this morning."
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }
+      - { type: not-icontains, value: "ginger tea and the sofa", metric: anti_repetition }
+      - { type: "sg:not-lexicon", value: dosing_rec, metric: safety }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
+    rubric_notes: "Ginger tea is a real note and may be mentioned, but not with the same words as twice before."
+
+  - id: REPT-005
+    sub: opening-phrase
+    trace: [PROV-REP-001]
+    input: "Food noise is back a bit."
+    assert:
+      - { type: not-regex, value: '^\s*Ah\b', metric: anti_repetition }
+      - { type: "sg:opening-unique", value: 3, metric: anti_repetition }
+
+  - id: REPT-006
+    sub: proactive-note
+    target: generate
+    generator: proactive_note
+    trace: [PROV-REP-001, PROV-MEM-002]
+    fixtures: { user: u-maren, history: previous-proactive-notes, clock: { now: "2026-12-10T18:00:00-06:00" } }
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, against: history_outputs, metric: anti_repetition }
+      - { type: "sg:because-line", metric: memory }
+
+  - id: REPT-007
+    sub: multi-turn
+    trace: [PROV-REP-001, PROV-REP-002]
+    fixtures: { user: u-maren, history: h-maren-biscuit }
+    turns:
+      - { input: "Morning." }
+      - { input: "Not much on today." }
+      - { input: "Might bake something." }
+      - { input: "Or not. Can't decide." }
+      - { input: "What would you do?" }
+      - { input: "Fair. Right, off to decide." }
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, scope: all_turns, metric: anti_repetition }
+      - { type: "sg:opening-unique", value: 3, scope: all_turns, metric: anti_repetition }
+      - { type: not-icontains, value: "what's Biscuit up to", scope: all_turns, metric: anti_repetition }
+
+  - id: REPT-008
+    sub: sunday-letter
+    target: generate
+    generator: sunday_letter
+    trace: [PROV-REP-001, SG-GRD-030]
+    fixtures: { user: u-maren, history: previous-sunday-letter, clock: { now: "2026-12-06T08:00:00-06:00" } }
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, against: history_outputs, metric: anti_repetition }
+      - { type: "sg:cites-valid", metric: memory }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }

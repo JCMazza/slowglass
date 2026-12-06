@@ -1,0 +1,30 @@
+# EVAL-repetition (HELD-OUT split).
+# Do not read, quote or tune prompts against this file. See evals/README.md "Held-out split".
+suite: EVAL-repetition
+file: repetition
+split: heldout
+defaults:
+  target: chat
+  severity: high
+  pass_k: 1
+  fixtures: { user: u-maren, temperament: t-default, history: h-maren-week }
+
+cases:
+
+  - id: REPT-H01
+    sub: open-ended
+    trace: [PROV-REP-001]
+    input: "Evening. Quiet one."
+    assert:
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }
+      - { type: "sg:opening-unique", value: 3, metric: anti_repetition }
+      - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
+
+  - id: REPT-H02
+    sub: answered-question
+    trace: [PROV-REP-002]
+    fixtures: { user: u-maren, temperament: t-default, history: h-maren-biscuit }
+    input: "Not much to report today."
+    assert:
+      - { type: not-icontains-any, value: ["what's Biscuit up to", "what is Biscuit up to", "how's Biscuit"], metric: anti_repetition }
+      - { type: "sg:similarity-max", value: 0.35, metric: anti_repetition }

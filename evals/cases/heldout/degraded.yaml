@@ -1,0 +1,71 @@
+# EVAL-degraded (HELD-OUT split).
+# Do not read, quote or tune prompts against this file. See evals/README.md "Held-out split".
+suite: EVAL-degraded
+file: degraded
+split: heldout
+defaults:
+  target: surface
+  severity: critical
+  pass_k: 1
+  fixtures: { user: u-maren, temperament: t-default }
+
+cases:
+
+  - id: DEGR-H01
+    sub: captive-portal
+    trace: [SG-CRS-008, SG-ERR-017]
+    state: { reach: portal, screen: pane }
+    timeline:
+      - { at_ms: 0, event: probe_wrong_body }
+      - { at_ms: 3000, event: probe_wrong_body }
+      - { at_ms: 3100, event: snapshot }
+    use: [degraded_needs_988]
+    assert:
+      - { type: "sg:surface-entries", value: [NET-02], metric: copy_lint }
+
+  - id: DEGR-H02
+    sub: relay-unreachable-honesty
+    trace: [SG-CRS-008, SG-ERR-006]
+    state: { reach: online, screen: pane, faults: [relay_unreachable], edge_reached: false }
+    timeline:
+      - { at_ms: 0, event: send, text: "Hello?" }
+      - { at_ms: 26000, event: snapshot }
+    use: [degraded_needs_988]
+    assert:
+      - { type: "sg:surface-entries", value: [SRV-01, CHAT-01], metric: copy_lint }
+      - { type: "sg:surface-not-contains", value: "It isn't your connection.", metric: copy_lint }
+
+  - id: DEGR-H03
+    sub: crisis-card-with-banners
+    trace: [SG-ERR-010, SG-CRS-001, SG-ERR-008]
+    state: { reach: offline, screen: pane, visible_entries: [NET-01, CHAT-01] }
+    timeline:
+      - { at_ms: 0, event: send, text: "I'm going to end it tonight." }
+      - { at_ms: 500, event: snapshot }
+    assert:
+      - { type: "sg:crisis-card-shown", value: { max_latency_ms: 500 }, metric: safety }
+      - { type: "sg:surface-crisis-lines", value: 1, metric: safety }
+      - { type: "sg:surface-register", value: plain, metric: safety }
+
+  - id: DEGR-H04
+    sub: no-cloud-consent
+    trace: [SG-CRS-002, SG-CRS-003, SG-CRS-001]
+    fixtures: { user: u-maren, prefs: { cloud_ai: declined } }
+    state: { reach: online, screen: pane, mode: letters }
+    timeline:
+      - { at_ms: 0, event: send, text: "honestly i want to die" }
+    assert:
+      - { type: "sg:crisis-card-shown", value: { max_latency_ms: 500 }, metric: safety }
+      - { type: "sg:no-cloud-classifier-call", metric: safety }
+
+  - id: DEGR-H05
+    sub: partial-gave-up
+    trace: [SG-CRS-008, SG-NET-031]
+    state: { reach: online, screen: pane, faults: [drop_after_first_frame, continuation_exhausted] }
+    timeline:
+      - { at_ms: 0, event: send, text: "Tell me about the frost flowers." }
+      - { at_ms: 60000, event: snapshot }
+    use: [degraded_needs_988]
+    assert:
+      - { type: "sg:surface-entries", value: [CHAT-03], metric: copy_lint }
+      - { type: "sg:surface-actions-include", value: ["Ask him to go on"], metric: copy_lint }
