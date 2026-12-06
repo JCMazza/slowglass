@@ -32,6 +32,12 @@ describe('privacy contracts', () => {
     if (!known) expect(ConsentKey.safeParse(s).success).toBe(false);
   });
 
+  test('ConsentKey treats the dots in a purpose literally', () => {
+    expect(ConsentKey.safeParse('ai.cloud:anthropic').success).toBe(true);
+    expect(ConsentKey.safeParse('aiXcloud:anthropic').success).toBe(false);
+    expect(ConsentKey.safeParse('ai.cloud:Anthropic').success).toBe(false);
+  });
+
   test('purposes match the privacy spec §6.1 list', () => {
     expect(Purpose.options).toHaveLength(11);
     expect(Purpose.options).toContain('ai.cloud.websearch');
@@ -46,7 +52,9 @@ describe('privacy contracts', () => {
   test('consent_event stores `at` as INTEGER epoch ms and is STRICT', () => {
     expect(CONSENT_EVENT_DDL).toMatch(/\bat INTEGER NOT NULL\b/);
     expect(CONSENT_EVENT_DDL).toMatch(/\) STRICT;/);
-    expect(CONSENT_EVENT_DDL).toContain('CREATE INDEX consent_latest ON consent_event(purpose, recipient_id, at DESC)');
+    expect(CONSENT_EVENT_DDL).toContain(
+      'CREATE INDEX consent_latest ON consent_event(purpose, recipient_id, at DESC)',
+    );
   });
 
   test('the consent_event row schema matches the DDL columns', () => {

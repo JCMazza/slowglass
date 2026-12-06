@@ -22,9 +22,7 @@ const FIXED_KEYS = [
 ] as const;
 
 export type ErrorCopyKey =
-  | (typeof FIXED_KEYS)[number]
-  | `errors.storage.${StorageCode}`
-  | `errors.domain.${DomainCode}`;
+  (typeof FIXED_KEYS)[number] | `errors.storage.${StorageCode}` | `errors.domain.${DomainCode}`;
 
 const storageKey = (c: StorageCode): ErrorCopyKey => `errors.storage.${c}`;
 const domainKey = (c: DomainCode): ErrorCopyKey => `errors.domain.${c}`;

@@ -22,7 +22,10 @@ describe('trust-boundary parsing', () => {
   });
 
   test('parseJsonAt parses valid input', () => {
-    expect(parseJsonAt(Schema, '{"name":"Hollis","age":120}', 'kv')).toEqual({ ok: true, value: { name: 'Hollis', age: 120 } });
+    expect(parseJsonAt(Schema, '{"name":"Hollis","age":120}', 'kv')).toEqual({
+      ok: true,
+      value: { name: 'Hollis', age: 120 },
+    });
     expect(parseJsonAt(Schema, '{"name":', 'kv')).toEqual({
       ok: false,
       error: { kind: 'validation', code: 'Malformed', boundary: 'kv', paths: [] },

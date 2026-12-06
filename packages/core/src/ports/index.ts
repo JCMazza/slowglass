@@ -17,3 +17,4 @@ export type * from './idgen';
 export type * from './live-query';
 export type * from './guardrails';
 export * from './logger';
+export type * from './abort';

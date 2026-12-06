@@ -12,7 +12,8 @@ import type { NoteId } from '@slowglass/contracts';
 import type { Result } from '../result';
 import type { SafetyError } from '../errors/taxonomy';
 
-export type GuardrailStage = 'input-injection' | 'grounding' | 'claim-check' | 'medical-scope' | 'output-validate';
+export type GuardrailStage =
+  'input-injection' | 'grounding' | 'claim-check' | 'medical-scope' | 'output-validate';
 
 /** A claim about the user found in a draft reply, and the ledger evidence for it (if any). */
 export interface ClaimCheck {

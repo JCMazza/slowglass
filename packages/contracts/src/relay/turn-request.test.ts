@@ -51,7 +51,14 @@ describe('RelayTurnRequest', () => {
         {
           role: 'user',
           parts: [
-            { type: 'image', mediaType: 'image/jpeg', dataB64: 'aGVsbG8=', longEdgePx: 10, widthPx: 10, heightPx: 5 },
+            {
+              type: 'image',
+              mediaType: 'image/jpeg',
+              dataB64: 'aGVsbG8=',
+              longEdgePx: 10,
+              widthPx: 10,
+              heightPx: 5,
+            },
             { type: 'image_ref', imageRef: 'img-1', caption: 'a plant' },
           ],
         },

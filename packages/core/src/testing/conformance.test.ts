@@ -1,14 +1,28 @@
 import { describe, expect, test } from 'vitest';
 import { RouteId } from '@slowglass/contracts';
 import type { CallContext, ModelEvent, ModelProvider, ModelRequest } from '../ports/model';
+import type { AbortSignalLike } from '../ports/abort';
 import { checkModelEventInvariants, checkSseInvariants, runModelProviderConformance } from './conformance';
-import { createFakeClock, createFakeIdGen, createMemorySink, createSeededRandom, createTestLogger } from './fakes';
-import { createFixtureProvider, FIXTURE_CAPS, FIXTURE_MODEL_KEY, mapToolChoice, textTranscript } from './fixture-provider';
+import {
+  createFakeAbort,
+  createFakeClock,
+  createFakeIdGen,
+  createMemorySink,
+  createSeededRandom,
+  createTestLogger,
+} from './fakes';
+import {
+  createFixtureProvider,
+  FIXTURE_CAPS,
+  FIXTURE_MODEL_KEY,
+  mapToolChoice,
+  textTranscript,
+} from './fixture-provider';
 import { GOLDEN_MIDSTREAM_529_PROVIDER, GOLDEN_MIDSTREAM_529_SSE } from './goldens';
 
 const clock = createFakeClock();
 const sink = createMemorySink();
-const ctx = (signal: AbortSignal): CallContext => ({
+const ctx = (signal: AbortSignalLike): CallContext => ({
   signal,
   deadlineMs: 30_000,
   clock,
@@ -25,7 +39,9 @@ const fixture = createFixtureProvider([textTranscript('greet', '[greet]', ['Good
 
 describe('conformance kit', () => {
   test('the fixture provider passes the M0 kit', async () => {
-    await expect(runModelProviderConformance(fixture, FIXTURE_MODEL_KEY, { text: req }, ctx)).resolves.toEqual([]);
+    await expect(
+      runModelProviderConformance(fixture, FIXTURE_MODEL_KEY, { reqs: { text: req }, makeCtx: ctx }),
+    ).resolves.toEqual([]);
   });
 
   test('a provider that 400s on forced tool choice, or leaks events after the terminal, is caught', async () => {
@@ -36,7 +52,13 @@ describe('conformance kit', () => {
           await Promise.resolve();
           if (r.toolChoice !== undefined && r.toolChoice !== 'auto') {
             yield* [
-              ...(await collect(fixture.stream(model, { ...req, messages: [{ role: 'system', parts: [] }] } as unknown as ModelRequest, c))),
+              ...(await collect(
+                fixture.stream(
+                  model,
+                  { ...req, messages: [{ role: 'system', parts: [] }] } as unknown as ModelRequest,
+                  c,
+                ),
+              )),
             ];
             return;
           }
@@ -45,7 +67,10 @@ describe('conformance kit', () => {
         },
       }),
     };
-    const v = await runModelProviderConformance(bad, FIXTURE_MODEL_KEY, { text: req }, ctx);
+    const v = await runModelProviderConformance(bad, FIXTURE_MODEL_KEY, {
+      reqs: { text: req },
+      makeCtx: ctx,
+    });
     expect(v.some((x) => x.includes('forced tool choice: got InvalidRequest'))).toBe(true);
     expect(v.some((x) => x.startsWith('text: '))).toBe(true);
   });
@@ -63,7 +88,9 @@ describe('conformance kit', () => {
       { type: 'replace', reason: 'refusal', text: '' } as const,
       ...GOLDEN_MIDSTREAM_529_SSE.slice(3),
     ];
-    expect(checkSseInvariants(withReplace, { continuedAfterError: true })).toContain('a mid-stream error produced a replace frame');
+    expect(checkSseInvariants(withReplace, { continuedAfterError: true })).toContain(
+      'a mid-stream error produced a replace frame',
+    );
   });
 
   test('golden: forced tool choice on a provider that lacks it maps deterministically to auto', () => {
@@ -72,7 +99,9 @@ describe('conformance kit', () => {
       toolChoice: 'auto',
       instruction: 'Call exactly one of the provided tools.',
     });
-    expect(mapToolChoice({ name: 'calendar_add' }, FIXTURE_CAPS)).toEqual(mapToolChoice({ name: 'calendar_add' }, FIXTURE_CAPS));
+    expect(mapToolChoice({ name: 'calendar_add' }, FIXTURE_CAPS)).toEqual(
+      mapToolChoice({ name: 'calendar_add' }, FIXTURE_CAPS),
+    );
     expect(mapToolChoice('none', FIXTURE_CAPS)).toEqual({ toolChoice: 'none', instruction: null });
   });
 
@@ -90,6 +119,19 @@ describe('conformance kit', () => {
 });
 
 describe('fakes', () => {
+  test('the fake abort handle fires listeners once; a real AbortSignal satisfies the port shape', () => {
+    const a = createFakeAbort();
+    let fired = 0;
+    a.signal.addEventListener('abort', () => {
+      fired++;
+    });
+    a.abort();
+    a.abort();
+    expect([a.signal.aborted, fired]).toEqual([true, 1]);
+    const real: AbortSignalLike = new AbortController().signal;
+    expect(real.aborted).toBe(false);
+  });
+
   test('fake ids are valid, time-ordered UUIDv7s and deterministic per seed', () => {
     const c = createFakeClock(1_765_000_000_000);
     const a = createFakeIdGen(c, createSeededRandom(1));

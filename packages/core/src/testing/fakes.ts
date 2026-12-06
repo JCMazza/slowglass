@@ -4,6 +4,7 @@
  */
 import { EpochMs } from '@slowglass/contracts';
 import type { Clock, Random } from '../ports/clock';
+import type { AbortSignalLike } from '../ports/abort';
 import type { IdGen } from '../ports/idgen';
 import type { Logger, LogRecord, LogSink } from '../ports/logger';
 import type { AppError, Defect } from '../errors/taxonomy';
@@ -95,8 +96,40 @@ export function createTestLogger(sink: LogSink, clock: Clock): Logger {
       sink.write({ level: 'warn', at: at(), event, attrs });
     },
     error: (e: AppError | Defect) => {
-      if ('kind' in e) sink.write({ level: 'error', at: at(), kind: e.kind, code: 'code' in e ? e.code : e.reason });
+      if ('kind' in e)
+        sink.write({ level: 'error', at: at(), kind: e.kind, code: 'code' in e ? e.code : e.reason });
       else sink.write({ level: 'error', at: at(), kind: 'defect', code: 'Defect' });
+    },
+  };
+}
+
+export interface FakeAbort {
+  readonly signal: AbortSignalLike;
+  abort(): void;
+}
+
+/** A runtime-neutral abort handle (no DOM lib needed); listeners fire once, in registration order. */
+export function createFakeAbort(): FakeAbort {
+  const listeners = new Set<() => void>();
+  const state = { aborted: false };
+  const signal: AbortSignalLike = {
+    get aborted() {
+      return state.aborted;
+    },
+    addEventListener: (_type, listener) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type, listener) => {
+      listeners.delete(listener);
+    },
+  };
+  return {
+    signal,
+    abort() {
+      if (state.aborted) return;
+      state.aborted = true;
+      for (const l of [...listeners]) l();
+      listeners.clear();
     },
   };
 }

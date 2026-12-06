@@ -24,11 +24,21 @@ export const MetaFrame = z
   .readonly();
 /** v0 mood set (W1 rig moods); adding a mood is a contracts change. */
 export const MoodFrame = z
-  .strictObject({ type: z.literal('mood'), mood: z.enum(['calm', 'warm', 'wry', 'thoughtful', 'concerned', 'sleepy']) })
+  .strictObject({
+    type: z.literal('mood'),
+    mood: z.enum(['calm', 'warm', 'wry', 'thoughtful', 'concerned', 'sleepy']),
+  })
   .readonly();
-export const DeltaFrame = z.strictObject({ type: z.literal('delta'), text: z.string().min(1).max(8192) }).readonly();
+export const DeltaFrame = z
+  .strictObject({ type: z.literal('delta'), text: z.string().min(1).max(8192) })
+  .readonly();
 export const ToolCallFrame = z
-  .strictObject({ type: z.literal('tool_call'), id: z.string().min(1).max(128), name: z.string().min(1).max(64), args: z.unknown() })
+  .strictObject({
+    type: z.literal('tool_call'),
+    id: z.string().min(1).max(128),
+    name: z.string().min(1).max(64),
+    args: z.unknown(),
+  })
   .readonly();
 export const SafetyFrame = z
   .strictObject({
@@ -39,7 +49,11 @@ export const SafetyFrame = z
   })
   .readonly();
 export const ReplaceFrame = z
-  .strictObject({ type: z.literal('replace'), reason: z.enum(['refusal', 'output-safety']), text: z.string().max(8192) })
+  .strictObject({
+    type: z.literal('replace'),
+    reason: z.enum(['refusal', 'output-safety']),
+    text: z.string().max(8192),
+  })
   .readonly();
 export const QuotaFrame = z
   .strictObject({

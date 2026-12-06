@@ -34,8 +34,18 @@ export const LOG_CATALOG_IS_SAFE: Guard = true;
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type LogRecord =
-  | { readonly level: Exclude<LogLevel, 'error'>; readonly at: number; readonly event: LogEventName; readonly attrs: Readonly<LogEvents[LogEventName]> }
-  | { readonly level: 'error'; readonly at: number; readonly kind: ErrorKind | 'defect'; readonly code: string };
+  | {
+      readonly level: Exclude<LogLevel, 'error'>;
+      readonly at: number;
+      readonly event: LogEventName;
+      readonly attrs: Readonly<LogEvents[LogEventName]>;
+    }
+  | {
+      readonly level: 'error';
+      readonly at: number;
+      readonly kind: ErrorKind | 'defect';
+      readonly code: string;
+    };
 
 export interface Logger {
   debug<K extends LogEventName>(event: K, attrs: Readonly<LogEvents[K]>): void;

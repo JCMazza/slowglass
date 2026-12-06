@@ -5,6 +5,8 @@
  */
 import type { SseFrame } from '@slowglass/contracts';
 import type { CallContext, ModelEvent, ModelKey, ModelProvider, ModelRequest } from '../ports/model';
+import type { AbortSignalLike } from '../ports/abort';
+import { createFakeAbort } from './fakes';
 
 const isTerminal = (e: ModelEvent): boolean => e.type === 'finish' || e.type === 'error';
 
@@ -38,14 +40,19 @@ export function checkModelEventInvariants(events: readonly ModelEvent[]): readon
  * SSE-level invariants: one terminal frame (done | error), last; `replace` only for a refusal or an
  * output-safety intervention, and never in a stream that continued after a mid-stream error (invariant 7).
  */
-export function checkSseInvariants(frames: readonly SseFrame[], opts: { readonly continuedAfterError: boolean }): readonly string[] {
+export function checkSseInvariants(
+  frames: readonly SseFrame[],
+  opts: { readonly continuedAfterError: boolean },
+): readonly string[] {
   const out: string[] = [];
   const terminals = frames.filter((f) => f.type === 'done' || f.type === 'error').length;
   if (terminals !== 1) out.push(`expected exactly one terminal frame, got ${String(terminals)}`);
   const last = frames.at(-1);
-  if (last === undefined || (last.type !== 'done' && last.type !== 'error')) out.push('the terminal frame is not last');
+  if (last === undefined || (last.type !== 'done' && last.type !== 'error'))
+    out.push('the terminal frame is not last');
   const replaces = frames.filter((f) => f.type === 'replace');
-  if (opts.continuedAfterError && replaces.length > 0) out.push('a mid-stream error produced a replace frame');
+  if (opts.continuedAfterError && replaces.length > 0)
+    out.push('a mid-stream error produced a replace frame');
   if (frames[0]?.type !== 'meta') out.push('the first frame must be meta (it carries the lease)');
   return out;
 }
@@ -75,11 +82,11 @@ export interface ConformanceRequests {
 export async function runModelProviderConformance(
   provider: ModelProvider,
   model: ModelKey,
-  reqs: ConformanceRequests,
-  makeCtx: (signal: AbortSignal) => CallContext,
+  opts: { readonly reqs: ConformanceRequests; readonly makeCtx: (signal: AbortSignalLike) => CallContext },
 ): Promise<readonly string[]> {
+  const { reqs, makeCtx } = opts;
   const out: string[] = [];
-  const live = (): CallContext => makeCtx(new AbortController().signal);
+  const live = (): CallContext => makeCtx(createFakeAbort().signal);
 
   const text = await collect(provider.stream(model, reqs.text, live()));
   out.push(...checkModelEventInvariants(text).map((v) => `text: ${v}`));
@@ -93,7 +100,8 @@ export async function runModelProviderConformance(
   // Golden: an unsigned continuation → InvalidRequest.
   const unsigned = { ...reqs.text, continuation: { partialText: 'so', contSig: '' } };
   const contEvents = await collect(provider.stream(model, unsigned, live()));
-  if (terminalCode(contEvents) !== 'InvalidRequest') out.push('unsigned continuation: expected InvalidRequest');
+  if (terminalCode(contEvents) !== 'InvalidRequest')
+    out.push('unsigned continuation: expected InvalidRequest');
 
   // Golden: forced tool choice on a provider whose caps lack it → deterministic mapping, never InvalidRequest.
   for (const toolChoice of ['required', { name: 'calendar_add' }] as const) {
@@ -103,7 +111,7 @@ export async function runModelProviderConformance(
   }
 
   // Invariant 4: after abort, at most one terminal event and nothing after it.
-  const ac = new AbortController();
+  const ac = createFakeAbort();
   ac.abort();
   const aborted = await collect(provider.stream(model, reqs.text, makeCtx(ac.signal)));
   const lastAborted = aborted.at(-1);

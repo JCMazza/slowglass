@@ -22,10 +22,19 @@ export const ImagePart = z
   .readonly();
 /** Replaces an image in replayed history at the next session boundary. */
 export const ImageRefPart = z
-  .strictObject({ type: z.literal('image_ref'), imageRef: z.string().min(1).max(128), caption: z.string().max(500) })
+  .strictObject({
+    type: z.literal('image_ref'),
+    imageRef: z.string().min(1).max(128),
+    caption: z.string().max(500),
+  })
   .readonly();
 export const ToolCallPart = z
-  .strictObject({ type: z.literal('tool_call'), id: z.string().min(1).max(128), name: z.string().min(1).max(64), args: z.unknown() })
+  .strictObject({
+    type: z.literal('tool_call'),
+    id: z.string().min(1).max(128),
+    name: z.string().min(1).max(64),
+    args: z.unknown(),
+  })
   .readonly();
 /** Tool results carry text or image references only (non-recursive on purpose: bounded parse cost). */
 export const ToolResultPart = z
@@ -38,7 +47,12 @@ export const ToolResultPart = z
   .readonly();
 /** Opaque reasoning block; replayed verbatim to the same model only. */
 export const ReasoningPart = z
-  .strictObject({ type: z.literal('reasoning'), provider: ProviderKind, modelKey: ModelKey, opaque: z.unknown() })
+  .strictObject({
+    type: z.literal('reasoning'),
+    provider: ProviderKind,
+    modelKey: ModelKey,
+    opaque: z.unknown(),
+  })
   .readonly();
 
 export const Part = z.discriminatedUnion('type', [
@@ -54,7 +68,9 @@ export type ReasoningPart = z.infer<typeof ReasoningPart>;
 
 export const MessageRole = z.enum(['user', 'assistant']);
 export type MessageRole = z.infer<typeof MessageRole>;
-export const Message = z.strictObject({ role: MessageRole, parts: z.array(Part).min(1).readonly() }).readonly();
+export const Message = z
+  .strictObject({ role: MessageRole, parts: z.array(Part).min(1).readonly() })
+  .readonly();
 export type Message = z.infer<typeof Message>;
 
 /** System-level notes the relay renders from versioned templates; the device sends only the enum. */

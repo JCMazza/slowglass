@@ -2,7 +2,14 @@
  * ConsentLedger port (privacy spec §6.3). Implemented in packages/privacy (W6), the only ConsentToken minter.
  * State machine per key (§6.4): unknown → granted | declined; granted → withdrawn | stale (notice changed).
  */
-import type { ConsentEventRow, ConsentKey, ConsentState, DataRecipient, Purpose, ConsentToken } from '@slowglass/contracts/privacy';
+import type {
+  ConsentEventRow,
+  ConsentKey,
+  ConsentState,
+  DataRecipient,
+  Purpose,
+  ConsentToken,
+} from '@slowglass/contracts/privacy';
 import type { AsyncResult, Result } from '../result';
 import type { ConsentError, StorageError } from '../errors/taxonomy';
 import type { Unsubscribe } from './live-query';

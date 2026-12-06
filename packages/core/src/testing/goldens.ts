@@ -22,7 +22,13 @@ export const GOLDEN_MIDSTREAM_529_PROVIDER: readonly ModelEvent[] = [
   {
     type: 'error',
     afterFirstToken: true,
-    error: { kind: 'provider', code: 'Overloaded', providerId: ProviderId.parse('anthropic'), modelKey: HAIKU, afterFirstToken: true },
+    error: {
+      kind: 'provider',
+      code: 'Overloaded',
+      providerId: ProviderId.parse('anthropic'),
+      modelKey: HAIKU,
+      afterFirstToken: true,
+    },
   },
 ];
 
@@ -31,10 +37,24 @@ export const GOLDEN_MIDSTREAM_529_PROVIDER: readonly ModelEvent[] = [
  * new model, text continues, and there is no `replace` frame.
  */
 export const GOLDEN_MIDSTREAM_529_SSE: readonly SseFrame[] = [
-  { type: 'meta', turnId: TURN, step: 1, servedBy: { modelKey: HAIKU, serverFallback: false }, lease: LEASE, stepsLeft: 3 },
+  {
+    type: 'meta',
+    turnId: TURN,
+    step: 1,
+    servedBy: { modelKey: HAIKU, serverFallback: false },
+    lease: LEASE,
+    stepsLeft: 3,
+  },
   { type: 'delta', text: 'The fern by the ' },
   { type: 'delta', text: 'east pane is ' },
-  { type: 'meta', turnId: TURN, step: 1, servedBy: { modelKey: SONNET, serverFallback: false }, lease: LEASE, stepsLeft: 3 },
+  {
+    type: 'meta',
+    turnId: TURN,
+    step: 1,
+    servedBy: { modelKey: SONNET, serverFallback: false },
+    lease: LEASE,
+    stepsLeft: 3,
+  },
   { type: 'delta', text: 'putting out a new frond.' },
   { type: 'usage', input: 900, output: 40, cacheRead: 800, cacheWrite: 0 },
   { type: 'quota', seq: 7, receipt: LEASE },

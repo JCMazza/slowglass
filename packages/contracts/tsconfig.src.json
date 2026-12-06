@@ -1,0 +1,6 @@
+{
+  // Production sources only: no test or Vite ambient types, so pure code cannot lean on Node or DOM globals.
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.bench.ts"]
+}

@@ -13,7 +13,10 @@ const frameArb = fc.oneof(
     type: fc.constant('meta'),
     turnId: fc.constant(TURN_ID),
     step: fc.integer({ min: 1, max: 16 }),
-    servedBy: fc.record({ modelKey: fc.constantFrom('claude-haiku', 'ollama-local'), serverFallback: fc.boolean() }),
+    servedBy: fc.record({
+      modelKey: fc.constantFrom('claude-haiku', 'ollama-local'),
+      serverFallback: fc.boolean(),
+    }),
     lease: token,
     stepsLeft: fc.integer({ min: 0, max: 16 }),
   }),
@@ -21,7 +24,11 @@ const frameArb = fc.oneof(
   fc.record({ type: fc.constant('mood'), mood: fc.constantFrom('calm', 'warm', 'wry') }),
   fc.record({ type: fc.constant('quota'), seq: nat, receipt: token }),
   fc.record({ type: fc.constant('usage'), input: nat, output: nat, cacheRead: nat, cacheWrite: nat }),
-  fc.record({ type: fc.constant('done'), finishReason: fc.constantFrom('stop', 'length', 'refusal'), contSig }),
+  fc.record({
+    type: fc.constant('done'),
+    finishReason: fc.constantFrom('stop', 'length', 'refusal'),
+    contSig,
+  }),
   fc.record(
     {
       type: fc.constant('error'),
@@ -39,8 +46,17 @@ const frameArb = fc.oneof(
     source: fc.constantFrom('relay-l0', 'relay-l2', 'output-check'),
     showCrisisCard: fc.boolean(),
   }),
-  fc.record({ type: fc.constant('replace'), reason: fc.constantFrom('refusal', 'output-safety'), text: fc.string() }),
-  fc.record({ type: fc.constant('tool_call'), id: fc.constant('t1'), name: fc.constant('calendar'), args: fc.jsonValue() }),
+  fc.record({
+    type: fc.constant('replace'),
+    reason: fc.constantFrom('refusal', 'output-safety'),
+    text: fc.string(),
+  }),
+  fc.record({
+    type: fc.constant('tool_call'),
+    id: fc.constant('t1'),
+    name: fc.constant('calendar'),
+    args: fc.jsonValue(),
+  }),
 );
 
 describe('SSE frame union', () => {
@@ -66,7 +82,12 @@ describe('SSE frame union', () => {
   });
 
   test('meta must carry the lease and quota must carry the seq receipt', () => {
-    const meta = { type: 'meta', turnId: TURN_ID, step: 1, servedBy: { modelKey: 'fixture', serverFallback: false } };
+    const meta = {
+      type: 'meta',
+      turnId: TURN_ID,
+      step: 1,
+      servedBy: { modelKey: 'fixture', serverFallback: false },
+    };
     expect(decodeFrame({ ...meta, stepsLeft: 3 }).kind).toBe('invalid');
     expect(decodeFrame({ type: 'quota', receipt: 'abcdefghijklmnop' }).kind).toBe('invalid');
   });

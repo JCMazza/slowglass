@@ -10,7 +10,10 @@ export const ConsentEventRow = z
   .strictObject({
     id: ConsentEventId,
     purpose: Purpose,
-    recipient_id: z.string().regex(/^[a-z0-9-]+$/).nullable(),
+    recipient_id: z
+      .string()
+      .regex(/^[a-z0-9-]+$/)
+      .nullable(),
     decision: Decision,
     /** sha256 hex of the consent copy shown. */
     notice_version: z.string().regex(/^[0-9a-f]{64}$/),

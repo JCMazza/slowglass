@@ -42,7 +42,11 @@ const appErrorArb: fc.Arbitrary<AppError> = fc.oneof(
   }),
   fc.record({ kind: fc.constant('storage' as const), code: fc.constantFrom(...STORAGE_CODES) }),
   fc.record(
-    { kind: fc.constant('network' as const), code: fc.constantFrom(...NETWORK_CODES), status: fc.integer({ min: 100, max: 599 }) },
+    {
+      kind: fc.constant('network' as const),
+      code: fc.constantFrom(...NETWORK_CODES),
+      status: fc.integer({ min: 100, max: 599 }),
+    },
     { requiredKeys: ['kind', 'code'] },
   ),
   providerArb,
@@ -69,15 +73,23 @@ describe('error taxonomy and policy', () => {
     if (e.afterFirstToken) expect(isRetryable(e)).toBe(false);
   });
 
-  test.prop([providerArb])('after the first token the copy says Hollis is continuing (never restarting)', (e) => {
-    expect(userMessageKey(e)).toBe(e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater');
-  });
+  test.prop([providerArb])(
+    'after the first token the copy says Hollis is continuing (never restarting)',
+    (e) => {
+      expect(userMessageKey(e)).toBe(
+        e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater',
+      );
+    },
+  );
 
-  test.prop([fc.constantFrom(...CANCEL_REASONS)])('cancellation never retries, falls back, trips a breaker or shows copy', (reason) => {
-    const e: AppError = { kind: 'cancelled', reason };
-    expect([isRetryable(e), isFallbackable(e), tripsBreaker(e)]).toEqual([false, false, false]);
-    expect(userMessageKey(e)).toBe('errors.none');
-  });
+  test.prop([fc.constantFrom(...CANCEL_REASONS)])(
+    'cancellation never retries, falls back, trips a breaker or shows copy',
+    (reason) => {
+      const e: AppError = { kind: 'cancelled', reason };
+      expect([isRetryable(e), isFallbackable(e), tripsBreaker(e)]).toEqual([false, false, false]);
+      expect(userMessageKey(e)).toBe('errors.none');
+    },
+  );
 
   test('StreamDropped keeps the partial and falls back with a signed continuation', () => {
     expect(PROVIDER_POLICY.StreamDropped).toEqual({ retrySameModel: 'never', fallback: true, breaker: true });

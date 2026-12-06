@@ -48,8 +48,18 @@ export const PROVIDER_CODES = [
   'Auth',
   'AdapterBug',
 ] as const;
-export const PLATFORM_CODES = ['PermissionDenied', 'NativeModuleMissing', 'NotSupported', 'ExactAlarmDenied'] as const;
-export const CONSENT_CODES = ['ConsentMissing', 'ConsentRevoked', 'DisclosureChanged', 'AgeNotConfirmed'] as const;
+export const PLATFORM_CODES = [
+  'PermissionDenied',
+  'NativeModuleMissing',
+  'NotSupported',
+  'ExactAlarmDenied',
+] as const;
+export const CONSENT_CODES = [
+  'ConsentMissing',
+  'ConsentRevoked',
+  'DisclosureChanged',
+  'AgeNotConfirmed',
+] as const;
 export const SAFETY_CODES = ['PolicyBlocked', 'InjectionSuspected', 'ErrandTierDenied'] as const;
 export const DOMAIN_CODES = [
   'NoteNotFound',
@@ -93,7 +103,11 @@ export type Boundary = (typeof BOUNDARIES)[number];
 
 type E<K extends string, C extends string, X = object> = Readonly<{ kind: K; code: C; cause?: unknown } & X>;
 
-export type ValidationError = E<'validation', ValidationCode, { boundary: Boundary; paths: readonly string[] }>;
+export type ValidationError = E<
+  'validation',
+  ValidationCode,
+  { boundary: Boundary; paths: readonly string[] }
+>;
 export type StorageError = E<'storage', StorageCode, { table?: string; from?: number; to?: number }>;
 export type NetworkError = E<'network', NetworkCode, { status?: number }>;
 export type ProviderError = E<

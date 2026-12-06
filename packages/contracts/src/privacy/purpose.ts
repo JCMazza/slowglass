@@ -21,7 +21,9 @@ export type Purpose = z.infer<typeof Purpose>;
 
 /** `${purpose}:${recipientId}`, or `${purpose}:-` when no recipient is involved. */
 export type ConsentKey = `${Purpose}:${string}`;
-const CONSENT_KEY_RE = new RegExp(`^(?:${PURPOSES.map((p) => p.replaceAll('.', '\.')).join('|')}):(?:-|[a-z0-9-]+)$`);
+const CONSENT_KEY_RE = new RegExp(
+  `^(?:${PURPOSES.map((p) => p.replaceAll('.', String.raw`\.`)).join('|')}):(?:-|[a-z0-9-]+)$`,
+);
 export const ConsentKey = z.custom<ConsentKey>((v) => typeof v === 'string' && CONSENT_KEY_RE.test(v));
 
 export function consentKey(purpose: Purpose, recipientId: string | null): ConsentKey {

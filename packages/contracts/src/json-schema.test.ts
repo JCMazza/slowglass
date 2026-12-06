@@ -14,7 +14,7 @@ import { SgkHeader } from './backup/sgk-header';
 import { RemoteConfig, SignedConfig } from './config/signed-config';
 
 const SCHEMAS = {
-  'capabilities': Capabilities,
+  capabilities: Capabilities,
   'relay-turn-request': RelayTurnRequest,
   'sse-frame': SseFrame,
   'data-recipient': DataRecipient,
@@ -29,7 +29,9 @@ describe('JSON-Schema snapshots', () => {
   for (const [name, schema] of Object.entries(SCHEMAS)) {
     test(`${name} schema is unchanged`, async () => {
       const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
-      await expect(`${JSON.stringify(json, null, 2)}\n`).toMatchFileSnapshot(`../schemas/${name}.schema.json`);
+      await expect(`${JSON.stringify(json, null, 2)}\n`).toMatchFileSnapshot(
+        `../schemas/${name}.schema.json`,
+      );
     });
   }
 });

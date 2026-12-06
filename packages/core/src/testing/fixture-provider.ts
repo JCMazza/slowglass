@@ -49,7 +49,14 @@ export function textTranscript(name: string, marker: string, chunks: readonly st
     events: [
       { type: 'start', modelKey: FIXTURE_MODEL_KEY, providerModelId: 'fixture-v0' },
       ...chunks.map((text): ModelEvent => ({ type: 'text_delta', text })),
-      { type: 'usage', input: 12, output: chunks.length, cacheRead: 0, cacheWrite: 0, costMicros: UsdMicros.parse(0) },
+      {
+        type: 'usage',
+        input: 12,
+        output: chunks.length,
+        cacheRead: 0,
+        cacheWrite: 0,
+        costMicros: UsdMicros.parse(0),
+      },
       { type: 'finish', reason: 'stop', servedBy: { modelKey: FIXTURE_MODEL_KEY, serverFallback: false } },
     ],
   };
@@ -86,7 +93,10 @@ export function isInvalidModelRequest(req: ModelRequest): boolean {
 export function mapToolChoice(
   choice: ModelRequest['toolChoice'],
   caps: Capabilities,
-): { readonly toolChoice: 'auto' | 'none' | 'required' | { readonly name: string }; readonly instruction: string | null } {
+): {
+  readonly toolChoice: 'auto' | 'none' | 'required' | { readonly name: string };
+  readonly instruction: string | null;
+} {
   if (choice === undefined) return { toolChoice: 'auto', instruction: null };
   const forced = caps.tools !== false && caps.tools.forcedChoice;
   if (forced || choice === 'auto' || choice === 'none') return { toolChoice: choice, instruction: null };

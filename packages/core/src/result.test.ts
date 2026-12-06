@@ -1,6 +1,17 @@
 import { describe, expect } from 'vitest';
 import { fc, test } from '@fast-check/vitest';
-import { all, andThen, err, fromPromise, fromThrowable, map, mapErr, ok, unwrapOr, type Result } from './result';
+import {
+  all,
+  andThen,
+  err,
+  fromPromise,
+  fromThrowable,
+  map,
+  mapErr,
+  ok,
+  unwrapOr,
+  type Result,
+} from './result';
 
 const resultArb: fc.Arbitrary<Result<number, string>> = fc.oneof(
   fc.integer().map((v) => ok(v)),
@@ -55,11 +66,26 @@ describe('Result', () => {
       () => 'mapped',
     );
     expect(r).toEqual(err('mapped'));
-    expect(fromThrowable(() => 3, () => 'x')).toEqual(ok(3));
+    expect(
+      fromThrowable(
+        () => 3,
+        () => 'x',
+      ),
+    ).toEqual(ok(3));
   });
 
   test('fromPromise maps rejections to Err', async () => {
-    await expect(fromPromise(() => Promise.reject(new Error('boom')), () => 'mapped')).resolves.toEqual(err('mapped'));
-    await expect(fromPromise(() => Promise.resolve(2), () => 'x')).resolves.toEqual(ok(2));
+    await expect(
+      fromPromise(
+        () => Promise.reject(new Error('boom')),
+        () => 'mapped',
+      ),
+    ).resolves.toEqual(err('mapped'));
+    await expect(
+      fromPromise(
+        () => Promise.resolve(2),
+        () => 'x',
+      ),
+    ).resolves.toEqual(ok(2));
   });
 });

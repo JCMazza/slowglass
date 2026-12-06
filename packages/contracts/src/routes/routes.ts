@@ -6,7 +6,7 @@
  * Dev (founder override, M0 brief): every `chat.*` route defaults to the local Ollama model behind the
  * dev relay, then the fixture provider. Production refuses the `dev` and `fixture` modes.
  */
-import type { ModelKey, RouteId } from '../ids';
+import { ModelKey, type RouteId } from '../ids';
 import type { Purpose } from '../privacy/purpose';
 import type { Effort } from '../model/capabilities';
 
@@ -44,8 +44,7 @@ export interface RouteSpec {
   readonly devOnly?: boolean;
 }
 
-// The brands are minted here, in contracts, which is the one place allowed to assert them (STANDARDS §3).
-const key = (k: string): ModelKey => k as ModelKey;
+const key = (k: string): ModelKey => ModelKey.parse(k);
 const relay = (k: string): ChainEntry => ({ locality: 'relay', modelKey: key(k) });
 
 export const MODEL_KEYS = {

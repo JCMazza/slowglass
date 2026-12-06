@@ -31,8 +31,19 @@ import type { Result } from '../result';
 import type { CancelledError, ConsentError, ProviderError, ValidationError } from '../errors/taxonomy';
 import type { Clock } from './clock';
 import type { Logger } from './logger';
+import type { AbortSignalLike } from './abort';
 
-export type { Capabilities, Effort, FinishReason, Message, ModelKey, OperatorNote, Part, ProviderKind, RouteId };
+export type {
+  Capabilities,
+  Effort,
+  FinishReason,
+  Message,
+  ModelKey,
+  OperatorNote,
+  Part,
+  ProviderKind,
+  RouteId,
+};
 
 export type JsonSchema = Readonly<Record<string, unknown>>;
 export type ModelStreamError = ProviderError | ConsentError | CancelledError;
@@ -65,8 +76,7 @@ export interface ModelRequest {
   /** Honoured only where caps.sampling. */
   readonly sampling?: { readonly temperature?: number; readonly topP?: number };
   readonly output?:
-    | { readonly type: 'text' }
-    | { readonly type: 'json'; readonly name: string; readonly schema: JsonSchema };
+    { readonly type: 'text' } | { readonly type: 'json'; readonly name: string; readonly schema: JsonSchema };
   readonly maxOutputTokens: number;
   readonly effort?: Effort;
   readonly cache?: { readonly ttl: '5m' | '1h' };
@@ -107,7 +117,7 @@ export type ModelEventType = ModelEvent['type'];
 
 /** ConsentToken is minted only by packages/privacy; one token per recipient key. */
 export interface CallContext {
-  readonly signal: AbortSignal;
+  readonly signal: AbortSignalLike;
   readonly deadlineMs: number;
   readonly clock: Clock;
   readonly log: Logger;
@@ -144,4 +154,3 @@ export interface WireAdapter<Up, State> {
 
 /** Every adapter folder's index.ts exports a factory of this shape (STANDARDS §1.2). */
 export type ModelProviderFactory<Deps> = (cfg: unknown, deps: Deps) => Result<ModelProvider, ValidationError>;
-

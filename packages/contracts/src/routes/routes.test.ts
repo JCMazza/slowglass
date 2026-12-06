@@ -21,7 +21,10 @@ describe('route table', () => {
 
   test('dev mode routes chat to the local Ollama model first, then the fixture provider', () => {
     for (const r of chatRoutes) {
-      expect(effectiveChain(r, 'dev').map((e) => e.modelKey)).toEqual([MODEL_KEYS.ollamaLocal, MODEL_KEYS.fixture]);
+      expect(effectiveChain(r, 'dev').map((e) => e.modelKey)).toEqual([
+        MODEL_KEYS.ollamaLocal,
+        MODEL_KEYS.fixture,
+      ]);
     }
   });
 

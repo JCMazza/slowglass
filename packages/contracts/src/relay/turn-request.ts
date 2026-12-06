@@ -31,5 +31,8 @@ export const RelayTurnRequest = z
     recipients: z.array(RecipientId).max(8).readonly(),
   })
   .readonly()
-  .refine((r) => r.step === 1 || r.lease !== undefined, { message: 'lease required after step 1', path: ['lease'] });
+  .refine((r) => r.step === 1 || r.lease !== undefined, {
+    error: 'lease required after step 1',
+    path: ['lease'],
+  });
 export type RelayTurnRequest = z.infer<typeof RelayTurnRequest>;

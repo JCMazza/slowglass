@@ -14,7 +14,10 @@ export interface Attestor {
   /** Key generation is local and identifier-free; it may run before consent (S2). */
   prepare(): AsyncResult<undefined, PlatformError>;
   /** `requestHashB64` = SHA-256(iid‖challenge) on Android. */
-  attest(challenge: string, requestHashB64: string): AsyncResult<AttestationEvidence, PlatformError | NetworkError>;
+  attest(
+    challenge: string,
+    requestHashB64: string,
+  ): AsyncResult<AttestationEvidence, PlatformError | NetworkError>;
   /** iOS per-request assertion (local signing, no Apple call). */
   assert(clientDataHashB64: string): AsyncResult<string | null, PlatformError>;
 }
