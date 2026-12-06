@@ -2,6 +2,7 @@
   "id": "hc-hair-shedding",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Hair shedding",
   "summary": "Hair loss is a listed side effect of some GLP-1 medicines. Some daily shedding is normal, and hair loss has many possible causes.",

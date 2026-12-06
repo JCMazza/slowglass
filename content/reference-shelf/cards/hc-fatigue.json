@@ -2,6 +2,7 @@
   "id": "hc-fatigue",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Tiredness and low energy",
   "summary": "Feeling tired is a listed side effect of some GLP-1 medicines. Tiredness has many causes, and some simple habits may help.",

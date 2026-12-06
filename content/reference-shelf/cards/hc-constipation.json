@@ -2,6 +2,7 @@
   "id": "hc-constipation",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Constipation",
   "summary": "Constipation is a common side effect of GLP-1 medicines. Fiber, fluids, and moving your body can help keep things regular.",

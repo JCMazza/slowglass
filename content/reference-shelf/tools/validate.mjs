@@ -9,7 +9,7 @@
 //   node content/reference-shelf/tools/validate.mjs --today 2027-01-01   override "today" (for date checks)
 //
 // Checks per card:
-//   1. Schema: exact keys, types, id patterns, length caps, counts (mirrors contracts/shelf.ts as proposed in SPEC-023 §6.1,
+//   1. Schema: exact keys, types, a known Life Chapter id (PROPOSED, A12/SPEC-027), id patterns, length caps, counts (mirrors contracts/shelf.ts as proposed in SPEC-023 §6.1,
 //      plus the draft-only fields described in ../README.md).
 //   2. Sources: publisher allowlist, licence enum, URL host must belong to the publisher, copyrighted paths blocked
 //      (MedlinePlus A.D.A.M. encyclopedia, ASHP drug monographs, Natural Medicines; manufacturer labels on FDA hosts).
@@ -47,6 +47,12 @@ const STATUSES = ['draft-needs-clinician', 'draft', 'published', 'retired'];
 const DRAFT_STATUSES = new Set(['draft-needs-clinician', 'draft']);
 const REVIEWER_ROLES = ['MD', 'DO', 'PharmD', 'RD', 'NP', 'PA', 'RN'];
 const LICENSES = ['us-public-domain', 'cc-by-4.0'];
+/**
+ * PROPOSED (PLAN.md amendment A12; SPEC-027 Life Chapters is being written and O owns the final contract).
+ * Every card belongs to one Life Chapter and is shown only while the user has that chapter turned on.
+ * GLP-1 is the first chapter; add ids here as SPEC-027 defines them.
+ */
+const KNOWN_CHAPTERS = new Set(['glp1']);
 
 /** SHELF_PUBLISHER_ALLOWLIST with the hosts each publisher may be cited from. */
 const PUBLISHERS = {
@@ -163,7 +169,7 @@ export function scanText(text) {
 // ---------------------------------------------------------------------------------------------------------------
 
 const CARD_KEYS = {
-  required: ['id', 'version', 'locale', 'status', 'title', 'summary', 'claims', 'talkToPrescriberIf', 'triggers',
+  required: ['id', 'version', 'locale', 'chapter', 'status', 'title', 'summary', 'claims', 'talkToPrescriberIf', 'triggers',
     'excludes', 'sources', 'reviewedBy', 'reviewedAt', 'reviewAt', 'readingGrade'],
   optional: ['getUrgentHelpIf', 'draftedAt', 'reviewNotes'],
 };
@@ -251,6 +257,7 @@ export function validateCard(card, { fileName, today }) {
   else if (fileName && fileName !== `${card.id}.json`) err(`id: file must be named ${card.id}.json`);
   if (!Number.isInteger(card.version) || card.version < 1) err('version: positive integer');
   if (card.locale !== 'en-US') err('locale: must be en-US');
+  if (!KNOWN_CHAPTERS.has(card.chapter)) err(`chapter: must be a known Life Chapter id (${[...KNOWN_CHAPTERS].join(', ')})`);
   if (!STATUSES.includes(card.status)) err(`status: must be one of ${STATUSES.join(', ')}`);
   if (!isStr(card.title) || !card.title.trim() || card.title.length > 80) err('title: required, max 80 chars');
   if (!isStr(card.summary) || !card.summary.trim() || card.summary.length > 240) err('summary: required, max 240 chars');

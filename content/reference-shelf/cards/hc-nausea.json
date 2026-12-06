@@ -2,6 +2,7 @@
   "id": "hc-nausea",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Nausea",
   "summary": "Nausea is a common side effect of GLP-1 medicines. It is often mild. Small changes in how you eat and drink may help you feel better.",

@@ -2,6 +2,7 @@
   "id": "hc-alcohol",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Alcohol",
   "summary": "Alcohol can add to stomach upset and can affect blood sugar. Drinking less is better for your health than drinking more.",

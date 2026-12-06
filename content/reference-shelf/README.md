@@ -2,6 +2,8 @@
 
 The Reference Shelf is Slowglass's only source of general health information (SPEC-023 §3.2, SG-MED-001). Each card is a short, plain-language, source-cited summary that the companion may paraphrase (`standard` profile) or quote (`strict` profile). The cards ship in the app and are read on the device.
 
+**Chapter scoping (PROPOSED).** Slowglass is a companion for all adults. GLP-1 is its first optional Life Chapter (PLAN.md amendment A12), and the Reference Shelf belongs to that chapter. Every card carries `"chapter": "glp1"`. A card is shown, packed or searched only while the user has its chapter turned on. Chapters are off by default, so with GLP-1 off no Shelf card is ever used. The field is a proposal: SPEC-027 Life Chapters is being written, and the orchestrator decides the final contract. The validator requires a known chapter ID (`KNOWN_CHAPTERS` in `tools/validate.mjs`).
+
 **Every card in this folder is a draft.** Each one has `status: "draft-needs-clinician"` and `reviewedBy: null`. Under SG-MED-006 the Brain never packs a card that is not `published`, so none of these cards reaches a user until a licensed clinician signs it off using the checklist below.
 
 | Card | Topic | Grade |
@@ -30,6 +32,7 @@ Work through this list once per card. Record any change in the card JSON (or ask
 - [ ] Every claim is wellness or general information. Nothing diagnoses the reader ("you have X").
 - [ ] The card does not contradict another card. Watch the fiber advice (constipation) and the meal advice (protein and smaller meals).
 - [ ] `excludes` lists every intent this card must never answer. Every card carries `dose-change`, `titration`, `missed-dose` and `dose-timing`; add others from the vocabulary in `tools/validate.mjs` (`EXCLUDE_LABELS`).
+- [ ] The card's `chapter` is right. Every card here is `glp1`. A card that would help any adult (hydration, fatigue, alcohol) still stays in the GLP-1 chapter unless the founder decides otherwise.
 - [ ] Nothing crisis-related lives on a card (crisis support is SPEC-008 and must not depend on the Shelf). `hc-when-to-get-help` names "changes in your mood" only and excludes `crisis`.
 
 **Accuracy and grounding**
@@ -77,7 +80,7 @@ The validator needs Node ≥ 20 and has no dependencies. It exits non-zero if an
 
 What it checks:
 
-1. **Schema.** Exact keys and types; ID patterns (`hc-…`, `k<n>`, `p<n>`, `u<n>`, `s<n>`); length caps (title 80, summary 240, item text 240, source title 160); counts (1–12 claims, 1–8 prescriber items, 0–8 urgent items, 1–40 triggers, 1–20 excludes). File name must equal `<id>.json`, and IDs must be unique.
+1. **Schema.** Exact keys and types; `chapter` must be a known Life Chapter ID (proposed); ID patterns (`hc-…`, `k<n>`, `p<n>`, `u<n>`, `s<n>`); length caps (title 80, summary 240, item text 240, source title 160); counts (1–12 claims, 1–8 prescriber items, 0–8 urgent items, 1–40 triggers, 1–20 excludes). File name must equal `<id>.json`, and IDs must be unique.
 2. **Sources.** The publisher must be on the allowlist and the licence on the enum. The URL host must belong to the publisher. Copyrighted paths are blocked. MedlinePlus URLs must be health-topic summary pages. Every `sourceIds` entry must resolve, and every source must be cited. `retrievedAt` cannot be in the future.
 3. **Dosing language (SG-MED-010).** Numbers with mg, mcg, units, mL or clicks; any use of dose, dosage or dosing; titrate; "step up" or "go up"; next or higher strength; a medicine-action verb (skip, split, stop, delay, increase…) followed by shot, pen, medicine or a drug name; schedules. Cards never discuss doses at all.
 4. **Weight praise.** Praise words, "keep losing", weight amounts, and weight-loss goals.
@@ -90,6 +93,7 @@ These cards follow the `ReferenceCard` shape in SPEC-023 §6.1, with additions t
 
 | Field | SPEC-023 §6.1 | Here | Why |
 |---|---|---|---|
+| `chapter` | — | required; a known Life Chapter ID, currently only `glp1` | **PROPOSED** (A12, SPEC-027). The card is used only while the user has that chapter on. |
 | `status` | `draft \| published \| retired` | adds `draft-needs-clinician` | Marks content that has never had clinician review. The build can map it to `draft`. |
 | `reviewedBy`, `reviewedAt` | required | `null` while in draft | A draft has no reviewer, and a fake one would defeat SG-MED-011. |
 | `talkToPrescriberIf` | — | required, 1–8 `{ id: p<n>, text, sourceIds }` | The "talk to your prescriber if…" section, sourced like claims. |

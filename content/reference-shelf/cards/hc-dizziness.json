@@ -2,6 +2,7 @@
   "id": "hc-dizziness",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Dizziness",
   "summary": "Dizziness is a listed side effect of some GLP-1 medicines. It is often linked to not drinking enough, standing up too fast, or low blood sugar.",

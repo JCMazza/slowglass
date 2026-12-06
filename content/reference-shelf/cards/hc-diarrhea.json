@@ -2,6 +2,7 @@
   "id": "hc-diarrhea",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Diarrhea",
   "summary": "Diarrhea is a common side effect of GLP-1 medicines. The main thing is to replace the fluids you lose and to know when to get help.",

@@ -2,6 +2,7 @@
   "id": "hc-protein-smaller-meals",
   "version": 1,
   "locale": "en-US",
+  "chapter": "glp1",
   "status": "draft-needs-clinician",
   "title": "Protein and smaller meals",
   "summary": "When you feel full sooner, smaller meals eaten more often may sit better. Getting some protein every day helps your body keep up muscle, bone, and skin.",
