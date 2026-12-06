@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../tooling/adapter.schema.json",
+  "providerKind": "ollama",
+  "port": "model",
+  "runtime": "relay",
+  "sdkPackages": [],
+  "owner": "W3",
+  "description": "Local Ollama (OpenAI-compatible HTTP at http://localhost:11434/v1) for the dev route; plain fetch, no SDK. Never enabled in production."
+}

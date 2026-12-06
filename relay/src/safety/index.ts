@@ -1,0 +1,2 @@
+/** relay/src/safety: typed stub created by M0; owner W3. */
+export const MODULE = 'safety' as const;

@@ -1,0 +1,5 @@
+{
+  // M0 stage 1: extends the repo base only. The Expo stage switches to expo/tsconfig.base + this base.
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}

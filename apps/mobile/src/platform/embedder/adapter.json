@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../tooling/adapter.schema.json",
+  "providerKind": "executorch-embedder",
+  "port": "embedding",
+  "runtime": "device",
+  "sdkPackages": ["react-native-executorch"],
+  "owner": "W2",
+  "description": "On-device sentence embedder via react-native-executorch (telemetry off)."
+}

@@ -1,0 +1,12 @@
+{
+  "$comment": "GENERATED FILE. Do not edit by hand. Source: adapter.json files.",
+  "rules": [
+    { "sdk": "@ai-sdk", "allowedIn": ["apps/mobile/src/platform/models"] },
+    { "sdk": "@anthropic-ai/sdk", "allowedIn": ["relay/src/adapters/llm/anthropic"] },
+    { "sdk": "@react-native-ai", "allowedIn": ["apps/mobile/src/platform/models"] },
+    { "sdk": "ai", "allowedIn": ["apps/mobile/src/platform/models"] },
+    { "sdk": "llama.rn", "allowedIn": ["apps/mobile/src/platform/models"] },
+    { "sdk": "openai", "allowedIn": ["relay/src/adapters/llm/openai-compat"] },
+    { "sdk": "react-native-executorch", "allowedIn": ["apps/mobile/src/platform/embedder"] }
+  ]
+}
