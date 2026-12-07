@@ -59,3 +59,12 @@ export type EpochMs = z.infer<typeof EpochMs>;
 /** A calendar day in the user's zone, 'YYYY-MM-DD'. */
 export const LocalDate = z.iso.date().brand<'LocalDate'>();
 export type LocalDate = z.infer<typeof LocalDate>;
+/**
+ * Support reference shown with a failed letter (SPEC-025 §6.1): 6 Crockford base-32 characters (30 bits),
+ * kept only in the on-device ring buffer and the only identifier ever shown to the user.
+ */
+export const SupportRef = z
+  .string()
+  .regex(/^[0-9A-HJKMNP-TV-Z]{3}-[0-9A-HJKMNP-TV-Z]{3}$/)
+  .brand<'SupportRef'>();
+export type SupportRef = z.infer<typeof SupportRef>;

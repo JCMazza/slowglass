@@ -9,4 +9,5 @@ export * from './report/report-payload';
 export * from './backup/sgk-header';
 export * from './config/signed-config';
 export * from './chat/turn-state';
+export * from './guard';
 export * from './privacy/index';

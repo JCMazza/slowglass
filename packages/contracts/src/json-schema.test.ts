@@ -12,6 +12,8 @@ import { ConsentEventRow } from './privacy/consent-event';
 import { ReportPayload } from './report/report-payload';
 import { SgkHeader } from './backup/sgk-header';
 import { RemoteConfig, SignedConfig } from './config/signed-config';
+import { TurnState } from './chat/turn-state';
+import { StrictReply } from './guard';
 
 const SCHEMAS = {
   capabilities: Capabilities,
@@ -23,6 +25,8 @@ const SCHEMAS = {
   'sgk-header': SgkHeader,
   'remote-config': RemoteConfig,
   'signed-config': SignedConfig,
+  'turn-state': TurnState,
+  'strict-reply': StrictReply,
 } as const;
 
 describe('JSON-Schema snapshots', () => {

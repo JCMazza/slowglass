@@ -1,33 +1,74 @@
 /**
- * Chat-turn state types, v0.
- *
- * TODO(guardrails-spec): docs/specs/connectivity-and-errors.md and docs/specs/guardrails-and-grounding.md
- * did not exist when contracts v0 was cut (M0, 2026-12-06). These are typed stubs that encode only what
- * 06 §5.5 and STANDARDS §4 already make normative: typed text is never lost, a mid-stream failure keeps
- * the shown text and continues with a signed continuation (no `replace`), and offline turns wait in the
- * outbox ("letter later"). Replace with the spec's state table when it lands (contracts PR).
+ * Chat-turn state (SPEC-025 §6.1 and §6.2.1, folded into contracts v0 by M0). One state per
+ * `client_turn_id`; the variant is persisted as `outbox.turn_state` + `state_json` and is validated with
+ * this schema on write. No content: lengths, sequence numbers, timestamps and reasons only.
+ * The transition function lives with the chat feature (exhaustive over the §6.2.1 diagram); this file is
+ * the shared shape. `validating` (SPEC-023) is deliberately not a state.
  */
-import type { SseFrameType } from '../sse/frames';
+import * as z from 'zod';
+import { EpochMs, SupportRef } from '../ids';
+import { FinishReason } from '../model/messages';
 
-export type ChatTurnState =
-  | { readonly s: 'draft' }
-  /** In the outbox: offline, relay unavailable (1027) or shed. The draft text is kept. */
-  | { readonly s: 'queued'; readonly reason: 'offline' | 'unavailable' | 'shed' }
-  | { readonly s: 'sending'; readonly attempt: number }
-  | { readonly s: 'streaming'; readonly shownChars: number }
-  /** StreamDropped after the first token: shown text kept, the outbox sends the signed continuation. */
-  | { readonly s: 'continuing'; readonly shownChars: number }
-  | { readonly s: 'checking' } // TODO(guardrails-spec): output validation / claim check before ink
-  | { readonly s: 'done' }
-  | { readonly s: 'failed'; readonly errorCopyKey: `errors.${string}`; readonly draftKept: true };
+/** Why a committed letter waits for the network (chat lane). */
+export const WaitWhy = z.enum(['offline', 'portal', 'relay-unreachable', 'service-busy']);
+export type WaitWhy = z.infer<typeof WaitWhy>;
 
-export type ChatTurnEvent =
-  | { readonly e: 'send' }
-  | { readonly e: 'offline' }
-  | { readonly e: 'online' }
-  | { readonly e: 'frame'; readonly frame: SseFrameType }
-  | { readonly e: 'stream_dropped'; readonly partialChars: number }
-  | { readonly e: 'failed'; readonly errorCopyKey: `errors.${string}` }
-  | { readonly e: 'cancel' };
+/** Why a letter is held by config, consent or quota (not by the network). */
+export const HoldWhy = z.enum(['dozing', 'letters-mode', 'update-required', 'consent-needed', 'quota']);
+export type HoldWhy = z.infer<typeof HoldWhy>;
 
-export type ChatTurnStateName = ChatTurnState['s'];
+/** Mirrors core's `ErrorKind` (core asserts the two stay equal at compile time). */
+export const TurnErrorKind = z.enum([
+  'validation',
+  'storage',
+  'network',
+  'provider',
+  'platform',
+  'consent',
+  'safety',
+  'domain',
+  'cancelled',
+]);
+export type TurnErrorKind = z.infer<typeof TurnErrorKind>;
+
+/** Mirrors core's `CancelReason` (asserted equal in core). */
+export const TurnCancelReason = z.enum(['user', 'unmount', 'superseded', 'timeout', 'background']);
+export type TurnCancelReason = z.infer<typeof TurnCancelReason>;
+
+const Attempt = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const Count = z.int().nonnegative();
+
+export const TurnState = z.discriminatedUnion('s', [
+  z.strictObject({ s: z.literal('queued') }),
+  z.strictObject({ s: z.literal('waiting-for-network'), why: WaitWhy, since: EpochMs }),
+  /** `retryAt` only from a signed source (SPEC-025 §6.7.5). */
+  z.strictObject({ s: z.literal('held'), why: HoldWhy, retryAt: EpochMs.exactOptional() }),
+  z.strictObject({ s: z.literal('sending'), attempt: Attempt, startedAt: EpochMs }),
+  z.strictObject({ s: z.literal('streaming'), shownChars: Count, ckptSeq: Count, lastFrameAt: EpochMs }),
+  z.strictObject({ s: z.literal('continuing'), fromSeq: Count, attempt: Attempt }),
+  z.strictObject({ s: z.literal('partial'), ckptSeq: Count, why: z.enum(['offline', 'expired', 'gave-up']) }),
+  z.strictObject({ s: z.literal('complete'), finish: FinishReason }),
+  /** Not auto-retryable; "Try again" makes a new client_turn_id. `code` is a taxonomy code, never text. */
+  z.strictObject({
+    s: z.literal('failed'),
+    kind: TurnErrorKind,
+    code: z.string().regex(/^[A-Za-z]{1,40}$/),
+    ref: SupportRef,
+  }),
+  z.strictObject({ s: z.literal('cancelled'), reason: TurnCancelReason }),
+]);
+export type TurnState = z.infer<typeof TurnState>;
+export type TurnStateName = TurnState['s'];
+
+export const TURN_STATE_NAMES = [
+  'queued',
+  'waiting-for-network',
+  'held',
+  'sending',
+  'streaming',
+  'continuing',
+  'partial',
+  'complete',
+  'failed',
+  'cancelled',
+] as const satisfies readonly TurnStateName[];
