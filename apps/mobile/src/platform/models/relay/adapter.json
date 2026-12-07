@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../../tooling/adapter.schema.json",
+  "providerKind": "relay",
+  "port": "model",
+  "runtime": "device",
+  "sdkPackages": [],
+  "owner": "W3",
+  "description": "Makes the whole relay look like one provider: POSTs RelayTurnRequest and decodes the SSE union."
+}

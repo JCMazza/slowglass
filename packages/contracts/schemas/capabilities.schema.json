@@ -1,0 +1,413 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "readOnly": true,
+  "type": "object",
+  "properties": {
+    "locality": {
+      "type": "string",
+      "enum": [
+        "device",
+        "relay",
+        "self-hosted"
+      ]
+    },
+    "recipient": {
+      "anyOf": [
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "legalName": {
+              "type": "string",
+              "minLength": 2
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "processor",
+                "self"
+              ]
+            },
+            "purposeText": {
+              "type": "string",
+              "minLength": 1
+            },
+            "location": {
+              "type": "string",
+              "enum": [
+                "us",
+                "eu",
+                "other"
+              ]
+            },
+            "retentionDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "flaggedRetentionDays": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "trainsOnData": {
+              "type": "boolean",
+              "const": false
+            },
+            "dpaInPlace": {
+              "type": "boolean",
+              "const": true
+            },
+            "policyUrl": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          "required": [
+            "id",
+            "legalName",
+            "role",
+            "purposeText",
+            "location",
+            "retentionDays",
+            "trainsOnData",
+            "dpaInPlace",
+            "policyUrl"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contextTokens": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "maxOutputTokens": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "streaming": {
+      "type": "boolean"
+    },
+    "input": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "const": false
+            },
+            {
+              "readOnly": true,
+              "type": "object",
+              "properties": {
+                "maxLongEdgePx": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "maxPerRequest": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "transport": {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "url-or-base64"
+                  ]
+                }
+              },
+              "required": [
+                "maxLongEdgePx",
+                "maxBytes",
+                "maxPerRequest",
+                "transport"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "pdf": {
+          "type": "boolean"
+        },
+        "audio": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "image",
+        "pdf",
+        "audio"
+      ],
+      "additionalProperties": false
+    },
+    "tools": {
+      "anyOf": [
+        {
+          "type": "boolean",
+          "const": false
+        },
+        {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "parallel": {
+              "type": "boolean"
+            },
+            "strictSchemas": {
+              "type": "boolean"
+            },
+            "serverTools": {
+              "readOnly": true,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "const": "web_search"
+              }
+            },
+            "maxTools": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "forcedChoice": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "parallel",
+            "strictSchemas",
+            "serverTools",
+            "maxTools",
+            "forcedChoice"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "structuredOutput": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "native-schema",
+            "grammar",
+            "guided-generation",
+            "tool-emulated",
+            "prompt-only"
+          ]
+        },
+        {
+          "type": "boolean",
+          "const": false
+        }
+      ]
+    },
+    "reasoning": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "adaptive-effort",
+            "budget",
+            "none"
+          ]
+        },
+        "levels": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        },
+        "opaqueReplay": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "levels",
+        "opaqueReplay"
+      ],
+      "additionalProperties": false
+    },
+    "sampling": {
+      "type": "boolean"
+    },
+    "caching": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "explicit-breakpoints",
+            "implicit-prefix",
+            "none"
+          ]
+        },
+        "minPrefixTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ttls": {
+          "readOnly": true,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "5m",
+              "1h"
+            ]
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "minPrefixTokens",
+        "ttls"
+      ],
+      "additionalProperties": false
+    },
+    "midConversationSystem": {
+      "type": "boolean"
+    },
+    "prefill": {
+      "type": "boolean"
+    },
+    "refusalSignal": {
+      "type": "string",
+      "enum": [
+        "stop_reason",
+        "finish_reason",
+        "none"
+      ]
+    },
+    "serverSideFallback": {
+      "anyOf": [
+        {
+          "type": "boolean",
+          "const": false
+        },
+        {
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "foregroundOnly": {
+      "type": "boolean"
+    },
+    "backgroundEligible": {
+      "type": "boolean"
+    },
+    "quota": {
+      "type": "string",
+      "enum": [
+        "daily-per-user",
+        "per-app-foreground"
+      ]
+    },
+    "tokenizer": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "exact": {
+          "type": "boolean"
+        },
+        "charsPerToken": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "exact",
+        "charsPerToken"
+      ],
+      "additionalProperties": false
+    },
+    "price": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "inPerMTok": {
+          "type": "number",
+          "minimum": 0
+        },
+        "outPerMTok": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cacheReadPerMTok": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cacheWrite5mPerMTok": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cacheWrite1hPerMTok": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "inPerMTok",
+        "outPerMTok",
+        "cacheReadPerMTok",
+        "cacheWrite5mPerMTok",
+        "cacheWrite1hPerMTok"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "locality",
+    "recipient",
+    "contextTokens",
+    "maxOutputTokens",
+    "streaming",
+    "input",
+    "tools",
+    "structuredOutput",
+    "reasoning",
+    "sampling",
+    "caching",
+    "midConversationSystem",
+    "prefill",
+    "refusalSignal",
+    "serverSideFallback",
+    "foregroundOnly",
+    "backgroundEligible",
+    "tokenizer"
+  ],
+  "additionalProperties": false
+}

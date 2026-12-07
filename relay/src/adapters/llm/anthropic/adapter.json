@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../tooling/adapter.schema.json",
+  "providerKind": "anthropic",
+  "port": "model",
+  "runtime": "relay",
+  "sdkPackages": ["@anthropic-ai/sdk"],
+  "owner": "W3",
+  "description": "Claude via @anthropic-ai/sdk (maxRetries 0). Built and contract-tested with fixtures; no paid calls until the founder says \"ready\"."
+}

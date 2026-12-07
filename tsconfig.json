@@ -1,0 +1,8 @@
+{
+  // Root project: repo scripts and the lint fixture (type-aware lint + `pnpm typecheck:root`).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.ts"]
+}

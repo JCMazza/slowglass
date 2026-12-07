@@ -1,0 +1,20 @@
+# O-owned (06 §11.3). Hooks run Node tools only, so they work on Windows and Linux.
+# Docs: https://lefthook.dev/configuration/ . CI runs the full `pnpm verify`; hooks keep fast checks local.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: prettier
+      glob: '*.{ts,tsx,js,mjs,cjs,json,jsonc,yaml,yml}'
+      run: pnpm exec prettier --check {staged_files}
+    - name: eslint
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      exclude:
+        - 'tooling/lint-fixtures/**'
+      run: pnpm exec eslint --max-warnings 0 {staged_files}
+    - name: generated files are current
+      run: pnpm run --silent gen:check
+
+pre-push:
+  jobs:
+    - name: verify
+      run: pnpm verify
