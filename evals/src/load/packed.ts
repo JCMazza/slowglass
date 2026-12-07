@@ -1,6 +1,6 @@
 /**
  * What the device's Brain would pack from a user fixture: profile, notes that are not struck, and ledger
- * rows only for chapters that are on (draft SPEC-027 SG-CHP-029/062). Both the relay `userBlock` and the
+ * rows only for chapters that are on (draft SPEC-027, chapter packing rules). Both the relay `userBlock` and the
  * grounding corpus read this, so the grader checks the reply against exactly what the model saw.
  * @complexity time O(fixture size) space O(fixture size)
  */

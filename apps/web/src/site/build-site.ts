@@ -10,11 +10,11 @@ import { healthProcessors, recipientTable } from './blocks';
 import { layout } from './layout';
 import { CRISIS_NUMBERS, PAGES } from './pages';
 
-export const SiteFile = z.strictObject({
+const SiteFile = z.strictObject({
   primaryRecipient: z.string().min(1),
   values: z.record(z.string().regex(/^[A-Za-z.]+$/), z.string().min(1)),
 });
-export type SiteFile = z.infer<typeof SiteFile>;
+type SiteFile = z.infer<typeof SiteFile>;
 
 export interface SiteInput {
   readonly inventory: unknown;

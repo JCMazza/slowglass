@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-export const INVENTORY_PATH = fileURLToPath(new URL('../../../../privacy/inventory.yaml', import.meta.url));
+const INVENTORY_PATH = fileURLToPath(new URL('../../../../privacy/inventory.yaml', import.meta.url));
 export const STORE_ANSWERS_PATH = fileURLToPath(
   new URL('../../../../privacy/generated/store-answers.md', import.meta.url),
 );

@@ -16,7 +16,7 @@ export type SiteFilesResult =
   | { readonly ok: false; readonly problems: readonly string[] };
 
 /** Edge headers for the static pages: no script, no third-party request, no framing (SG-PRIV-010). */
-export const HEADERS = `/*
+const HEADERS = `/*
   Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

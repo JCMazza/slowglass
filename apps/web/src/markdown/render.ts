@@ -8,7 +8,7 @@
  */
 import { renderInline } from './inline';
 
-export interface RenderProblem {
+interface RenderProblem {
   readonly line: number;
   readonly reason: string;
 }

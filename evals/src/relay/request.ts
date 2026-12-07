@@ -1,7 +1,7 @@
 /**
  * Builds a `RelayTurnRequest` (packages/contracts/src/relay/turn-request.ts) for one eval turn, and the
  * `userBlock` the device's Brain would pack from the user fixture (chapter rows only while the chapter is
- * on, SG-CHP-029/062 in draft SPEC-027). Fresh UUIDv7 session and turn ids per repeat, so the relay's
+ * on, chapter packing rules in draft SPEC-027). Fresh UUIDv7 session and turn ids per repeat, so the relay's
  * (clientTurnId, step) dedupe never collides.
  * @complexity time O(conversation + fixture size) space O(same)
  */
