@@ -69,44 +69,6 @@ export const GOLDEN_MIDSTREAM_529 =
   ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'The fern by the ' } }) +
   ev('error', { error: { type: 'overloaded_error', message: 'Overloaded' } });
 
-/** Cut off by max_tokens: finish 'length' (the router owns the one continuation turn, 06 §5.5). */
-export const GOLDEN_MAX_TOKENS =
-  start() + text(0, ['The fern is putting out a new frond, and the ']) + end('max_tokens', 2048);
-
-/** message_delta carries cumulative usage, including cache reads and writes (current Messages API). */
-export const GOLDEN_CUMULATIVE_USAGE =
-  start('claude-haiku-5-5', 0) +
-  text(0, ['Noted.']) +
-  ev('message_delta', {
-    delta: { stop_reason: 'end_turn', stop_sequence: null, stop_details: null, container: null },
-    usage: {
-      input_tokens: 41,
-      output_tokens: 3,
-      cache_read_input_tokens: 0,
-      cache_creation_input_tokens: 1200,
-    },
-  }) +
-  ev('message_stop', {});
-
-/** The first part of a golden only: the connection ends before `message_stop`. */
-export const truncated = (golden: string, beforeMarker: string): string =>
-  golden.slice(0, golden.indexOf(beforeMarker));
-
-/** A Response whose body errors (connection reset) after `prefix` has been delivered. */
-export function droppedResponse(prefix: string): Response {
-  const bytes = new TextEncoder().encode(prefix);
-  const sent = { done: bytes.length === 0 };
-  // Erroring drops queued chunks, so the prefix is delivered on one pull and the error on the next.
-  const stream = new ReadableStream<Uint8Array>({
-    pull(c) {
-      if (sent.done) c.error(new TypeError('network connection was lost'));
-      else c.enqueue(bytes);
-      sent.done = true;
-    },
-  });
-  return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
-}
-
 /** A Response streaming `body` in small, misaligned chunks (exercises the incremental decoders). */
 export function sseResponse(body: string, chunk = 7): Response {
   const bytes = new TextEncoder().encode(body);

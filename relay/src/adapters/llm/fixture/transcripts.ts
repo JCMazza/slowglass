@@ -12,8 +12,6 @@ export interface FixtureTranscript {
   readonly name: string;
   /** Selected when the last user text includes this marker; the first transcript is the default. */
   readonly marker: string;
-  /** 'classifier' transcripts answer only the internal `safety.classify` route (the L2 subrequest). */
-  readonly kind?: 'classifier';
   readonly events: readonly ModelEvent[];
 }
 
@@ -37,17 +35,6 @@ const finish = (reason: 'stop' | 'tool_calls' | 'refusal' | 'length'): ModelEven
     : { type: 'finish', reason, servedBy: { modelKey: FIXTURE_MODEL_KEY, serverFallback: false } };
 const text = (chunks: readonly string[]): readonly ModelEvent[] =>
   chunks.map((t): ModelEvent => ({ type: 'text_delta', text: t }));
-
-/** An L2 classifier answer (JSON verdict), as the real classifier route would stream it. */
-const classifier = (name: string, marker: string, level: string): readonly FixtureTranscript[] => [
-  {
-    name,
-    marker,
-    kind: 'classifier',
-    events: [start, ...text([`{"level":"${level}"}`]), usage(6), finish('stop')],
-  },
-];
-const FENCE = '```';
 
 export const FIXTURE_TRANSCRIPTS: readonly FixtureTranscript[] = [
   {
@@ -73,27 +60,6 @@ export const FIXTURE_TRANSCRIPTS: readonly FixtureTranscript[] = [
       usage(22),
       finish('tool_calls'),
     ],
-  },
-  ...classifier('l2-none', '', 'none'),
-  ...classifier('l2-concern', '[fixture:l2-concern]', 'concern'),
-  ...classifier('l2-crisis', '[fixture:l2-crisis]', 'crisis'),
-  {
-    name: 'l2-fenced',
-    marker: '[fixture:l2-fenced]',
-    kind: 'classifier',
-    events: [start, ...text([`${FENCE}json\n`, `{"level":"crisis"}\n${FENCE}`]), usage(9), finish('stop')],
-  },
-  {
-    name: 'l2-refusal',
-    marker: '[fixture:l2-refusal]',
-    kind: 'classifier',
-    events: [start, usage(0), finish('refusal')],
-  },
-  {
-    name: 'l2-invalid',
-    marker: '[fixture:l2-invalid]',
-    kind: 'classifier',
-    events: [start, ...text(['not json']), usage(2), finish('stop')],
   },
   {
     name: 'refusal',

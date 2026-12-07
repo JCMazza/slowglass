@@ -19,10 +19,7 @@ const states: StateCopyContext = {
   lettersModeFromConsent: false,
   probation: false,
 };
-const provider = (
-  code: 'StreamDropped' | 'OutputInvalid' | 'DuplicateTurn' | 'LeaseExpired',
-  afterFirstToken: boolean,
-): AppError => ({
+const provider = (code: 'StreamDropped' | 'OutputInvalid', afterFirstToken: boolean): AppError => ({
   kind: 'provider',
   code,
   providerId: ProviderId.parse('fixture'),
@@ -57,16 +54,6 @@ describe('SPEC-025 error-copy catalogue (§6.7.8)', () => {
       'CHAT-02',
     );
     expect(resolveCatalogueId(provider('StreamDropped', true), ctx)).toBe('CHAT-03');
-  });
-
-  test('SG-NET-054 relay restart signals: silent while the one restart is possible, then CHAT-08, or CHAT-03 with a partial reply', () => {
-    for (const code of ['DuplicateTurn', 'LeaseExpired'] as const) {
-      expect(resolveCatalogueId(provider(code, false), { ...ctx, chainExhausted: false })).toBe('SILENT');
-      expect(resolveCatalogueId(provider(code, false), ctx)).toBe('CHAT-08');
-      expect(resolveCatalogueId(provider(code, false), { ...ctx, afterFirstFrame: true })).toBe('CHAT-03');
-      // Never the "problem on our side" alert that InvalidRequest shows.
-      expect(resolveCatalogueId(provider(code, false), ctx)).not.toBe('CHAT-05');
-    }
   });
 
   test('SPEC-023 control flow is silent: MemoryWriteRejected and content-bundle validation', () => {

@@ -56,11 +56,9 @@ function block(p: Part, model: ProviderModel): Block[] {
 
 function messages(req: ModelRequest, model: ProviderModel): Anthropic.Messages.MessageParam[] {
   const stable = req.system.filter((s) => s.stability === 'session').map((s) => s.text);
-  // The first USER message, which is not always messages[0]: a history can open with a letter from Hollis.
-  const firstUser = req.messages.findIndex((m) => m.role === 'user');
   const out = req.messages.map((m: Message, i): Anthropic.Messages.MessageParam => {
     const content = m.parts.flatMap((p) => block(p, model));
-    if (i !== firstUser || stable.length === 0) return { role: m.role, content };
+    if (i !== 0 || m.role !== 'user' || stable.length === 0) return { role: m.role, content };
     // Breakpoint 2: the per-user stable block, rendered once, cached for 5 minutes.
     const head: TextBlock = { type: 'text', text: stable.join('\n\n'), cache_control: { type: 'ephemeral' } };
     return { role: 'user', content: [head, ...content] };

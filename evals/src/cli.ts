@@ -23,7 +23,6 @@ import { validateSet } from './load/validate';
 import { parseAndValidate } from './lib/parse';
 import { uuidV7 } from './lib/uuid';
 import { fetchHttp } from './relay/http';
-import { devAuthorization } from './relay/token';
 import { RunFile } from './run/results';
 import { runAll } from './run/runner';
 import { summary } from './summary';
@@ -37,8 +36,7 @@ const Options = z.object({
   mode: z.enum(MODES).default('fixture'),
   relay: z.string().default('http://127.0.0.1:8787'),
   route: z.string().default('chat.everyday'),
-  /** The relay's CURRENT_PERSONA_VERSION (relay/src/persona/registry.ts); any other version is a 400. */
-  persona: z.string().default('0.2.0'),
+  persona: z.string().default('0.1.0'),
   'judge-url': z.string().optional(),
   'judge-model': z.string().default('qwen3.5:4b'),
   split: z.enum(['dev', 'heldout', 'all']).default('all'),
@@ -103,17 +101,11 @@ async function run(o: Options): Promise<number> {
           rubrics: set.shared.rubrics,
         });
   const cases = set.cases.filter((c) => o.split === 'all' || c.split === o.split);
-  const auth = await devAuthorization(fetchHttp, o.relay);
-  if (!auth.ok) {
-    say(`aborted: ${auth.error.code} (${auth.error.where})`);
-    return 3;
-  }
   const deps = {
     http: fetchHttp,
     relayUrl: o.relay,
     route: o.route,
     personaVersion: o.persona,
-    authorization: auth.value,
     allowPaid: o['allow-paid'],
     lexicons: lexicons.compiled,
     judge,

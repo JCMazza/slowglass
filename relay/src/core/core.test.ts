@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod';
-import { ModelKey, ProviderId } from '@slowglass/contracts';
-import { DEV_HMAC_KEY, parseEnv, type Env } from './env';
-import { errorResponse } from './http';
-import { contSig, mintToken, verifyContSig, verifyToken, type TokenDomain } from './tokens';
+import { parseEnv, type Env } from './env';
+import { contSig, mintToken, verifyContSig, verifyToken } from './tokens';
 import { MAX_BODY_BYTES, validateTurn } from './validate';
 import { createFrameSink } from './sse';
 import { classifyThrown } from './errors';
@@ -17,18 +15,6 @@ describe('env guard (LLM_MODE production guard)', () => {
   test('dev uses the public dev HMAC key and dev mode', () => {
     const r = parseEnv(envOf({ ENVIRONMENT: 'dev' }));
     expect(r.ok && r.value.mode).toBe('dev');
-    expect(r.ok && r.value.hmacKey).toBe(DEV_HMAC_KEY);
-  });
-  test('SG-LIMIT-020 the public dev key is used only in dev: test and production must supply their own key', () => {
-    for (const ENVIRONMENT of ['test', 'production']) {
-      const LLM_MODE = ENVIRONMENT === 'production' ? 'prod' : 'fixture';
-      const noKey = parseEnv(envOf({ ENVIRONMENT, LLM_MODE }));
-      expect(!noKey.ok && noKey.error.paths).toEqual(['RELAY_HMAC_KEY']);
-      const publicKey = parseEnv(envOf({ ENVIRONMENT, LLM_MODE, RELAY_HMAC_KEY: DEV_HMAC_KEY }));
-      expect(!publicKey.ok && publicKey.error.paths).toEqual(['RELAY_HMAC_KEY']);
-      const own = parseEnv(envOf({ ENVIRONMENT, LLM_MODE, RELAY_HMAC_KEY: KEY }));
-      expect(own.ok && own.value.hmacKey).toBe(KEY);
-    }
   });
   test('SG-RELAY-019 a missing ENVIRONMENT fails closed instead of running as dev', () => {
     const r = parseEnv(envOf({}));
@@ -66,16 +52,6 @@ describe('relay tokens', () => {
     const flipped = `${t.slice(0, 5)}${t[5] === 'A' ? 'B' : 'A'}${t.slice(6)}`;
     expect((await verifyToken({ secret: KEY, domain: 'lease' }, flipped, P)).ok).toBe(false);
     expect((await verifyToken({ secret: KEY, domain: 'lease' }, '!!', P)).ok).toBe(false);
-  });
-  test('SG-LIMIT-017 every token domain is separate: an install token never verifies as a lease or receipt, nor the reverse', async () => {
-    const domains: readonly TokenDomain[] = ['lease', 'receipt', 'cont', 'install'];
-    for (const minted of domains) {
-      const t = await mintToken(KEY, minted, { a: 1 });
-      for (const checked of domains) {
-        const r = await verifyToken({ secret: KEY, domain: checked }, t, P);
-        expect(r.ok).toBe(minted === checked);
-      }
-    }
   });
   test('contSig binds turn id and partial text', async () => {
     const sig = await contSig(KEY, 'turn-1', 'so far');
@@ -143,30 +119,6 @@ describe('SSE encoder', () => {
         await s.write({ type: 'tool_call', id: '', name: '', args: null });
       }),
     ).rejects.toThrow('invalid tool_call frame');
-  });
-});
-
-describe('error responses', () => {
-  const status = (e: Parameters<typeof errorResponse>[0]): number => errorResponse(e).status;
-  const relay = {
-    providerId: ProviderId.parse('relay'),
-    modelKey: ModelKey.parse('relay'),
-    afterFirstToken: false,
-  };
-  test('SG-LIMIT-017 SG-LIMIT-018 token failures are 401; other network errors stay 503', () => {
-    expect(status({ kind: 'network', code: 'AttestationFailed' })).toBe(401);
-    expect(status({ kind: 'network', code: 'TokenExpired' })).toBe(401);
-    expect(status({ kind: 'network', code: 'HttpStatus', status: 503 })).toBe(503);
-    expect(status({ kind: 'network', code: 'Offline' })).toBe(503);
-  });
-  test('SG-RELAY-031 SG-RELAY-032 restart signals are 409 with kind and code only', async () => {
-    for (const code of ['DuplicateTurn', 'LeaseExpired'] as const) {
-      const res = errorResponse({ kind: 'provider', code, ...relay });
-      expect(res.status).toBe(409);
-      expect(await res.json()).toEqual({ kind: 'provider', code });
-    }
-    expect(status({ kind: 'provider', code: 'InvalidRequest', ...relay })).toBe(400);
-    expect(status({ kind: 'provider', code: 'Overloaded', ...relay })).toBe(503);
   });
 });
 

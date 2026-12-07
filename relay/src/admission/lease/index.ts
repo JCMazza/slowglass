@@ -47,11 +47,8 @@ const leaseRejected = (path: string): Result<never, ValidationError> =>
   err({ kind: 'validation', code: 'SchemaMismatch', boundary: 'worker-request', paths: ['lease', path] });
 
 /**
- * Verifies a step-n lease: signature, then binding to (turnId, sessionId) and, when given, to the install
- * from the verified token (SG-LIMIT-021), then the step, and expiry last. The order is the contract
- * (SG-LIMIT-027): `exp` is reported only for a lease that is otherwise right for this request, because the
- * route turns `exp` into the `LeaseExpired` restart signal and a misbound or wrong-step lease is a broken
- * request, not a turn to restart.
+ * Verifies a step-n lease: signature, expiry, and binding to (turnId, sessionId, step) and, when given,
+ * to the install from the verified token (SG-LIMIT-021).
  * @complexity time O(token) space O(token)
  */
 export async function checkLease(
@@ -68,54 +65,11 @@ export async function checkLease(
   const r = await verifyToken({ secret: key, domain: 'lease' }, lease, LeasePayload);
   if (!r.ok) return r;
   const p = r.value;
+  if (p.exp < expect.nowMs) return leaseRejected('exp');
   if (p.turnId !== expect.turnId || p.sessionId !== expect.sessionId) return leaseRejected('binding');
   if (expect.iid !== undefined && p.iid !== expect.iid) return leaseRejected('binding');
   if (p.step !== expect.step) return leaseRejected('step');
-  if (p.exp < expect.nowMs) return leaseRejected('exp');
   return r;
-}
-
-/**
- * The steps this isolate has already served on a lease (SG-LIMIT-025). A lease is stateless, so without
- * this a step-n lease could be replayed for its whole 120 s life, each replay a model call and a fresh
- * next-step lease, with no DO call to notice.
- *
- * Scope: one isolate. It costs no DO call (SG-LIMIT-003) and is not shared between isolates or colos, so
- * it bounds replay rather than proving single use everywhere; the durable check is W5-S1b settlement.
- */
-export interface SpentLeases {
-  /**
-   * Records `key` as served. False when it was already recorded: the caller refuses the step. Check and
-   * record are one synchronous call, so parallel requests in an isolate cannot both pass.
-   */
-  spend(key: string): boolean;
-}
-
-/** Entries held per isolate. A lease lives 120 s, so this covers 4,096 later steps per 120 s per isolate. */
-export const SPENT_LEASES_CAPACITY = 4_096;
-
-/** The key a served step is recorded under: the verified install, the turn and the step. */
-export const spentKey = (p: Pick<LeasePayload, 'iid' | 'turnId' | 'step'>): string =>
-  `${p.iid}:${p.turnId}:${String(p.step)}`;
-
-/**
- * Data structure: a `Set` in insertion order, used as a bounded FIFO. Every lease has the same lifetime, so
- * the oldest entry is the first to expire and is the one evicted at capacity.
- * @complexity time O(1) per spend; space O(capacity) keys of ≤ 150 chars (≤ ~1.3 MB at the default)
- */
-export function createSpentLeases(capacity: number = SPENT_LEASES_CAPACITY): SpentLeases {
-  const seen = new Set<string>();
-  return {
-    spend(key) {
-      if (seen.has(key)) return false;
-      if (seen.size >= capacity) {
-        const oldest = seen.values().next();
-        if (oldest.done !== true) seen.delete(oldest.value);
-      }
-      seen.add(key);
-      return true;
-    },
-  };
 }
 
 /** A lease's grant: everything but the step it authorizes and its expiry. */

@@ -102,7 +102,6 @@ Hollis's replies need a cloud model, so chat needs a connection. Phones lose it 
 
 - SG-NET-037 (ubiquitous) The app shall send reachability probes only to the relay's static `/v1/health` asset, using a direct `fetch` GET with an exact-body check on both platforms, and not through NetInfo's reachability checker.
 - SG-NET-053 (ubiquitous) The app shall treat reach as offline only when NetInfo reports `isConnected === false` (an Android "not validated" signal, `isInternetReachable === false`, maps to `portal-suspect`, which still allows one real send and one probe).
-- SG-NET-054 (unwanted) If the relay provider ends a turn with `DuplicateTurn` or `LeaseExpired` after its one restart (SPEC-005 SG-RELAY-034/035), then the app shall keep the letter and any partial reply, show CHAT-08 (CHAT-03 when part of the reply is on screen) and send any further attempt as a new turn.
 - SG-NET-038 (state) While the app is not in the foreground, the app shall send no reachability probe.
 - SG-NET-039 (state) While reach is unknown, the app shall attempt a send instead of waiting for a probe.
 - SG-NET-040 (ubiquitous) The app shall render the crisis card and its `tel:`/`sms:` actions without awaiting any network, model, probe, chat-lane pause or outbox state.
@@ -593,7 +592,6 @@ Columns: **Reg** P/T/H · **Surf** surface · **988** crisis line (A always · C
 | CHAT-05 | failed (InvalidRequest, AdapterBug, tampered continuation, validation at http/sse; never length) | P / inline | — | This letter didn't reach Hollis. It's saved here, and the problem is on our side, not yours. | — | Try again · Details for support | A | yes |
 | CHAT-06 | letter or combined turn too long (composer cap, 413, length validation) | P / inline | — | This letter is too long to send in one go. Split it into two and both will be saved. | — | Edit | – | no |
 | CHAT-07 | a `priority: 'safety'` letter committed and cannot be sent now (SG-ERR-032) | P / inline under the letter, with the crisis card | — | Hollis can't read this until the phone is back online. If you need someone now, call or text 988. | — | Call 988 · Text 988 (plus the card's 741741 and 911) | A (this is the screen's crisis line) | no |
-| CHAT-08 | the relay could not go on with this turn and the one automatic restart is spent (`DuplicateTurn`, `LeaseExpired`; SG-NET-054), nothing of the reply shown | P / inline | — | Hollis didn't get this letter. It's saved here, and you can send it again. | — | Send again | A | no |
 
 **Service**
 
@@ -732,7 +730,6 @@ Production telemetry showing UNK-03 for a known code is a catalogue gap and a bu
 | provider | OutputInvalid | SILENT retry once; afterFirstFrame → CHAT-03; non-streamed → UNK-03 |
 | provider | StreamDropped | CHAT-02 → (exhausted/expired) CHAT-03 |
 | provider | InvalidRequest, AdapterBug | CHAT-05 (+Ref) |
-| provider | DuplicateTurn, LeaseExpired | !chainExhausted → SILENT (the relay provider restarts the turn once); afterFirstFrame → CHAT-03; else CHAT-08 |
 | storage | DiskFull | STO-01 |
 | storage | KeyMissing, KeyInvalidated | STO-02 |
 | storage | WrongKeyOrCorrupt | STO-03 |

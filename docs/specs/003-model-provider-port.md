@@ -47,11 +47,6 @@ Hollis must be able to run on Claude, a local Ollama model in dev, and later oth
 - SG-MODEL-013 (unwanted) If a dev-only route or model is requested while the relay runs in production mode, then the relay shall reject the request.
 - SG-MODEL-014 (ubiquitous) The conformance kit shall exercise every adapter against recorded streams without network access.
 - SG-MODEL-015 (state) While any chain entry names a model and prompt-profile pair with no eval-lock record, the CI pipeline shall fail.
-- SG-MODEL-016 (event) When the upstream stops with `max_tokens`, the Anthropic adapter shall finish with reason `length` and keep the text already streamed.
-- SG-MODEL-017 (ubiquitous) The Anthropic adapter shall report usage from the cumulative `message_delta` counts, including cache-read and cache-write tokens, and keep the `message_start` value for any count that is null.
-- SG-MODEL-018 (unwanted) If the upstream sends an error event inside a 200 stream, then the Anthropic adapter shall map it by its error type (`overloaded_error`, `rate_limit_error`, `billing_error`, `api_error`) and not by status.
-- SG-MODEL-019 (unwanted) If the upstream connection drops or the body ends without `message_stop`, then the Anthropic adapter shall end with `Unavailable` before the first token and `StreamDropped` after it.
-- SG-MODEL-020 (unwanted) If the call deadline passes before the upstream answers, then the Anthropic adapter shall end with `Timeout`.
 
 ## 4. Correctness properties
 
@@ -71,9 +66,6 @@ Hollis must be able to run on Claude, a local Ollama model in dev, and later oth
 | Connection refused, 404 model missing (Ollama) | provider / Unavailable | next entry | none if the fallback succeeds | `provider.fallback` |
 | Error after first token | provider / StreamDropped | continuation on next entry (SPEC-005) | `errors.provider.continuing` | `provider.fallback` |
 | 400 / bad request | provider / InvalidRequest | never; alert | `errors.provider.letterLater` | `error{provider,InvalidRequest}` |
-| 402 billing / `billing_error` (Anthropic) | provider / QuotaExhausted | no retry; next entry | letter-later + 988 line | `error{provider,QuotaExhausted}` |
-| 413 request too large | provider / InvalidRequest | never | letter-later | `error{provider,InvalidRequest}` |
-| Deadline passed (no answer) | provider / Timeout | next entry | none if the fallback succeeds | `provider.fallback` |
 | 401 / 403 | provider / Auth | next entry; breaker | letter-later | `error{provider,Auth}` |
 | Refusal stop reason | finish `refusal` (not an error) | escalation (SPEC-004) | Hollis's in-character decline | `chat.turn.end` |
 | Abort | cancelled / user or unmount | never | none | none |

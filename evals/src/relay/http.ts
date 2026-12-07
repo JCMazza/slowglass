@@ -9,8 +9,6 @@ export interface HttpRequest {
   readonly url: string;
   readonly body: string;
   readonly signal: AbortSignal;
-  /** Extra request headers (the relay install token). Never logged. */
-  readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface HttpResponse {
@@ -43,7 +41,7 @@ export const fetchHttp: HttpPort = async (req) => {
   const where = new URL(req.url).pathname;
   const init = {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...req.headers },
+    headers: { 'content-type': 'application/json' },
     body: req.body,
     signal: req.signal,
   };

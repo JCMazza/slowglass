@@ -1,13 +1,12 @@
 /**
- * Relay-minted HMAC tokens (06 §5.3, §5.5): install tokens, leases, receipts and continuation signatures.
- * One format: base64url(payload ‖ HMAC-SHA-256(key, domain ‖ payload)), so a token is a single RelayToken
- * string with no separator. The domain tag stops a token of one kind verifying as another: a lease is never
- * a receipt, and an install token is never a lease or a receipt (nor the reverse). WebCrypto only (workerd).
+ * Relay-minted HMAC tokens (06 §5.3, §5.5): leases, receipts and continuation signatures. One format:
+ * base64url(payload ‖ HMAC-SHA-256(key, domain ‖ payload)), so a token is a single RelayToken string with
+ * no separator. The domain tag stops a lease being replayed as a receipt. WebCrypto only (workerd).
  */
 import type * as z from 'zod';
 import { err, parseJsonAt, type Result, type ValidationError } from '@slowglass/core';
 
-export type TokenDomain = 'lease' | 'receipt' | 'cont' | 'install';
+export type TokenDomain = 'lease' | 'receipt' | 'cont';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

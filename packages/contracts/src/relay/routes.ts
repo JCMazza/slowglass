@@ -127,19 +127,6 @@ export const RELAY_ROUTES = {
 } as const satisfies Record<string, RelayRouteSpec>;
 export type RelayRouteName = keyof typeof RELAY_ROUTES;
 
-/**
- * `session-token` routes: the install token travels as `Authorization: Bearer <token>` (SPEC-006
- * SG-LIMIT-016). One constant for the relay gate and the device client; never a URL parameter.
- */
-export const INSTALL_TOKEN_HEADER = 'authorization';
-export const INSTALL_TOKEN_SCHEME = 'Bearer';
-
-/**
- * Dev-only route (SPEC-005 SG-RELAY-038/039): mints a probation install token for `wrangler dev`. Not part of
- * RELAY_ROUTES: it answers 404 unless ENVIRONMENT is `dev` and the request host is a loopback address.
- */
-export const RELAY_DEV_INSTALL_TOKEN_PATH = '/v1/dev/install-token';
-
 /** POST /v1/reports/delete: the 128-bit receipt code travels in the body, never in the URL. */
 export const ReportDeleteRequest = z
   .strictObject({ receipt: z.string().regex(/^[A-Za-z0-9_-]{22}$/) })
