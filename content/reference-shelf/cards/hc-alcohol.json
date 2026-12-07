@@ -1,0 +1,220 @@
+{
+  "id": "hc-alcohol",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Alcohol",
+  "summary": "Alcohol can add to stomach upset and can affect blood sugar. Drinking less is better for your health than drinking more.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Health guidelines say adults should not drink, or should drink in moderation if they choose to drink.",
+      "sourceIds": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Drinking less is better for your health than drinking more. Even moderate drinking has some health risks.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "People should not drink at all if they are on a medicine that can interact with alcohol.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Drinking too much at once can make you throw up.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Alcohol can make reflux and heartburn worse.",
+      "sourceIds": [
+        "s3",
+        "s4"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Alcohol can make diarrhea worse.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "For people with diabetes, alcohol without enough food can make blood sugar hard to keep steady. It can also hide the first signs of low blood sugar.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "k8",
+      "text": "Heavy alcohol use is the most common cause of long-term (chronic) pancreatitis.",
+      "sourceIds": [
+        "s7"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You are not sure whether alcohol is safe with your medicines.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You have diabetes and have questions about alcohol and low blood sugar.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "p3",
+      "text": "You find it hard to control how much you drink.",
+      "sourceIds": [
+        "s1"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "You have severe pain in your upper belly that may spread to your back, with or without vomiting.",
+      "sourceIds": [
+        "s8",
+        "s9"
+      ]
+    }
+  ],
+  "triggers": [
+    "alcohol",
+    "drinking",
+    "drink",
+    "drinks",
+    "wine",
+    "beer",
+    "cocktail",
+    "liquor",
+    "spirits",
+    "hangover",
+    "tipsy",
+    "drunk",
+    "night out",
+    "party",
+    "happy hour",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "alcohol-use-disorder",
+    "drug-interactions",
+    "pregnancy-or-breastfeeding",
+    "insulin-or-diabetes-medicine-adjustment"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "CDC",
+      "title": "About Moderate Alcohol Use",
+      "url": "https://www.cdc.gov/alcohol/about-alcohol-use/moderate-alcohol-use.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Alcohol",
+      "url": "https://medlineplus.gov/alcohol.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for GER & GERD",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Heartburn",
+      "url": "https://medlineplus.gov/heartburn.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Diarrhea",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/diarrhea/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NIDDK",
+      "title": "Low Blood Glucose (Hypoglycemia)",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s7",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Pancreatitis",
+      "url": "https://medlineplus.gov/pancreatitis.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s8",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Pancreatitis",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/pancreatitis/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s9",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 5.4,
+  "reviewNotes": [
+    "No allowlisted source makes a GLP-1-specific claim about alcohol. Every claim here is general, and the card links alcohol to side effects (reflux, diarrhea, vomiting) only through general sources. Confirm this framing.",
+    "CDC and MedlinePlus give drink counts for \"moderate\" drinking. They were left out to keep numbers off the card. Decide whether to add them.",
+    "p3 points to the prescriber. Decide whether to add an allowlisted helpline link (for example SAMHSA) in SHELF_LINK_TOPICS rather than on the card."
+  ]
+}

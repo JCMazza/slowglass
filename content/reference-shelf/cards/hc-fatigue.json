@@ -1,0 +1,161 @@
+{
+  "id": "hc-fatigue",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Tiredness and low energy",
+  "summary": "Feeling tired is a listed side effect of some GLP-1 medicines. Tiredness has many causes, and some simple habits may help.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Fatigue (tiredness) is a listed side effect of semaglutide (Wegovy) and tirzepatide (Zepbound).",
+      "sourceIds": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Tiredness can come from many things, including poor sleep, stress, alcohol, too much caffeine, and some health problems.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "Feeling tired can be a sign of dehydration.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Regular physical activity, better sleep habits, managing stress, and a healthy diet may help you feel less tired.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Writing down when you feel tired and when you have more energy can help you spot patterns.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "People who take insulin or some other diabetes medicines can get low blood sugar. Signs include feeling shaky, dizzy, or confused.",
+      "sourceIds": [
+        "s5"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You have felt tired for weeks.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "Tiredness gets in the way of your daily life.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "p3",
+      "text": "You take insulin or other diabetes medicines and feel shaky, dizzy, or confused.",
+      "sourceIds": [
+        "s5",
+        "s1"
+      ]
+    }
+  ],
+  "triggers": [
+    "tired",
+    "tiredness",
+    "fatigue",
+    "fatigued",
+    "exhausted",
+    "exhaustion",
+    "no energy",
+    "low energy",
+    "sleepy",
+    "drained",
+    "wiped out",
+    "weak",
+    "weakness",
+    "lethargic",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "insulin-or-diabetes-medicine-adjustment",
+    "diagnosis",
+    "supplement-recommendation"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Fatigue",
+      "url": "https://medlineplus.gov/fatigue.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dehydration",
+      "url": "https://medlineplus.gov/dehydration.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Low Blood Glucose (Hypoglycemia)",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 6.8,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "MedlinePlus says \"eat a healthy diet and avoid alcohol\". k4 keeps \"a healthy diet\" only, because alcohol is covered on its own card. Check this."
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "id": "hc-protein-smaller-meals",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Protein and smaller meals",
+  "summary": "When you feel full sooner, smaller meals eaten more often may sit better. Getting some protein every day helps your body keep up muscle, bone, and skin.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "GLP-1 medicines act on parts of the brain that control appetite and how much you eat.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Your body needs protein from food to build and keep up bones, muscles, and skin.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "You need protein every day, because your body does not store it the way it stores fat.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Protein comes from meat, dairy foods, nuts, beans, and some grains.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "How much protein you need depends on your age, sex, health, and how active you are.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Eating smaller meals more often may help with nausea and gas.",
+      "sourceIds": [
+        "s3",
+        "s4"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Eating more slowly means you swallow less air.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "k8",
+      "text": "A low-protein diet or poor nutrition can be a cause of hair loss.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You want to know how much protein is right for you.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You would like help planning meals. A dietitian can help you plan meals that fit your needs.",
+      "sourceIds": [
+        "s7",
+        "s8"
+      ]
+    }
+  ],
+  "triggers": [
+    "protein",
+    "protein intake",
+    "small meals",
+    "smaller meals",
+    "meal size",
+    "portion",
+    "portions",
+    "not hungry",
+    "no appetite",
+    "appetite",
+    "full quickly",
+    "feel full",
+    "eating less",
+    "what to eat",
+    "muscle",
+    "snacks",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "eating-disorder",
+    "calorie-or-weight-targets",
+    "supplement-recommendation",
+    "diagnosis"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "NIDDK",
+      "title": "Prescription Medications to Treat Overweight & Obesity",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/prescription-medications-treat-overweight-obesity",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dietary Proteins",
+      "url": "https://medlineplus.gov/dietaryproteins.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Nausea and Vomiting",
+      "url": "https://medlineplus.gov/nauseaandvomiting.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Gas in the Digestive Tract",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Gas",
+      "url": "https://medlineplus.gov/gas.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Hair Loss",
+      "url": "https://medlineplus.gov/hairloss.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s7",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Constipation",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/constipation/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s8",
+      "publisher": "NIDDK",
+      "title": "Gas in the Digestive Tract",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gas-digestive-tract",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 4.3,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "The summary's \"when you feel full sooner\" is framing, not a sourced claim. k1 (NIDDK, on appetite) is the closest source. Check it.",
+    "No protein amount is given on purpose (no numeric targets). The Dietary Guidelines (USDA-DGA, allowlisted) could support a food-group example if wanted.",
+    "NIDDK gastroparesis advice (small, low-fat, low-fiber meals) was left out because it conflicts with the fiber advice on the constipation card. Decide whether slow stomach emptying needs its own card.",
+    "Check this card with an RD for eating-disorder safety. It avoids calorie and weight language."
+  ]
+}

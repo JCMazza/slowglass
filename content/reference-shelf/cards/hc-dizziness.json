@@ -1,0 +1,179 @@
+{
+  "id": "hc-dizziness",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Dizziness",
+  "summary": "Dizziness is a listed side effect of some GLP-1 medicines. It is often linked to not drinking enough, standing up too fast, or low blood sugar.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Dizziness is a listed side effect of semaglutide (Wegovy).",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Dizziness can make you feel lightheaded, woozy, or unsteady on your feet.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "Common causes include dehydration, getting up too quickly, a sudden drop in blood pressure, and some medicines.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Some people feel lightheaded when they stand up too quickly, because their blood pressure drops.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Dizziness can be a sign of dehydration.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Low blood sugar can make you dizzy. It is more likely if you also take insulin or some other diabetes medicines.",
+      "sourceIds": [
+        "s5",
+        "s1"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Dizziness often gets better on its own.",
+      "sourceIds": [
+        "s2"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "Dizziness keeps happening.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You take insulin or other diabetes medicines and feel dizzy, shaky, or confused.",
+      "sourceIds": [
+        "s5",
+        "s1"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "Sudden or severe dizziness comes with vision problems, slurred speech, or weakness.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "u2",
+      "text": "You faint, or dizziness comes with confusion or a racing heartbeat.",
+      "sourceIds": [
+        "s4",
+        "s3"
+      ]
+    }
+  ],
+  "triggers": [
+    "dizzy",
+    "dizziness",
+    "lightheaded",
+    "light-headed",
+    "woozy",
+    "faint",
+    "fainting",
+    "unsteady",
+    "vertigo",
+    "spinning",
+    "head rush",
+    "standing up",
+    "low blood pressure",
+    "low blood sugar",
+    "shaky",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "insulin-or-diabetes-medicine-adjustment",
+    "diagnosis"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dizziness and Vertigo",
+      "url": "https://medlineplus.gov/dizzinessandvertigo.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Low Blood Pressure",
+      "url": "https://medlineplus.gov/lowbloodpressure.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dehydration",
+      "url": "https://medlineplus.gov/dehydration.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Low Blood Glucose (Hypoglycemia)",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 6.9,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "Dizziness is in the FDA list of common Wegovy side effects but not in the Zepbound announcement. k1 names Wegovy only.",
+    "Consider adding \"get up slowly\" advice. No allowlisted source states it plainly, so it was left out."
+  ]
+}

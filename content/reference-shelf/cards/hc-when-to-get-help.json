@@ -1,0 +1,291 @@
+{
+  "id": "hc-when-to-get-help",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "When to call your prescriber or get urgent care",
+  "summary": "Most side effects are mild. A few signs mean you should call your prescriber, and some mean you need medical help right away.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Most side effects of weight management medicines are mild. Rarely, serious side effects can happen.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Semaglutide (Wegovy) and tirzepatide (Zepbound) have warnings for a few serious problems. These include pancreatitis, gallbladder problems, low blood sugar, and kidney injury.",
+      "sourceIds": [
+        "s2",
+        "s3"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "The main sign of pancreatitis is pain in the upper belly that may spread to the back. Nausea and vomiting are common too.",
+      "sourceIds": [
+        "s4",
+        "s5"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "A gallbladder attack usually causes pain in the upper right belly, sometimes for several hours. Attacks often follow heavy meals.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "These medicines carry a boxed warning about thyroid tumors. Signs of thyroid cancer can include a lump in the neck, trouble swallowing, and hoarseness.",
+      "sourceIds": [
+        "s2",
+        "s3",
+        "s7"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Low blood sugar is more likely if you also take insulin or a medicine that makes your body release insulin.",
+      "sourceIds": [
+        "s2",
+        "s8"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You have a lump or swelling in your neck, hoarseness that does not go away, or trouble swallowing.",
+      "sourceIds": [
+        "s7",
+        "s2"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You take insulin or another diabetes medicine and want to know your risk of low blood sugar.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "p3",
+      "text": "You notice new or worse changes in your mood.",
+      "sourceIds": [
+        "s2",
+        "s3"
+      ]
+    },
+    {
+      "id": "p4",
+      "text": "You have any side effect that worries you or does not go away.",
+      "sourceIds": [
+        "s1"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "You have severe belly pain that will not go away, with or without vomiting, or pain that spreads to your back.",
+      "sourceIds": [
+        "s4",
+        "s3"
+      ]
+    },
+    {
+      "id": "u2",
+      "text": "You have belly pain that lasts several hours, a fever or chills, or yellow skin or eyes.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "u3",
+      "text": "You have swelling of your lips, tongue, or throat, or trouble breathing. Call 911.",
+      "sourceIds": [
+        "s9"
+      ]
+    },
+    {
+      "id": "u4",
+      "text": "You have signs of severe dehydration, such as confusion, fainting, not peeing at all, or a racing heartbeat.",
+      "sourceIds": [
+        "s10"
+      ]
+    },
+    {
+      "id": "u5",
+      "text": "Your blood sugar drops so low that you cannot treat it yourself.",
+      "sourceIds": [
+        "s8"
+      ]
+    },
+    {
+      "id": "u6",
+      "text": "You have crushing chest pain. It could be a heart attack.",
+      "sourceIds": [
+        "s11"
+      ]
+    },
+    {
+      "id": "u7",
+      "text": "You have sudden, severe dizziness with vision problems, slurred speech, or weakness.",
+      "sourceIds": [
+        "s12"
+      ]
+    }
+  ],
+  "triggers": [
+    "emergency",
+    "urgent care",
+    "ER",
+    "emergency room",
+    "when to call",
+    "call my doctor",
+    "call the doctor",
+    "serious side effects",
+    "severe pain",
+    "stomach pain",
+    "belly pain",
+    "pancreatitis",
+    "gallbladder",
+    "gallstones",
+    "thyroid",
+    "lump in neck",
+    "allergic reaction",
+    "low blood sugar",
+    "kidney",
+    "is this normal",
+    "worried",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "crisis",
+    "starting-or-stopping-medicine",
+    "diagnosis"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "NIDDK",
+      "title": "Prescription Medications to Treat Overweight & Obesity",
+      "url": "https://www.niddk.nih.gov/health-information/weight-management/prescription-medications-treat-overweight-obesity",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Pancreatitis",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/pancreatitis/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Pancreatitis",
+      "url": "https://medlineplus.gov/pancreatitis.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Gallstones",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gallstones/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s7",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Thyroid Cancer",
+      "url": "https://medlineplus.gov/thyroidcancer.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s8",
+      "publisher": "NIDDK",
+      "title": "Low Blood Glucose (Hypoglycemia)",
+      "url": "https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s9",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Anaphylaxis",
+      "url": "https://medlineplus.gov/anaphylaxis.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s10",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dehydration",
+      "url": "https://medlineplus.gov/dehydration.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s11",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Heartburn",
+      "url": "https://medlineplus.gov/heartburn.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s12",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dizziness and Vertigo",
+      "url": "https://medlineplus.gov/dizzinessandvertigo.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 6.4,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "The FDA announcements list \"suicidal behavior or thinking\" as a warning. Crisis content belongs to the crisis path (SPEC-008), not the Shelf, so the card says only \"new or worse changes in your mood\" (p3) and excludes the crisis intent. Confirm this split with the crisis owner.",
+    "Warnings for diabetic retinopathy (in people with type 2 diabetes) and increased heart rate (Wegovy) were left out. Decide whether to add them.",
+    "The FDA announcement says patients should discuss pancreatitis or gallstone symptoms with their provider. NIDDK says to seek care right away for severe pancreatitis or gallbladder attack symptoms. u1 and u2 follow NIDDK. Confirm.",
+    "The FDA announcement tells patients to stop the medicine if they suspect a severe allergic reaction. Card text may not tell users to stop a medicine (SG-MED-010), so the card says \"Call 911\" only. Decide on the wording."
+  ]
+}

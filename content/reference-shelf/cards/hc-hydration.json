@@ -1,0 +1,175 @@
+{
+  "id": "hc-hydration",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Staying hydrated",
+  "summary": "Drinking enough helps your body work well and can ease constipation. Nausea, vomiting, and diarrhea can make you lose fluids quickly.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Dehydration happens when you lose more fluids than you take in.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Vomiting, diarrhea, fever, heavy sweating, and not drinking enough can all lead to dehydration.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "Signs of dehydration in adults include strong thirst, a dry mouth, dark urine, peeing less, feeling tired, and dizziness.",
+      "sourceIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Not getting enough water can lead to constipation, unclear thinking, mood changes, and kidney stones.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Your body needs more water in hot weather, when you are more active, and when you have a fever, diarrhea, or vomiting.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Carrying a water bottle and having water with meals can help you drink more.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Foods with lots of water, like many fruits and vegetables, also add to your fluids.",
+      "sourceIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "k8",
+      "text": "If it is hard to keep liquids down, try small amounts of clear liquids often.",
+      "sourceIds": [
+        "s3"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You want to know how much liquid is right for you. It depends on your size, health, activity, and where you live.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You have diabetes or kidney disease and are thinking about oral rehydration drinks.",
+      "sourceIds": [
+        "s5"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "Signs of dehydration come with confusion, fainting, not peeing at all, or a racing heartbeat.",
+      "sourceIds": [
+        "s1"
+      ]
+    }
+  ],
+  "triggers": [
+    "hydration",
+    "hydrated",
+    "dehydrated",
+    "dehydration",
+    "thirsty",
+    "thirst",
+    "water",
+    "fluids",
+    "drink enough",
+    "how much water",
+    "dry mouth",
+    "dark urine",
+    "dark pee",
+    "electrolytes",
+    "not drinking",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "diagnosis",
+    "children"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Dehydration",
+      "url": "https://medlineplus.gov/dehydration.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "CDC",
+      "title": "About Water and Healthier Drinks",
+      "url": "https://www.cdc.gov/healthy-weight-growth/water-healthy-drinks/index.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Nausea and Vomiting",
+      "url": "https://medlineplus.gov/nauseaandvomiting.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Constipation",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/constipation/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Treatment of Diarrhea",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/diarrhea/treatment",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 7.1,
+  "reviewNotes": [
+    "CDC gives no single daily water amount. The card deliberately gives none either.",
+    "The FDA announcements list acute kidney injury as a warning for Wegovy and Zepbound, but they do not link it to dehydration. That link is only in the copyrighted label, so it is not claimed here. Decide whether a public-domain source can support it."
+  ]
+}

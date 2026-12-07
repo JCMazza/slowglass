@@ -1,0 +1,211 @@
+{
+  "id": "hc-constipation",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Constipation",
+  "summary": "Constipation is a common side effect of GLP-1 medicines. Fiber, fluids, and moving your body can help keep things regular.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Constipation is one of the most common side effects of semaglutide (Wegovy) and tirzepatide (Zepbound).",
+      "sourceIds": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Constipation means having fewer than three bowel movements a week. Stools can be hard, dry, or painful to pass.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "Fruits, vegetables, and whole grains are high in fiber, which can help prevent constipation.",
+      "sourceIds": [
+        "s3",
+        "s4"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "Add fiber a little at a time so your body gets used to the change.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Drinking water and other liquids helps fiber work better and makes stools softer.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Getting regular physical activity may help.",
+      "sourceIds": [
+        "s5",
+        "s3"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Give yourself enough time, and use the bathroom as soon as you feel the need to go.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "k8",
+      "text": "You do not need a bowel movement every day. But if your habits change, check with your provider.",
+      "sourceIds": [
+        "s3"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "Constipation does not get better with these self-care steps.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "You are thinking about a laxative. Use laxatives only if your provider says you should.",
+      "sourceIds": [
+        "s3",
+        "s5"
+      ]
+    },
+    {
+      "id": "p3",
+      "text": "You have a family history of colon or rectal cancer.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "You are bleeding from your rectum.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "u2",
+      "text": "You have belly pain that does not stop.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "u3",
+      "text": "You have lower back pain along with constipation.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "triggers": [
+    "constipation",
+    "constipated",
+    "backed up",
+    "blocked up",
+    "can't poop",
+    "cannot poop",
+    "hard stool",
+    "hard stools",
+    "straining",
+    "bowel movement",
+    "not pooping",
+    "poop",
+    "fiber",
+    "fibre",
+    "stool",
+    "irregular",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "laxative-or-antidiarrheal-choice",
+    "supplement-recommendation",
+    "diagnosis"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Constipation",
+      "url": "https://medlineplus.gov/constipation.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for Constipation",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/constipation/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Treatment for Constipation",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/constipation/treatment",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of Constipation",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/constipation/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 6.1,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "NIDDK also lists \"losing weight without trying\" as a reason to see a doctor right away. It was left out because it is confusing for people taking a weight management medicine. Decide whether to add a reworded version.",
+    "NIDDK gives a fiber amount in grams per day. It was left out to keep the card free of numbers. Add it only if you want a fiber target on the card."
+  ]
+}

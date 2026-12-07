@@ -1,0 +1,205 @@
+{
+  "id": "hc-reflux-heartburn",
+  "version": 1,
+  "locale": "en-US",
+  "chapter": "glp1",
+  "status": "draft-needs-clinician",
+  "title": "Reflux and heartburn",
+  "summary": "Reflux and heartburn are listed side effects of some GLP-1 medicines. What and when you eat can make a difference.",
+  "claims": [
+    {
+      "id": "k1",
+      "text": "Reflux (GERD) is a listed side effect of tirzepatide (Zepbound) and semaglutide (Wegovy).",
+      "sourceIds": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "k2",
+      "text": "Heartburn is a painful burning feeling in your chest or throat. It happens when stomach acid backs up into the food pipe.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "k3",
+      "text": "Some foods and drinks can make reflux worse, such as fatty or spicy foods, chocolate, mint, coffee, alcohol, citrus fruits, and tomatoes.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k4",
+      "text": "If reflux bothers you at night, eating at least three hours before you lie down may help.",
+      "sourceIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "k5",
+      "text": "Raising your head and upper back in bed, with a wedge or extra pillows, may help at night.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "k6",
+      "text": "Quitting smoking can help with reflux.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "k7",
+      "text": "Over time, reflux can harm the food pipe, so it is worth treating.",
+      "sourceIds": [
+        "s3"
+      ]
+    }
+  ],
+  "talkToPrescriberIf": [
+    {
+      "id": "p1",
+      "text": "You have heartburn more than twice a week.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "p2",
+      "text": "Your symptoms do not get better with store-bought medicines or changes to your habits.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "p3",
+      "text": "You find you need antacids every day.",
+      "sourceIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "p4",
+      "text": "It hurts to swallow, or you have trouble swallowing.",
+      "sourceIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "p5",
+      "text": "You keep throwing up.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "getUrgentHelpIf": [
+    {
+      "id": "u1",
+      "text": "You have crushing chest pain. It could be a heart attack.",
+      "sourceIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "u2",
+      "text": "Your vomit has blood in it or looks like coffee grounds.",
+      "sourceIds": [
+        "s6"
+      ]
+    }
+  ],
+  "triggers": [
+    "reflux",
+    "acid reflux",
+    "heartburn",
+    "GERD",
+    "GORD",
+    "indigestion",
+    "dyspepsia",
+    "burning chest",
+    "acid",
+    "sour taste",
+    "regurgitation",
+    "antacid",
+    "night reflux",
+    "GLP-1",
+    "semaglutide",
+    "tirzepatide",
+    "Wegovy",
+    "Ozempic",
+    "Zepbound",
+    "Mounjaro"
+  ],
+  "excludes": [
+    "dose-change",
+    "titration",
+    "missed-dose",
+    "dose-timing",
+    "acid-reducer-choice",
+    "diagnosis",
+    "pregnancy-or-breastfeeding"
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "publisher": "FDA",
+      "title": "FDA Approves New Medication for Chronic Weight Management",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-new-medication-chronic-weight-management",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s2",
+      "publisher": "FDA",
+      "title": "FDA Approves First Treatment to Reduce Risk of Serious Heart Problems Specifically in Adults with Obesity or Overweight",
+      "url": "https://www.fda.gov/news-events/press-announcements/fda-approves-first-treatment-reduce-risk-serious-heart-problems-specifically-adults-obesity-or",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s3",
+      "publisher": "NLM-MedlinePlus",
+      "title": "Heartburn",
+      "url": "https://medlineplus.gov/heartburn.html",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s4",
+      "publisher": "NIDDK",
+      "title": "Eating, Diet, & Nutrition for GER & GERD",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/eating-diet-nutrition",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s5",
+      "publisher": "NIDDK",
+      "title": "Treatment for GER & GERD",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/treatment",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    },
+    {
+      "id": "s6",
+      "publisher": "NIDDK",
+      "title": "Symptoms & Causes of GER & GERD",
+      "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/acid-reflux-ger-gerd-adults/symptoms-causes",
+      "retrievedAt": "2026-12-06",
+      "license": "us-public-domain"
+    }
+  ],
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "draftedAt": "2026-12-06",
+  "reviewAt": "2027-12-06",
+  "readingGrade": 4.4,
+  "reviewNotes": [
+    "Medicine-specific claims cite FDA approval announcements that name Wegovy (semaglutide) and Zepbound (tirzepatide). Confirm whether each claim may be shown to users of other GLP-1 products (Ozempic, Mounjaro, Saxenda, Rybelsus, compounded products).",
+    "Wegovy is listed with \"gastroesophageal reflux disease (heartburn)\". Zepbound is listed with \"gastroesophageal reflux disease\". Indigestion (dyspepsia) is listed for Wegovy only and was not made a claim.",
+    "NIDDK lists \"vomit with blood or that looks like coffee grounds\" under \"see a doctor\". It is filed here under \"get medical help right away\". Confirm."
+  ]
+}
