@@ -6,7 +6,7 @@
  * by the asset layer before this Worker runs.
  */
 import { EpochMs, ProviderKind, RELAY_DEV_INSTALL_TOKEN_PATH, RELAY_ROUTES } from '@slowglass/contracts';
-import type { Clock, ModelProvider } from '@slowglass/core';
+import { fromPromise, type Clock, type ModelProvider } from '@slowglass/core';
 import { RELAY_MODELS } from '../config/models';
 import type { AdapterDeps } from './adapters/llm/_shared/deps';
 import { createSpentLeases, mintDevInstallToken } from './admission/index';
@@ -15,6 +15,9 @@ import { parseEnv, type Env, type RelayConfig } from './core/env';
 import { classifyThrown } from './core/errors';
 import { errorResponse, json } from './core/http';
 import { createLogger, workersLogSink } from './core/log';
+import { handleChallenge } from './routes/challenge';
+import { handleRefresh, type RefreshDeps } from './routes/refresh';
+import { handleRegister, type IdentityDeps, type RegisterDeps } from './routes/register';
 import { handleTurn, type ExecutionCtx, type TurnDeps } from './routes/turn';
 
 export { InstallDO } from './do/install';
@@ -60,20 +63,47 @@ function buildProviders(cfg: RelayConfig): ReadonlyMap<ProviderKind, ModelProvid
 /** Later steps this isolate has served (SG-LIMIT-025). One per isolate, whatever `env` object a request has. */
 const spent = createSpentLeases();
 
-function buildDeps(env: Env, cfg: RelayConfig): TurnDeps {
+/** Everything the routes need, built once per isolate per env. */
+interface Deps {
+  readonly turn: TurnDeps;
+  readonly identity: RegisterDeps & RefreshDeps;
+}
+
+/** The Workers Rate Limiting bindings as one pre-filter; a route without a binding is not filtered. */
+function preFilter(env: Env): NonNullable<IdentityDeps['preFilter']> {
+  return async (route, key) => {
+    const binding = route === 'register' ? env.RL_REGISTER : env.RL_CHALLENGE;
+    return binding === undefined ? true : (await binding.limit({ key })).success;
+  };
+}
+
+function buildDeps(env: Env, cfg: RelayConfig): Deps {
   const log = createLogger(workersLogSink, clock);
-  return {
+  const install = (name: string) => env.INSTALL.getByName(name);
+  const turn: TurnDeps = {
     cfg,
     models: RELAY_MODELS,
     providers: buildProviders(cfg),
     log,
     clock,
-    admit: (name, req) => env.INSTALL.getByName(name).admit(req),
+    admit: (name, req) => install(name).admit(req),
+    claim: (name, req) => install(name).claim(req),
+    settle: (name, req) => install(name).settle(req),
     spent,
   };
+  const identity: Deps['identity'] = {
+    cfg,
+    clock,
+    log,
+    preFilter: preFilter(env),
+    registration: (day, req) => env.SPEND.getByName(day).registration(req),
+    registerInstall: (name, req) => install(name).register(req),
+    refreshInstall: (name, req) => install(name).refresh(req),
+  };
+  return { turn, identity };
 }
 
-const depsCache = new WeakMap<Env, TurnDeps>();
+const depsCache = new WeakMap<Env, Deps>();
 
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -91,21 +121,53 @@ function isDevTokenRequest(request: Request, url: URL, cfg: RelayConfig): boolea
   );
 }
 
+/**
+ * The dev token's install starts with a full pool, like a registered one, so local runs and the eval
+ * harness are not met by the cold-start balance. Best effort: without the row the first turn creates it.
+ */
+async function devInstallToken(env: Env, cfg: RelayConfig): Promise<Response> {
+  const nowMs = clock.now();
+  const r = await mintDevInstallToken(cfg, nowMs);
+  if (!r.ok) return errorResponse(r.error);
+  await fromPromise(
+    () => env.INSTALL.getByName(r.value.iid).register({ tier: 'probation', warm: true, nowMs }),
+    () => null,
+  );
+  return json(r.value);
+}
+
+type Handler = (request: Request, deps: Deps, exec: ExecutionCtx) => Promise<Response>;
+
+/** The Worker-served routes of the frozen RelayRoutes contract that exist so far, by path. */
+const HANDLERS: ReadonlyMap<string, { readonly method: 'GET' | 'POST'; readonly run: Handler }> = new Map([
+  [RELAY_ROUTES.turn.path, { method: RELAY_ROUTES.turn.method, run: (r, d, x) => handleTurn(r, d.turn, x) }],
+  [
+    RELAY_ROUTES.challenge.path,
+    { method: RELAY_ROUTES.challenge.method, run: (r, d) => handleChallenge(r, d.identity) },
+  ],
+  [
+    RELAY_ROUTES.register.path,
+    { method: RELAY_ROUTES.register.method, run: (r, d) => handleRegister(r, d.identity) },
+  ],
+  [
+    RELAY_ROUTES.refresh.path,
+    { method: RELAY_ROUTES.refresh.method, run: (r, d) => handleRefresh(r, d.identity) },
+  ],
+]);
+
 async function route(request: Request, env: Env, exec: ExecutionCtx): Promise<Response> {
   const cfg = parseEnv(env);
   if (!cfg.ok) return errorResponse(cfg.error);
   const deps = depsCache.get(env) ?? buildDeps(env, cfg.value);
   depsCache.set(env, deps);
   const url = new URL(request.url);
-  if (url.pathname === RELAY_ROUTES.turn.path) {
-    return request.method === 'POST'
-      ? handleTurn(request, deps, exec)
+  const handler = HANDLERS.get(url.pathname);
+  if (handler !== undefined) {
+    return request.method === handler.method
+      ? handler.run(request, deps, exec)
       : json({ kind: 'validation', code: 'Method' }, 405);
   }
-  if (isDevTokenRequest(request, url, cfg.value)) {
-    const r = await mintDevInstallToken(cfg.value, clock.now());
-    return r.ok ? json(r.value) : errorResponse(r.error);
-  }
+  if (isDevTokenRequest(request, url, cfg.value)) return devInstallToken(env, cfg.value);
   return json({ kind: 'validation', code: 'NotFound' }, 404);
 }
 

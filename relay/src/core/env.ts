@@ -9,6 +9,7 @@ import * as z from 'zod';
 import type { ChainMode } from '@slowglass/contracts';
 import { err, ok, parseAt, type Result, type ValidationError } from '@slowglass/core';
 import type { InstallDO } from '../do/install';
+import type { SpendDO } from '../do/spend';
 
 /** Bindings declared in wrangler.jsonc plus secrets the founder sets with `wrangler secret put`. */
 export interface Env {
@@ -21,9 +22,12 @@ export interface Env {
   readonly ANTHROPIC_API_KEY?: string;
   readonly INSTALL: DurableObjectNamespace<InstallDO>;
   readonly HOUSEHOLD: DurableObjectNamespace;
-  readonly SPEND: DurableObjectNamespace;
+  readonly SPEND: DurableObjectNamespace<SpendDO>;
   readonly REPORT: DurableObjectNamespace;
   readonly TALLY: DurableObjectNamespace;
+  /** Workers Rate Limiting bindings: a best-effort pre-filter on two routes only (06 §5.3). Optional. */
+  readonly RL_REGISTER?: RateLimit;
+  readonly RL_CHALLENGE?: RateLimit;
 }
 
 /** Public dev-only key (not a secret): lets `wrangler dev` mint tokens and leases with zero setup. */

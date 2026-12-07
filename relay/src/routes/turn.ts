@@ -4,11 +4,13 @@
  *   answered 401 here, before the body is read, SG-LIMIT-026) →
  *   capped read → zod entry validation → persona + continuation checks → relay L0 (crisis evidence) →
  *   the W5 gate `admitInstall`: token expiry against that evidence, then
- *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls), each
- *   step served once per isolate (SG-RELAY-040) →
- *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done.
+ *   step 1: InstallDO.admit (pools, session grace, one row) | step n: lease check and InstallDO.claim,
+ *   each step served once wherever a replay lands (SG-RELAY-040, SPEC-006 SG-LIMIT-028) →
+ *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done →
+ *   after the stream, in waitUntil: InstallDO.settle with what the step used, L2 included (SG-LIMIT-010).
  * A gate refusal opens no stream: 401 for the token (SPEC-006 SG-LIMIT-017/018), and 409 with a typed
- * restart signal when this `(clientTurnId, step)` cannot go on (SG-RELAY-031/032).
+ * restart signal when this `(clientTurnId, step)` cannot go on (SG-RELAY-031/032). An empty pool at a turn
+ * boundary is not a refusal: the answer is the soft landing, HTTP 200 with one typed frame (SG-LIMIT-007).
  * In parallel with generation (step 1, or a continuation directly after it; no L0 hit): the L2 classifier
  * subrequest on the internal `safety.classify` route; a positive verdict adds a `relay-l2` safety frame
  * (SPEC-008 SG-SAFE-015, SG-SAFE-019).
@@ -16,6 +18,7 @@
 import {
   ModelKey,
   ProviderId,
+  ROUTES,
   type ProviderKind,
   type RelayTurnRequest,
   type RouteName,
@@ -23,46 +26,59 @@ import {
 } from '@slowglass/contracts';
 import {
   Defect,
+  err,
   type AppError,
   type Clock,
   type Logger,
   type ModelProvider,
   type ProviderModel,
+  type Result,
 } from '@slowglass/core';
 import { lastUserText } from '../adapters/llm/_shared/request';
 import {
   admitInstall,
+  chargedMicros,
+  estimateStepMicros,
   INSTALL_TOKEN_HEADER,
+  metered,
   mintNextLease,
   mintReceipt,
   readInstallToken,
+  gateRefusal,
+  settleServedStep,
+  stepCostMicros,
+  UsageMeter,
+  withWindDown,
+  type AdmissionDeps,
   type LeaseGrant,
   type ReadInstall,
-  type SpentLeases,
+  type SettleDeps,
+  type StepGrant,
 } from '../admission/index';
 import type { RelayConfig } from '../core/env';
 import { errorResponse, readTextCapped } from '../core/http';
 import { createFrameSink, SSE_HEADERS } from '../core/sse';
 import { contSig, verifyContSig } from '../core/tokens';
 import { MAX_BODY_BYTES, validateTurn } from '../core/validate';
-import type { AdmitRequest, AdmitResult } from '../do/install';
 import { buildModelRequest, isPersonaVersion } from '../persona/index';
 import { resolveRelayChain, runStep, servedRoute, type ChainLink, type StepIo } from '../retry/index';
-import { createSafetyGate, l0Hit, L2_ROUTE, runL2, type SafetyGate } from '../safety/index';
+import { createSafetyGate, l0Hit, L2_ROUTE, runL2, type L2Outcome, type SafetyGate } from '../safety/index';
 
 /** Steps per turn (tool loop) reserved by one admit. */
 export const MAX_STEPS = 4;
 const DEADLINE_MS = 120_000;
 
-export interface TurnDeps {
+/**
+ * `admit` (step 1) and `claim` (later steps, SPEC-006 SG-LIMIT-028) are the gate's InstallDO calls; `settle`
+ * runs after the stream (SG-LIMIT-010); `spent` is this isolate's served-lease set (SG-LIMIT-025).
+ */
+export interface TurnDeps
+  extends Pick<AdmissionDeps, 'admit' | 'claim' | 'spent'>, Pick<SettleDeps, 'settle'> {
   readonly cfg: RelayConfig;
   readonly models: readonly ProviderModel[];
   readonly providers: ReadonlyMap<ProviderKind, ModelProvider>;
   readonly log: Logger;
   readonly clock: Clock;
-  readonly admit: (installName: string, req: AdmitRequest) => Promise<AdmitResult>;
-  /** Later steps already served in this isolate (SG-LIMIT-025); built once per isolate. */
-  readonly spent: SpentLeases;
   /** Test seam for the L2 subrequest (timeout); production uses the defaults. */
   readonly l2?: { readonly timeoutMs?: number };
 }
@@ -79,15 +95,12 @@ const invalid = (path: 'personaVersion' | 'continuation'): AppError => ({
   paths: [path],
 });
 
-const RELAY_PROVIDER = ProviderId.parse('relay');
-const RELAY_MODEL = ModelKey.parse('relay');
-
 /** A typed, content-free signal that this `(clientTurnId, step)` cannot go on (HTTP 409). */
 const restartSignal = (code: 'DuplicateTurn' | 'LeaseExpired'): AppError => ({
   kind: 'provider',
   code,
-  providerId: RELAY_PROVIDER,
-  modelKey: RELAY_MODEL,
+  providerId: ProviderId.parse('relay'),
+  modelKey: ModelKey.parse('relay'),
   afterFirstToken: false,
 });
 
@@ -103,18 +116,12 @@ function resumeSignal(e: AppError): AppError {
   return e;
 }
 
-interface Gate {
-  readonly grant: LeaseGrant;
-  /** Relay crisis evidence for this step: L0, the install's live `crisisUntil`, or the lease's signed flag. */
-  readonly crisis: boolean;
-}
-
 /** For an install whose token is read: admission (step 1) or the install-bound lease check (step n). W5 gate. */
 async function stepGate(
   deps: TurnDeps,
   req: RelayTurnRequest,
-  x: { readonly l0: boolean; readonly install: ReadInstall },
-): Promise<{ ok: true; value: Gate } | { ok: false; error: AppError }> {
+  x: { readonly l0: boolean; readonly install: ReadInstall; readonly estMicros: number },
+): Promise<Result<StepGrant, AppError>> {
   const input = {
     turnId: req.clientTurnId,
     sessionId: req.sessionId,
@@ -122,11 +129,18 @@ async function stepGate(
     lease: req.lease,
     crisisEvidence: x.l0,
     maxSteps: MAX_STEPS,
+    estMicros: x.estMicros,
     nowMs: deps.clock.now(),
   };
   const r = await admitInstall(deps, input, x.install);
-  if (!r.ok) return { ok: false, error: resumeSignal(r.error) };
-  return { ok: true, value: { grant: r.value.grant, crisis: r.value.crisis } };
+  return r.ok ? r : err(resumeSignal(r.error));
+}
+
+/** The L2 classifier run of one step: its stream gate, its verdict and what it cost. */
+interface L2Step {
+  readonly gate: SafetyGate;
+  readonly outcome: Promise<L2Outcome> | null;
+  readonly meter: UsageMeter;
 }
 
 interface IoArgs {
@@ -139,8 +153,14 @@ interface IoArgs {
   readonly crisis: boolean;
   /** The route actually served (relay-evidenced crisis → chat.sensitive). */
   readonly served: RouteName;
-  /** The parallel L2 verdict, merged into the stream after `meta` (SG-SAFE-015). */
-  readonly safety: SafetyGate;
+  /** The parallel L2 verdict, merged into the stream after `meta` (SG-SAFE-015), and its cost. */
+  readonly l2: L2Step;
+  /** From the gate: the tier, the wind-down flag and what the step holds until it is settled. */
+  readonly pool: Pick<StepGrant, 'tier' | 'windDown' | 'holdMicros'>;
+  /** Counts what this step's generation used, for settlement. */
+  readonly meter: UsageMeter;
+  /** Size of the request body: the input side of a cost estimate when no usage report arrives. */
+  readonly inputChars: number;
 }
 
 function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
@@ -174,8 +194,8 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
         iid: a.gate.iid,
         turnId: a.req.clientTurnId,
         seq: a.gate.seq,
-        est: 0,
-        actual: costMicros,
+        est: a.pool.holdMicros,
+        actual: chargedMicros(costMicros),
         ts,
       });
       return [
@@ -211,8 +231,9 @@ const owesL2 = (req: RelayTurnRequest): boolean =>
   req.step === 1 || (req.step === 2 && req.continuation !== undefined);
 
 /** Starts L2 in parallel with generation when the step owes a verdict and L0 has not already flagged it. */
-function startL2(deps: TurnDeps, req: RelayTurnRequest, l0: boolean): SafetyGate {
-  if (l0 || !owesL2(req)) return createSafetyGate(null);
+function startL2(deps: TurnDeps, req: RelayTurnRequest, l0: boolean): L2Step {
+  const meter = new UsageMeter();
+  if (l0 || !owesL2(req)) return { gate: createSafetyGate(null), outcome: null, meter };
   const chain = resolveRelayChain(L2_ROUTE, {
     mode: deps.cfg.mode,
     models: deps.models,
@@ -220,16 +241,43 @@ function startL2(deps: TurnDeps, req: RelayTurnRequest, l0: boolean): SafetyGate
     recipients: req.recipients,
   });
   const text = lastUserText(req.messages);
-  return createSafetyGate(
-    runL2({ chain, text, turnId: req.clientTurnId, clock: deps.clock, log: deps.log, ...deps.l2 }),
-  );
+  const outcome = runL2({
+    chain: metered(chain, meter),
+    text,
+    turnId: req.clientTurnId,
+    clock: deps.clock,
+    log: deps.log,
+    ...deps.l2,
+  });
+  return { gate: createSafetyGate(outcome), outcome, meter };
+}
+
+/**
+ * Settles the step once its stream and its L2 call are over (SPEC-006 SG-LIMIT-010): what generation used
+ * leaves the install's pool (the safety bucket for a crisis turn) and what L2 used leaves the safety
+ * bucket. Runs in `waitUntil`, after the response; never rejects.
+ */
+async function settle(a: IoArgs, chain: readonly ChainLink[]): Promise<void> {
+  const l2 = a.l2.outcome === null ? null : await a.l2.outcome;
+  const caps = chain[0]?.model.caps;
+  await settleServedStep(a.deps, {
+    iid: a.gate.iid,
+    tier: a.pool.tier,
+    turnId: a.req.clientTurnId,
+    step: a.req.step,
+    micros: stepCostMicros(a.meter, { caps, inputChars: a.inputChars }),
+    l2Micros: a.l2.meter.costMicros,
+    crisis: a.crisis,
+    l2Crisis: l2?.kind === 'label' && l2.level === 'crisis',
+    nowMs: a.deps.clock.now(),
+  });
 }
 
 function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionCtx): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const sink = createFrameSink(writable, { nowMs: () => a.deps.clock.monotonicMs() });
   const ac = new AbortController();
-  const write = withSafety(a.safety, (f) =>
+  const write = withSafety(a.l2.gate, (f) =>
     sink.write(f).then(
       () => true,
       () => false,
@@ -243,8 +291,12 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
     consent: [],
   };
   const run = runStep({
-    chain,
-    request: buildModelRequest({ req: a.req, route: a.served, crisis: a.crisis }),
+    chain: metered(chain, a.meter),
+    request: buildModelRequest({
+      req: withWindDown(a.req, a.pool.windDown),
+      route: a.served,
+      crisis: a.crisis,
+    }),
     ctx,
     abort: () => {
       ac.abort();
@@ -262,9 +314,45 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
         return sink.abort();
       },
     )
-    .catch(() => undefined); // close/abort after the client left: nothing more to do
+    .catch(() => undefined) // close/abort after the client left: nothing more to do
+    .then(() => settle(a, chain));
   exec.waitUntil(run);
   return new Response(readable, { headers: SSE_HEADERS });
+}
+
+interface ValidStep {
+  readonly req: RelayTurnRequest;
+  readonly route: RouteName;
+  readonly l0: boolean;
+  readonly install: ReadInstall;
+  readonly inputChars: number;
+}
+
+/** A validated step: the W5 gate, then the stream. @complexity time O(chain + stream) */
+async function serveStep(deps: TurnDeps, v: ValidStep, exec: ExecutionCtx): Promise<Response> {
+  const { req, route, l0, inputChars } = v;
+  const chainFor = (r: RouteName): readonly ChainLink[] =>
+    resolveRelayChain(r, {
+      mode: deps.cfg.mode,
+      models: deps.models,
+      providers: deps.providers,
+      recipients: req.recipients,
+    });
+  const planned = servedRoute(route, l0);
+  const estMicros = estimateStepMicros({
+    caps: chainFor(planned)[0]?.model.caps,
+    inputChars,
+    maxOutputTokens: ROUTES[planned].maxOut,
+  });
+  const gate = await stepGate(deps, req, { l0, install: v.install, estMicros });
+  if (!gate.ok) return gateRefusal(gate.error, deps.clock.now());
+  const { grant, crisis } = gate.value;
+  const served = servedRoute(route, crisis);
+  deps.log.info('chat.turn.start', { turnId: req.clientTurnId, route: req.route, locality: 'relay' });
+  const l2 = startL2(deps, req, l0);
+  const meter = new UsageMeter();
+  const io: IoArgs = { deps, req, gate: grant, l0, crisis, served, l2, meter, inputChars, pool: gate.value };
+  return streamResponse(io, chainFor(served), exec);
 }
 
 /** @complexity time O(body + stream) space O(body) */
@@ -288,17 +376,5 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
   if (req.continuation !== undefined && !(await verifyContSig(deps.cfg.hmacKey, signedFor, req.continuation)))
     return errorResponse(invalid('continuation'));
   const l0 = l0Hit(lastUserText(req.messages));
-  const gate = await stepGate(deps, req, { l0, install: install.value });
-  if (!gate.ok) return errorResponse(gate.error);
-  const { grant, crisis } = gate.value;
-  const served = servedRoute(route, crisis);
-  const chain = resolveRelayChain(served, {
-    mode: deps.cfg.mode,
-    models: deps.models,
-    providers: deps.providers,
-    recipients: req.recipients,
-  });
-  deps.log.info('chat.turn.start', { turnId: req.clientTurnId, route: req.route, locality: 'relay' });
-  const safety = startL2(deps, req, l0);
-  return streamResponse({ deps, req, gate: grant, l0, crisis, served, safety }, chain, exec);
+  return serveStep(deps, { req, route, l0, install: install.value, inputChars: body.value.length }, exec);
 }

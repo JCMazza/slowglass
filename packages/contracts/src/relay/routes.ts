@@ -4,6 +4,8 @@
  * Credentials never travel in a URL (report receipts go in a POST body).
  */
 import * as z from 'zod';
+import { EpochMs, InstallId } from '../ids';
+import { RelayToken } from './turn-request';
 
 /** One-shot anonymous proof (iOS DeviceCheck token or Play Integrity standard token), verified then discarded. */
 export const AnonProof = z
@@ -49,7 +51,7 @@ export const RELAY_ROUTES = {
     path: '/v1/register',
     auth: 'attestation',
     servedBy: 'worker',
-    doCalls: 1,
+    doCalls: 2,
     rateLimitBinding: true,
   },
   refresh: {
@@ -57,7 +59,7 @@ export const RELAY_ROUTES = {
     path: '/v1/refresh',
     auth: 'assertion',
     servedBy: 'worker',
-    doCalls: 2,
+    doCalls: 1,
     rateLimitBinding: false,
   },
   turn: {
@@ -65,7 +67,8 @@ export const RELAY_ROUTES = {
     path: '/v1/turn',
     auth: 'session-token',
     servedBy: 'worker',
-    doCalls: 1,
+    // One before the first byte (admit on step 1, claim on later steps) and one settlement after the stream.
+    doCalls: 2,
     rateLimitBinding: false,
   },
   embed: {
@@ -155,3 +158,57 @@ export const TallyRequest = z
   })
   .readonly();
 export type TallyRequest = z.infer<typeof TallyRequest>;
+
+/** The tier an install token carries. Build #1 registers every install as `probation` (06 §5.2). */
+export const InstallTier = z.enum(['probation', 'free', 'member']);
+export type InstallTier = z.infer<typeof InstallTier>;
+
+/** GET /v1/challenge: a stateless, identifier-free challenge the device returns with its registration. */
+export const ChallengeResponse = z
+  .strictObject({ challenge: RelayToken, expiresInMs: z.int().positive() })
+  .readonly();
+export type ChallengeResponse = z.infer<typeof ChallengeResponse>;
+
+/** Attestation evidence (06 §5.2). Carried from build #2; build #1 sends none and registers on probation. */
+export const AttestationEvidence = z.discriminatedUnion('platform', [
+  z
+    .strictObject({
+      platform: z.literal('ios'),
+      keyId: z.string().min(1).max(256),
+      attestationB64: z.string().min(1).max(16_384),
+    })
+    .readonly(),
+  z
+    .strictObject({ platform: z.literal('android'), integrityToken: z.string().min(1).max(16_384) })
+    .readonly(),
+]);
+export type AttestationEvidence = z.infer<typeof AttestationEvidence>;
+
+/**
+ * POST /v1/register. No account and no personal data: the body holds the challenge and, from build #2,
+ * attestation evidence. Strict, so a field such as an email address is rejected, never stored.
+ */
+export const RegisterRequest = z
+  .strictObject({
+    v: z.literal(1),
+    challenge: RelayToken,
+    attestation: AttestationEvidence.exactOptional(),
+  })
+  .readonly();
+export type RegisterRequest = z.infer<typeof RegisterRequest>;
+
+/** An install token and how long it lives. `ttlMs` lets the device plan its refresh on its own clock. */
+const InstallTokenGrant = {
+  token: RelayToken,
+  tier: InstallTier,
+  ttlMs: z.int().positive(),
+  expiresAt: EpochMs,
+};
+
+/** POST /v1/register: a random anonymous install id and its first install token. */
+export const RegisterResponse = z.strictObject({ installId: InstallId, ...InstallTokenGrant }).readonly();
+export type RegisterResponse = z.infer<typeof RegisterResponse>;
+
+/** POST /v1/refresh: a new install token for the same install. The request has no body. */
+export const RefreshResponse = z.strictObject(InstallTokenGrant).readonly();
+export type RefreshResponse = z.infer<typeof RefreshResponse>;
