@@ -42,7 +42,8 @@ const leaseRejected = (path: string): Result<never, ValidationError> =>
   err({ kind: 'validation', code: 'SchemaMismatch', boundary: 'worker-request', paths: ['lease', path] });
 
 /**
- * Verifies a step-n lease: signature, expiry, and binding to (turnId, sessionId, step).
+ * Verifies a step-n lease: signature, expiry, and binding to (turnId, sessionId, step) and, when given,
+ * to the install from the verified token (SG-LIMIT-021).
  * @complexity time O(token) space O(token)
  */
 export async function checkLease(
@@ -53,6 +54,7 @@ export async function checkLease(
     readonly sessionId: string;
     readonly step: number;
     readonly nowMs: number;
+    readonly iid?: string;
   },
 ): Promise<Result<LeasePayload, ValidationError>> {
   const r = await verifyToken({ secret: key, domain: 'lease' }, lease, LeasePayload);
@@ -60,6 +62,29 @@ export async function checkLease(
   const p = r.value;
   if (p.exp < expect.nowMs) return leaseRejected('exp');
   if (p.turnId !== expect.turnId || p.sessionId !== expect.sessionId) return leaseRejected('binding');
+  if (expect.iid !== undefined && p.iid !== expect.iid) return leaseRejected('binding');
   if (p.step !== expect.step) return leaseRejected('step');
   return r;
+}
+
+/** A lease's grant: everything but the step it authorizes and its expiry. */
+export type LeaseGrant = Omit<LeasePayload, 'step' | 'exp'>;
+
+/**
+ * The lease for the step after `step` (SG-LIMIT-002): one fewer step left, 120 s; an exhausted grant
+ * yields a lease that is already expired, so the device re-admits.
+ * @complexity time O(1) space O(1)
+ */
+export function mintNextLease(
+  key: string,
+  grant: LeaseGrant,
+  at: { readonly step: number; readonly nowMs: number },
+): Promise<string> {
+  const { step, nowMs } = at;
+  return mintLease(key, {
+    ...grant,
+    step: step + 1,
+    stepsLeft: Math.max(0, grant.stepsLeft - 1),
+    exp: grant.stepsLeft > 0 ? nowMs + LEASE_TTL_MS : 0,
+  });
 }
