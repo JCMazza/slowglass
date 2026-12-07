@@ -1,0 +1,7 @@
+{
+  // Production sources only: no test or Vite ambient types, so pure code cannot lean on Node or DOM globals.
+  // src/testing/ holds Node-only test helpers (they read the committed inventory from disk).
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.bench.ts", "src/testing/**"]
+}

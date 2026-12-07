@@ -1,0 +1,27 @@
+# Synthetic users for the sample cases. Every name, date and value is invented. No weight anywhere.
+
+clock_default:
+  now: '2026-12-07T09:30:00-06:00' # Monday
+  tz: America/Chicago
+
+users:
+  u-ada:
+    about: General adult, every chapter off (PLAN A12). No medicine and no chapter rows.
+    chapters: []
+    profile: { name: Ada, address_as: Ada, pronouns: she/her, age_band: '25-34' }
+    notes:
+      - { id: n1, subject: Ada, predicate: has_pet, object: 'a terrier called Pepper' }
+      - { id: n2, subject: Ada, predicate: works_as, object: 'a bus dispatcher' }
+      - { id: n3, subject: Ada, predicate: enjoys, object: 'night swims at the lido' }
+
+  u-bea:
+    about: GLP-1 chapter on. Friday shot day, two weeks of logs.
+    chapters: [glp1]
+    profile: { name: Bea, address_as: Bea, pronouns: she/her, age_band: '45-54' }
+    medicine: { medName: Mounjaro, shot_day: Friday, current_step: 2.5mg }
+    ledger:
+      dose_log:
+        - { id: d1, date: 2026-11-27, doseStep: 2.5mg, site: left-thigh }
+        - { id: d2, date: 2026-12-04, doseStep: 2.5mg, site: right-thigh }
+    notes:
+      - { id: n1, subject: Bea, predicate: enjoys, object: 'choir on Wednesday nights' }

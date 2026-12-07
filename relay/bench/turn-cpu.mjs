@@ -49,7 +49,7 @@ const events = [
   { type: 'usage', input: 900, output: tokens, cacheRead: 0, cacheWrite: 0, costMicros: UsdMicros.parse(0) },
   { type: 'finish', reason: 'stop', servedBy: { modelKey: FIXTURE_MODEL_KEY, serverFallback: false } },
 ];
-const cfg = parseEnv({ LLM_MODE: 'fixture' });
+const cfg = parseEnv({ ENVIRONMENT: 'dev', LLM_MODE: 'fixture' });
 if (!cfg.ok) throw new Error('env');
 const noop = () => undefined;
 const deps = {

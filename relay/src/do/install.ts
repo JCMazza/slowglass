@@ -1,9 +1,11 @@
 /**
- * InstallDO: SQLite-backed Durable Object, one row per install (owner W5; M0 stub by O).
- * M0 implements only what the probation path needs: `admit()` dedupes on (turnId, step) with an 8-slot
- * ring, bumps the per-install receipt seq, records crisis evidence, and writes exactly ONE row
- * (06 §5.3 step 3, §5.7; SPEC-006/P8 asserts rowsWritten == 1). Buckets, ink, receipts, session grace,
- * tiers and the 35-day inactivity alarm are W5's.
+ * InstallDO: SQLite-backed Durable Object, one row per install (owner W5).
+ * Named by the install id from the VERIFIED install token (SG-LIMIT-019; relay/src/admission/admit.ts),
+ * never by a client-chosen value, so installs are isolated from each other (SPEC-006/P9).
+ * W5-S1a stub: `admit()` always admits, is idempotent on (turnId, step) via an 8-slot ring (a replay
+ * changes nothing and writes nothing), bumps the per-install receipt seq, records crisis evidence (72 h),
+ * and writes exactly ONE row (06 §5.3 step 3, §5.7; SPEC-006/P8). Buckets, ink, receipts, session grace,
+ * tiers and the 35-day inactivity alarm are W5-S1b and later.
  */
 import { DurableObject } from 'cloudflare:workers';
 import * as z from 'zod';
@@ -51,7 +53,11 @@ export class InstallDO extends DurableObject<unknown> {
     ctx.storage.sql.exec(SCHEMA);
   }
 
-  /** The only DO request of a turn. @complexity time O(RING_SLOTS) space O(1) */
+  /**
+   * The only DO request of a turn. Data structure: one SQLite row; the dedupe ring is K = 8 keys
+   * `turnId:step`, newest first, stored as one comma-joined TEXT column.
+   * @complexity time O(RING_SLOTS) space O(1)
+   */
   admit(req: AdmitRequest): AdmitResult {
     const sql = this.ctx.storage.sql;
     const found = Row.safeParse(

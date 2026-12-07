@@ -1,0 +1,6 @@
+{
+  // Legal site build (Node tooling; the output is static HTML with no script).
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

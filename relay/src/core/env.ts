@@ -2,6 +2,7 @@
  * Worker env parsing (O-owned; STANDARDS §6 boundary 'env'). The LLM_MODE production guard lives here:
  * a production Worker refuses `dev` and `fixture` modes and refuses to run without the HMAC secret.
  * The dev HMAC key is a public, non-secret default and is accepted only when ENVIRONMENT is 'dev'.
+ * ENVIRONMENT has no default: a Worker deployed without it fails closed instead of running as dev.
  */
 import * as z from 'zod';
 import type { ChainMode } from '@slowglass/contracts';
@@ -28,7 +29,7 @@ export interface Env {
 const DEV_HMAC_KEY = 'slowglass-dev-only-hmac-key-public-not-a-secret';
 
 const EnvVars = z.object({
-  ENVIRONMENT: z.enum(['dev', 'test', 'production']).default('dev'),
+  ENVIRONMENT: z.enum(['dev', 'test', 'production']),
   LLM_MODE: z.enum(['prod', 'dev', 'fixture']).default('dev'),
   OLLAMA_BASE_URL: z.string().default(''),
   RELAY_HMAC_KEY: z.string().min(32).optional(),
