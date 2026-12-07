@@ -1,4 +1,4 @@
-/* global performance, Request, console */
+/* global Request */
 // M0 spike S3 (docs/spikes/M0-spikes.md): CPU of one cold /v1/turn in V8, as a proxy for Workers CPU time.
 // Runs the real handleTurn (validation, L0, lease/receipt HMAC, chain, executor, SSE encoder with per-frame
 // zod checks) with a fixture provider that emits N one-token deltas, an in-memory admit and a no-op log.
