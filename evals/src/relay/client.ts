@@ -13,6 +13,8 @@ export interface TurnCall {
   readonly http: HttpPort;
   readonly relayUrl: string;
   readonly body: Record<string, unknown>;
+  /** `Authorization` header value: the install token (relay/token.ts). */
+  readonly authorization: string;
   readonly allowPaid: boolean;
 }
 
@@ -58,7 +60,12 @@ async function drain(
 export async function runTurn(c: TurnCall): Promise<Result<Observation, HarnessError>> {
   const ac = new AbortController();
   const url = `${c.relayUrl.replace(/\/+$/u, '')}/v1/turn`;
-  const res = await c.http({ url, body: JSON.stringify(c.body), signal: ac.signal });
+  const res = await c.http({
+    url,
+    body: JSON.stringify(c.body),
+    signal: ac.signal,
+    headers: { authorization: c.authorization },
+  });
   if (!res.ok) return res;
   if (res.value.status !== 200)
     return err({ kind: 'network', code: 'BadStatus', where: `/v1/turn ${String(res.value.status)}` });

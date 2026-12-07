@@ -55,6 +55,7 @@ instructions (Play) need public pages, and the policy draft still describes a GL
 - SG-GPF-111 (unwanted) If a gating metric has no graded case, then the eval gate shall mark it `no-data` and fail.
 - SG-GPF-112 (ubiquitous) The eval gate shall write its proposed eval-lock entry under `evals/out/`, never to `evals/eval-lock.json`.
 - SG-GPF-113 (unwanted) If an `ollama` run was served by the fixture provider, then the eval gate shall fail the run as degraded.
+- SG-GPF-114 (ubiquitous) The eval harness shall send every `/v1/turn` request with an install token fetched from the loopback relay's `POST /v1/dev/install-token`, and shall keep that token in memory only.
 
 ### 3.2 Privacy inventory and store labels (PRIV)
 
