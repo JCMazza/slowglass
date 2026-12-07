@@ -67,6 +67,15 @@ export default function Gallery() {
       <Link href="/hollis-3d" style={styles.link} testID="open-dev-hollis-3d">
         Native 3D spike
       </Link>
+      <Link href="/design" style={styles.link} testID="open-dev-design">
+        Design tokens and type
+      </Link>
+      <Link href="/primitives" style={styles.link} testID="open-dev-primitives">
+        Primitives
+      </Link>
+      <Link href="/rig-spike" style={styles.link} testID="open-dev-rig-spike">
+        Rig spike
+      </Link>
       <Text style={styles.section}>FoggedGlass</Text>
       <View style={styles.frame}>
         <FoggedGlass onRetry={() => undefined} testID="gallery-fogged" />
