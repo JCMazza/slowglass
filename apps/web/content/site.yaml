@@ -1,0 +1,10 @@
+# Values for the {{placeholders}} in content/*.md (SPEC-029 SG-PRIV-013). Recipient names come from
+# privacy/inventory.yaml; a test checks that these retention numbers match the inventory's wording.
+primaryRecipient: anthropic
+values:
+  version: 0.2.0-draft
+  updated: 7 December 2026
+  shortName: Claude
+  primaryRecipient.retentionDays: '30'
+  primaryRecipient.flaggedRetentionDays: '730'
+  relay.installRetentionDays: '35'

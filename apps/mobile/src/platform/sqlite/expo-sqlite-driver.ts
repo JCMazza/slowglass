@@ -21,6 +21,7 @@ import {
   type StorageCode,
   type StorageError,
 } from '@slowglass/core';
+import { UNKNOWN_SQLITE_INTERIM } from '@slowglass/storage';
 import { toHex } from '../../shared/lib/hex';
 
 export const DB_NAME = 'slowglass.db';
@@ -34,8 +35,11 @@ const CODE_BY_PATTERN: readonly (readonly [RegExp, StorageCode])[] = [
   [/constraint/i, 'Constraint'],
 ];
 
-/** Maps a native SQLite failure to the taxonomy. Unknown failures surface as Constraint (non-retryable). */
-export function mapSqliteError(cause: unknown, fallback: StorageCode = 'Constraint'): StorageError {
+/**
+ * Maps a native SQLite failure to the taxonomy. Unknown failures surface as the interim unknown code
+ * (`Constraint`, non-retryable) until O adds `storage/Unknown` (SPEC-001 §7).
+ */
+export function mapSqliteError(cause: unknown, fallback: StorageCode = UNKNOWN_SQLITE_INTERIM): StorageError {
   const text = cause instanceof Error ? cause.message : '';
   const hit = CODE_BY_PATTERN.find(([re]) => re.test(text));
   return { kind: 'storage', code: hit ? hit[1] : fallback, cause };

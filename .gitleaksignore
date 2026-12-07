@@ -1,0 +1,5 @@
+# gitleaks findings reviewed by O and confirmed as test fakes (one fingerprint per line, with the reason).
+# fakes.ts TOKEN is base64 of a dev-install-token placeholder, not a credential (PR #18 history).
+dc562a43731a4d2b6e60af3e3909c64ef2ec0cee:apps/mobile/src/platform/models/relay/testing/fakes.ts:generic-api-key:29
+# Same test fake re-committed by the squash merge of PR #18 into main (74cace3); the literal is now built at runtime.
+74cace31ada363fb256424d47e092d28df320f22:apps/mobile/src/platform/models/relay/testing/fakes.ts:generic-api-key:29

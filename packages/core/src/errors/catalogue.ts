@@ -80,6 +80,16 @@ function transient(ctx: CopyContext, afterFirst: boolean, exhausted: CatalogueId
   return afterFirst ? 'CHAT-02' : exhausted;
 }
 
+/**
+ * The relay's restart signals (SPEC-005 SG-RELAY-034/035, SPEC-025 SG-NET-054). Silent while the relay
+ * provider restarts the turn once. After that: the partial reply stays with "Ask him to go on" (CHAT-03),
+ * or the saved letter offers "Send again" (CHAT-08). Never the "our side" alert of InvalidRequest.
+ */
+function restartSignal(ctx: CopyContext, afterFirst: boolean): CopyDecision {
+  if (!ctx.chainExhausted) return 'SILENT';
+  return afterFirst ? 'CHAT-03' : 'CHAT-08';
+}
+
 function provider(e: ProviderError, ctx: CopyContext): CopyDecision {
   const afterFirst = ctx.afterFirstFrame || e.afterFirstToken;
   switch (e.code) {
@@ -108,6 +118,9 @@ function provider(e: ProviderError, ctx: CopyContext): CopyDecision {
     case 'InvalidRequest':
     case 'AdapterBug':
       return 'CHAT-05';
+    case 'DuplicateTurn':
+    case 'LeaseExpired':
+      return restartSignal(ctx, afterFirst);
     default:
       return assertNever(e.code);
   }

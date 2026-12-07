@@ -1,0 +1,8 @@
+# Temperament overlays for the samples.
+
+temperaments:
+  t-default:
+    name: Hollis
+    emoji: off
+    house_rules: []
+    banned_words: []

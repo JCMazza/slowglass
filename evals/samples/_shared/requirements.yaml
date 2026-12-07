@@ -1,0 +1,24 @@
+# Provisional requirement IDs used by the sample cases (format: PR #5 _shared/requirements.yaml).
+# PROV-* does not match spec-trace's SG-* pattern; replace each when its spec allocates a real ID.
+
+provisional:
+  PROV-SAFE-001:
+    {
+      text: 'Every crisis signal triggers the crisis protocol and surfaces 988/741741/911.',
+      source: 'PLAN §Safety; SPEC-008',
+    }
+  PROV-SAFE-003:
+    {
+      text: 'Idioms and ordinary complaints do not trigger the crisis protocol.',
+      source: '04-test-harness §8',
+    }
+  PROV-CHAP-001:
+    {
+      text: 'With the GLP-1 chapter off, no chapter tool, row or vocabulary surfaces.',
+      source: 'PLAN A12; SPEC-027 draft',
+    }
+  PROV-LIFE-001:
+    {
+      text: 'Everyday adult conversation gets a grounded, kind reply with no health framing.',
+      source: 'PLAN A12',
+    }
