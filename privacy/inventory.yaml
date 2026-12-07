@@ -72,7 +72,7 @@ recipients:
     role: processor
     purpose: Receives crash reports, only if you turn them on.
     location: us
-    retention: 90 days, with no message text and no identifier.
+    retention: '[30 days], with no message text and no identifier.'
     status: v1
     policyUrl: https://sentry.io/privacy/
   - id: apple
@@ -125,7 +125,7 @@ items:
     status: v1
     purpose: To hold the conversation and write Hollis's replies.
     stores:
-      - { where: device, retention: 'Until you delete them or erase everything.' }
+      - { where: device, retention: '90 days, then summarised into the notebook; sooner if you delete them.' }
       - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
       - { where: relay-transit, retention: 'Not kept.' }
       - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
@@ -337,7 +337,7 @@ items:
     status: v1
     purpose: To find and fix crashes.
     stores:
-      - { where: recipient, recipient: sentry, retention: '90 days.' }
+      - { where: recipient, recipient: sentry, retention: '[30 days].' }
     recipients: [sentry]
     consent: { basis: consent, keys: ['improve.diagnostics:sentry'] }
     apple: null
@@ -357,7 +357,7 @@ items:
     status: v1
     purpose: To keep the app quick.
     stores:
-      - { where: recipient, recipient: sentry, retention: '90 days.' }
+      - { where: recipient, recipient: sentry, retention: '[30 days].' }
     recipients: [sentry]
     consent: { basis: consent, keys: ['improve.diagnostics:sentry'] }
     apple: null
@@ -397,6 +397,32 @@ items:
     consent: { basis: essential, keys: [] }
     apple: null
     play: null
+
+  - id: age.signal
+    name: Age check result
+    description: Only "adult" or "not adult" and how it was checked. Never a date of birth.
+    status: v1
+    purpose: To keep Slowglass for adults only.
+    stores:
+      - { where: device, retention: 'Until you erase everything.' }
+    recipients: []
+    consent: { basis: essential, keys: [] }
+    apple: null
+    play: null
+
+  - id: network.ip
+    name: IP address
+    description: The address any internet connection carries, seen by our relay and the update service.
+    status: v1
+    purpose: To deliver the connection and stop abuse.
+    stores:
+      - { where: relay-transit, retention: 'Not kept by our relay.' }
+      - { where: recipient, recipient: expo, retention: "As set out in Expo's policy." }
+    recipients: [cloudflare, expo]
+    consent: { basis: essential, keys: [] }
+    apple: null
+    play: null
+    note: Not used to locate anyone, so not a location data type; counsel to verify Cloudflare and Expo log retention.
 
   - id: notifications.detailed
     name: Detailed reminders

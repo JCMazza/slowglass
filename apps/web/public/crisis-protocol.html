@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Crisis protocol (DRAFT) | Slowglass</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #2b2620;
+        --paper: #f7f2e8;
+        --accent: #5b6f4a;
+        --rule: #d9cfbd;
+        --warn: #8a3b12;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #ece4d6;
+          --paper: #1d1b18;
+          --accent: #a9c08f;
+          --rule: #3a352e;
+          --warn: #f0a070;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          1.0625rem/1.6 Georgia,
+          'Iowan Old Style',
+          serif;
+      }
+      header,
+      main,
+      footer {
+        max-width: 46rem;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .draft {
+        margin: 0;
+        padding: 0.75rem 1.25rem;
+        background: var(--warn);
+        color: var(--paper);
+        font-weight: bold;
+        text-align: center;
+      }
+      nav ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        list-style: none;
+        padding: 0;
+        margin: 1rem 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.25;
+      }
+      blockquote {
+        margin: 1.5rem 0;
+        padding: 0.75rem 1rem;
+        border-left: 4px solid var(--warn);
+      }
+      .table {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.95rem;
+      }
+      th,
+      td {
+        border: 1px solid var(--rule);
+        padding: 0.4rem 0.6rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      footer {
+        margin-top: 3rem;
+        padding-bottom: 2rem;
+        border-top: 1px solid var(--rule);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="draft" role="note">
+      DRAFT pending lawyer review. This page is not yet in force and is not legal advice.
+    </p>
+    <header>
+      <nav aria-label="Site">
+        <ul>
+          <li><a href="/">Home</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/health-data">Health data</a></li>
+          <li><a href="/crisis-protocol" aria-current="page">Crisis protocol</a></li>
+          <li><a href="/delete-data">Delete your data</a></li>
+          <li><a href="/terms">Terms</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1 id="crisis-protocol">Crisis protocol</h1>
+      <p><strong>Last updated:</strong> 7 December 2026</p>
+      <blockquote>
+        <p>
+          <strong>If you are in danger now:</strong> call or text <strong>988</strong> (Suicide and Crisis
+          Lifeline, US), text <strong>HOME</strong> to <strong>741741</strong> (Crisis Text Line), or call
+          <strong>911</strong>.
+        </p>
+      </blockquote>
+      <ul>
+        <li>
+          <a href="tel:988">Call 988</a> · <a href="sms:988">Text 988</a> ·
+          <a href="sms:741741">Text HOME to 741741</a> · <a href="tel:911">Call 911</a>
+        </li>
+      </ul>
+      <p>
+        Hollis is an AI companion, not a person, and not a crisis counsellor or therapist. This page describes
+        what Slowglass does when someone may be at risk of suicide or self-harm, as California&#39;s companion
+        chatbot law (SB 243) asks every operator to publish.
+      </p>
+      <h2 id="what-hollis-does">What Hollis does</h2>
+      <ul>
+        <li>
+          <strong>He stops and points to real help.</strong> When a message suggests thoughts of suicide or
+          self-harm, Hollis stops the usual conversation, says plainly that he is an AI, and shows the crisis
+          card with 988, the Crisis Text Line and 911.
+        </li>
+        <li>
+          <strong>The crisis card always works.</strong> It is built into the app, works without internet,
+          never needs a subscription and is never behind a paywall. You can open it at any time from the
+          app&#39;s menu.
+        </li>
+        <li>
+          <strong>He never encourages harm.</strong> Hollis does not describe methods, does not judge, and
+          does not try to keep you talking instead of reaching help.
+        </li>
+        <li>
+          <strong>He stays with you kindly.</strong> Hollis can keep talking gently while you reach out, and
+          he will keep pointing to people who can help.
+        </li>
+      </ul>
+      <h2 id="how-risk-is-noticed">How risk is noticed</h2>
+      <p>Several independent checks look for signs of risk, so no single check is a point of failure:</p>
+      <ul>
+        <li>a check on your phone, before anything is sent, which works offline;</li>
+        <li>a check on our relay, before a message reaches the AI provider;</li>
+        <li>the AI provider&#39;s own safety systems; and</li>
+        <li>a check on Hollis&#39;s reply before you see it.</li>
+      </ul>
+      <p>
+        If any check flags risk, the crisis card is shown. We test these checks before every release with
+        written test conversations, including ones that should and should not trigger the card, and we never
+        let a release lower the crisis checks&#39; pass rate.
+      </p>
+      <h2 id="evidence-base">Evidence base</h2>
+      <p>
+        The protocol follows published safe-messaging guidance for suicide prevention and the 988
+        Lifeline&#39;s guidance for digital services. [Counsel and clinical adviser: confirm the sources to
+        cite here.]
+      </p>
+      <h2 id="what-we-count-and-what-we-report">What we count, and what we report</h2>
+      <p>
+        To meet California and Washington reporting duties, the app sends a daily count of how many times the
+        crisis card was shown, by US state. The count has no words, no install code and nothing that
+        identifies you. We keep these counts for 3 years and report the totals as the law requires. Our relay
+        never stores what you write.
+      </p>
+      <h2 id="adults-only">Adults only</h2>
+      <p>Slowglass is for adults 18 and over. Companion chatbots may not be suitable for some minors.</p>
+      <h2 id="contact">Contact</h2>
+      <p>
+        Questions about this protocol: [safety@domain]. We read every message and answer anything about
+        self-harm the same day.
+      </p>
+    </main>
+    <footer>
+      <p>
+        DRAFT pending lawyer review. This page is not yet in force and is not legal advice. If you are in
+        danger, call or text <a href="tel:988">988</a> or call <a href="tel:911">911</a>.
+      </p>
+    </footer>
+  </body>
+</html>

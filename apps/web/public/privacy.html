@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Privacy policy (DRAFT) | Slowglass</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #2b2620;
+        --paper: #f7f2e8;
+        --accent: #5b6f4a;
+        --rule: #d9cfbd;
+        --warn: #8a3b12;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #ece4d6;
+          --paper: #1d1b18;
+          --accent: #a9c08f;
+          --rule: #3a352e;
+          --warn: #f0a070;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          1.0625rem/1.6 Georgia,
+          'Iowan Old Style',
+          serif;
+      }
+      header,
+      main,
+      footer {
+        max-width: 46rem;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .draft {
+        margin: 0;
+        padding: 0.75rem 1.25rem;
+        background: var(--warn);
+        color: var(--paper);
+        font-weight: bold;
+        text-align: center;
+      }
+      nav ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        list-style: none;
+        padding: 0;
+        margin: 1rem 0;
+      }
+      a {
+        color: var(--accent);
+      }
+      h1,
+      h2,
+      h3 {
+        line-height: 1.25;
+      }
+      blockquote {
+        margin: 1.5rem 0;
+        padding: 0.75rem 1rem;
+        border-left: 4px solid var(--warn);
+      }
+      .table {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.95rem;
+      }
+      th,
+      td {
+        border: 1px solid var(--rule);
+        padding: 0.4rem 0.6rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      footer {
+        margin-top: 3rem;
+        padding-bottom: 2rem;
+        border-top: 1px solid var(--rule);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="draft" role="note">
+      DRAFT pending lawyer review. This page is not yet in force and is not legal advice.
+    </p>
+    <header>
+      <nav aria-label="Site">
+        <ul>
+          <li><a href="/">Home</a></li>
+          <li><a href="/privacy" aria-current="page">Privacy</a></li>
+          <li><a href="/health-data">Health data</a></li>
+          <li><a href="/crisis-protocol">Crisis protocol</a></li>
+          <li><a href="/delete-data">Delete your data</a></li>
+          <li><a href="/terms">Terms</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1 id="slowglass-privacy-policy">Slowglass Privacy Policy</h1>
+      <p>
+        <strong>Version:</strong> 0.2.0-draft · <strong>Effective:</strong> [date] ·
+        <strong>Last updated:</strong> 7 December 2026
+      </p>
+      <p>
+        <strong>Who we are:</strong> [Slowglass LLC], [registered address], United States. Contact:
+        [privacy@domain].
+      </p>
+      <h2 id="the-short-version">The short version</h2>
+      <ul>
+        <li>
+          <strong>Your Glasshouse lives on your phone.</strong> Your conversations, Hollis&#39;s notebook and
+          your rituals are stored on your device, encrypted. We don&#39;t have a copy.
+        </li>
+        <li>
+          <strong>There are no accounts.</strong> We never ask for your name, email or phone number to use
+          Slowglass.
+        </li>
+        <li>
+          <strong>Hollis&#39;s thinking happens on a service you choose to allow.</strong> If you say yes, the
+          message you write, plus the notes Hollis needs to answer, is sent to Anthropic, PBC to write his
+          reply. They may not train on it, and they delete it within 30 days (longer only if it&#39;s flagged
+          for a safety review or the law requires it). If you say no, Slowglass still works: your notebook and
+          rituals stay on your phone, and Hollis writes to you from his notebook.
+        </li>
+        <li>
+          <strong>No ads, no trackers, no selling, ever.</strong> We don&#39;t sell your data or share it for
+          advertising.
+        </li>
+        <li>
+          <strong>You&#39;re in charge.</strong> You can see who has received your data, change any choice,
+          export everything, or erase everything, all from Settings, without contacting us.
+        </li>
+        <li>
+          <strong>Hollis is an AI, not a person, and not a doctor or therapist.</strong> If you are in danger,
+          call or text 988 (US) or call 911. The crisis card in the app always works, even offline.
+        </li>
+      </ul>
+      <h2 id="1-who-this-policy-covers">1. Who this policy covers</h2>
+      <p>
+        This policy covers the Slowglass app for iPhone and Android and this website. Slowglass is a companion
+        for adults 18 and over in the United States. Slowglass doesn&#39;t ask about your health. Health
+        tracking exists only inside optional Life Chapters, such as the GLP-1 chapter, which are off until you
+        turn them on. If you live in Washington, Nevada or Connecticut, or anywhere else that protects health
+        data, please also read our <a href="/health-data">Consumer Health Data Privacy Policy</a>.
+      </p>
+      <h2 id="2-what-stays-on-your-phone">2. What stays on your phone</h2>
+      <p>Almost everything. This includes:</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">What</th>
+              <th scope="col">Examples</th>
+              <th scope="col">Where it&#39;s kept</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Conversations</td>
+              <td>
+                your messages and Hollis&#39;s replies (kept for 90 days, then summarised into his notebook;
+                off-the-record chats are never saved)
+              </td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Hollis&#39;s notebook</td>
+              <td>
+                things you told Hollis about yourself and the people in your life, and where each note came
+                from
+              </td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Your rituals and keepsakes</td>
+              <td>settings, the look of your glasshouse, the Keeping&#39;s small keepsakes</td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Notes about your health and feelings</td>
+              <td>only if you choose to keep them</td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Life Chapter records</td>
+              <td>
+                for example the GLP-1 chapter&#39;s shot log and check-ins, only if you turn that chapter on
+              </td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Your choices</td>
+              <td>every consent you gave or withdrew, with the date and the version of the notice you saw</td>
+              <td>Encrypted database on your device</td>
+            </tr>
+            <tr>
+              <td>Your age check result</td>
+              <td>
+                only &quot;adult&quot; or &quot;not adult&quot; and how it was checked; never your date of
+                birth
+              </td>
+              <td>On your device</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The database is encrypted with a key that is kept in your phone&#39;s secure storage (the iOS Keychain
+        or Android Keystore) and never leaves the device. We exclude it from iCloud and Google device backups
+        unless you turn on a backup yourself (see section 7).
+      </p>
+      <p>
+        Reminders are scheduled by your phone itself. We don&#39;t use a push-notification server, and by
+        default the reminder text on your lock screen contains nothing personal.
+      </p>
+      <h2 id="3-what-leaves-your-phone-who-gets-it-and-why">
+        3. What leaves your phone, who gets it, and why
+      </h2>
+      <p>
+        This table is generated from our privacy inventory, so it always names the companies that actually
+        receive data.
+      </p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Who</th>
+              <th scope="col">What they receive</th>
+              <th scope="col">Why</th>
+              <th scope="col">How long they keep it</th>
+              <th scope="col">Where</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <a href="https://www.anthropic.com/legal/privacy">Anthropic, PBC</a><br />Service provider
+              </td>
+              <td>
+                Your messages with Hollis; Hollis&#39;s notebook; Notes about your health and feelings; Web
+                searches for errands
+              </td>
+              <td>Writes Hollis&#39;s replies when you allow cloud thinking.</td>
+              <td>
+                30 days; up to 2 years for messages its safety systems flag. Never used to train models.
+              </td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td>
+                <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare, Inc.</a><br />Service provider
+              </td>
+              <td>
+                Your messages with Hollis; Hollis&#39;s notebook; Notes about your health and feelings; Web
+                searches for errands; Messages you report; Install token; IP address
+              </td>
+              <td>Runs the relay that carries messages between your phone and the AI provider.</td>
+              <td>
+                Passes messages through without keeping them. Keeps a random install token for up to 35 days
+                to stop abuse.
+              </td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td>Slowglass LLC<br />Us</td>
+              <td>Messages you report; Crisis-card count</td>
+              <td>Reviews messages you report, and counts crisis-card showings with no identifier.</td>
+              <td>Reports for 90 days; the anonymous crisis count for 3 years.</td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td>
+                <a href="https://expo.dev/privacy">650 Industries, Inc. (Expo)</a><br />Service provider
+              </td>
+              <td>Update client id; IP address</td>
+              <td>Delivers app updates.</td>
+              <td>An update client id, as set out in Expo&#39;s policy.</td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.revenuecat.com/privacy">RevenueCat, Inc.</a><br />Service provider</td>
+              <td>Household id; Purchase record</td>
+              <td>Checks your subscription with Apple or Google.</td>
+              <td>
+                A random household id and your purchase record, while you subscribe and as the law requires
+                after.
+              </td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td>
+                <a href="https://sentry.io/privacy/">Functional Software, Inc. (Sentry)</a><br />Service
+                provider
+              </td>
+              <td>Crash reports; Performance diagnostics</td>
+              <td>Receives crash reports, only if you turn them on.</td>
+              <td>[30 days], with no message text and no identifier.</td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td><a href="https://www.apple.com/legal/privacy/">Apple Inc.</a><br />App store and backup</td>
+              <td>Purchase record; Your backup</td>
+              <td>Handles App Store purchases, and your own iCloud backup if you turn it on.</td>
+              <td>As set out in Apple&#39;s policy. Backups are encrypted with a key only you hold.</td>
+              <td>US</td>
+            </tr>
+            <tr>
+              <td><a href="https://policies.google.com/privacy">Google LLC</a><br />App store and backup</td>
+              <td>Purchase record; Your backup</td>
+              <td>Handles Google Play purchases, and your own Android backup if you turn it on.</td>
+              <td>As set out in Google&#39;s policy. Backups are encrypted with a key only you hold.</td>
+              <td>US</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <strong>Your IP address.</strong> Like any internet connection, our relay (Cloudflare) and the update
+        service (Expo) see your IP address. Our relay doesn&#39;t keep it. Cloudflare&#39;s own network logs
+        and Expo&#39;s retention: [counsel/verify].
+      </p>
+      <p>
+        <strong>If we change AI provider.</strong> Slowglass is built so we can change the AI service that
+        powers Hollis. If a new company would receive your data, or an existing one changes how long it keeps
+        it or where, we&#39;ll show you who and ask again before anything is sent to them. Until you say yes,
+        Hollis keeps working with the services you already allowed, or writes from his notebook. We never
+        switch you to a new company without asking, even when a service is busy or down.
+      </p>
+      <p>
+        <strong>Web lookups.</strong> If you ask Hollis to look something up for you, we&#39;ll ask first.
+        Your search words are sent to Anthropic, PBC&#39;s search service to find the answer.
+      </p>
+      <p>
+        <strong>What we never do.</strong> We don&#39;t sell your data. We don&#39;t share it for advertising.
+        We don&#39;t use tracking SDKs, ad networks or data brokers. We don&#39;t use health information for
+        marketing. We don&#39;t let our providers train on your conversations.
+      </p>
+      <h2 id="4-health-information">4. Health information</h2>
+      <p>
+        Slowglass is a companion for everyday life, and you never need to tell it anything about your health.
+        Health information reaches the app only in two ways, both your choice:
+      </p>
+      <ul>
+        <li>
+          <strong>Notes about your health and feelings.</strong> If you want Hollis to know how you are, you
+          can keep health notes. We ask first (&quot;Keep health notes&quot;), and we ask again, separately,
+          before any of them is sent to an AI provider.
+        </li>
+        <li>
+          <strong>Life Chapters.</strong> Health tracking, such as the GLP-1 chapter&#39;s shot log and
+          check-ins, lives only inside a Life Chapter. Chapters are off by default. Turning one on asks for
+          its own permission, and you choose separately what, if anything, Hollis may bring to the cloud. You
+          can pause or erase a chapter on its own.
+        </li>
+      </ul>
+      <p>
+        Anything health-related you write in a message is treated as health information too. Full details are
+        in our <a href="/health-data">Consumer Health Data Privacy Policy</a>.
+      </p>
+      <h2 id="5-about-hollis-ai-disclosures">5. About Hollis (AI disclosures)</h2>
+      <ul>
+        <li>
+          Hollis is an AI, a computer program, not a person. We remind you of this when you start talking and
+          at least every three hours during a conversation.
+        </li>
+        <li>
+          He is not a doctor, nurse, pharmacist or therapist. He never gives dosing advice. Slowglass is not a
+          medical device and does not diagnose, treat, cure or prevent any condition.
+        </li>
+        <li>Companion chatbots may not be suitable for some minors. Slowglass is for adults only.</li>
+        <li>
+          <strong>Memory you can see.</strong> Everything Hollis remembers is in his notebook. You can read,
+          change, strike or forget any note. Forgotten notes are permanently erased and won&#39;t be learned
+          again.
+        </li>
+        <li>
+          <strong>Off the record.</strong> When it&#39;s on, Hollis won&#39;t remember the conversation, and
+          it isn&#39;t saved on your phone. Your messages are still sent to Anthropic, PBC so he can reply,
+          and are deleted there within 30 days.
+        </li>
+        <li>
+          <strong>Crisis protocol.</strong> If you mention wanting to hurt yourself, Hollis stops and shows
+          crisis resources (988, the Crisis Text Line, 911). That works without internet and is never behind a
+          paywall. Our full protocol is published on our <a href="/crisis-protocol">crisis protocol page</a>.
+        </li>
+      </ul>
+      <h2 id="6-your-choices-and-rights">6. Your choices and rights</h2>
+      <p>You can do all of this yourself in Settings, with no account and without contacting us:</p>
+      <ul>
+        <li>
+          <strong>Change or withdraw any permission:</strong> health notes on this phone; Hollis thinking in
+          the cloud (per provider); each Life Chapter and what it may share; crash reports; detailed reminder
+          text; device backup. Withdrawing takes effect from the next message. It doesn&#39;t delete
+          what&#39;s already on your phone; you can do that separately.
+        </li>
+        <li>
+          <strong>See who has seen your data:</strong> a list of every company that received data from your
+          app, what kinds, and on which days.
+        </li>
+        <li>
+          <strong>Export:</strong> a complete copy of your data as a file (JSON, readable by other software),
+          or a printable notebook. The plain export isn&#39;t encrypted, so keep it safe. Choose a Keepsake if
+          you want it encrypted.
+        </li>
+        <li>
+          <strong>Erase everything:</strong> see <a href="/delete-data">how to delete your data</a>. No
+          account is needed.
+        </li>
+        <li>
+          <strong>Report a message:</strong> long-press any Hollis message. You&#39;ll see exactly what will
+          be sent before you send it. You get a receipt code, and you can withdraw the report later.
+        </li>
+      </ul>
+      <p>
+        <strong>Requests to us.</strong> Because we don&#39;t hold your conversations or health data, most
+        requests are answered by the app itself. For anything we do hold (reports, identified by your receipt
+        code), or any question, email [privacy@domain]. We&#39;ll respond within 45 days. If we need more
+        time, we&#39;ll tell you why, and the extension won&#39;t exceed another 45 days. Requests are free.
+        You never need to create an account. If we decline a request, you can appeal by replying
+        &quot;Appeal&quot; to our answer. We will not treat you differently for exercising any right.
+      </p>
+      <p>
+        <strong>State rights.</strong> Residents of California, Washington, Nevada, Connecticut, Virginia,
+        Colorado, Texas, Oregon and other states may have rights to know, access, correct, delete, port, and
+        opt out of sale, sharing, targeted advertising and profiling. We do none of the opt-out activities,
+        and the in-app tools above provide the rest. Authorised agents may contact us at [privacy@domain].
+        [Counsel: confirm state list and any state-specific wording.]
+      </p>
+      <h2 id="7-backups-and-moving-phones">7. Backups and moving phones</h2>
+      <p>Backups are <strong>off</strong> until you turn them on.</p>
+      <ul>
+        <li>
+          <strong>Keepsake file (iPhone and Android):</strong> an encrypted copy of your Glasshouse that you
+          save wherever you choose. It can only be opened with your Spare Key, a recovery code we show you
+          once. We never see the Spare Key or the Keepsake.
+        </li>
+        <li>
+          <strong>Android device backup (optional):</strong> if you turn it on, your phone&#39;s Google backup
+          includes an encrypted copy of your Glasshouse, only on phones where Google&#39;s backup is
+          end-to-end encrypted with your screen lock.
+        </li>
+        <li>
+          <strong>iPhone:</strong> Slowglass doesn&#39;t write your Glasshouse to iCloud itself. A random
+          backup key and your household code may be stored in your iCloud Keychain (end-to-end encrypted by
+          Apple) so that moving to a new iPhone is easy.
+        </li>
+      </ul>
+      <p>
+        If you lose your phone with no backup and no Spare Key, we cannot recover your data, because we never
+        had it. Your subscription can still be restored through your app store.
+      </p>
+      <h2 id="8-how-long-things-are-kept">8. How long things are kept</h2>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Data</th>
+              <th scope="col">Kept for</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Everything on your phone</td>
+              <td>
+                Until you erase it, delete a part of it, or uninstall the app (conversation text: 90 days)
+              </td>
+            </tr>
+            <tr>
+              <td>AI provider copies</td>
+              <td>Up to 30 days; up to 730 days if flagged for safety; longer if legally required</td>
+            </tr>
+            <tr>
+              <td>Our relay&#39;s abuse-prevention counters</td>
+              <td>35 days after the install&#39;s last use</td>
+            </tr>
+            <tr>
+              <td>Reports you send</td>
+              <td>90 days, then deleted</td>
+            </tr>
+            <tr>
+              <td>Crisis-card counts</td>
+              <td>
+                Daily counts by state with no words and no identifiers, kept 3 years for legal reporting
+              </td>
+            </tr>
+            <tr>
+              <td>Crash reports (only if you opted in)</td>
+              <td>[30 days] at Sentry</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 id="9-security">9. Security</h2>
+      <ul>
+        <li>
+          Your data is encrypted on your phone (SQLCipher, AES-256) with a key in the iOS Keychain or Android
+          Keystore, and encrypted in transit (TLS).
+        </li>
+        <li>
+          Our relay verifies that requests come from a genuine copy of Slowglass (Apple App Attest or Google
+          Play Integrity), to protect against abuse. It doesn&#39;t store what you write.
+        </li>
+        <li>
+          Our team&#39;s access to the little we hold (reports and counts) is limited to the people who need
+          it.
+        </li>
+        <li>If a breach affects you, we&#39;ll notify you and the authorities as the law requires.</li>
+      </ul>
+      <p>
+        No system is perfectly secure. Keeping most of your data on your device, rather than on our servers,
+        is the main way we reduce the risk.
+      </p>
+      <h2 id="10-adults-only">10. Adults only</h2>
+      <p>
+        Slowglass is only for adults 18 and over. We use the age signal from your phone&#39;s operating system
+        or app store where it&#39;s available, or ask for your birth year and month, which we don&#39;t store.
+        If we learn that someone under 18 is using Slowglass, cloud features stop. We do not knowingly collect
+        personal information from children under 13.
+      </p>
+      <h2 id="11-no-selling-no-ads-and-what-happens-if-we-close">
+        11. No selling, no ads, and what happens if we close
+      </h2>
+      <p>
+        We have never sold personal data and never will. If [Slowglass LLC] is sold, merges, or closes, the
+        small amount of data we hold on our servers (reports and counts) will be deleted, not transferred.
+        Your Glasshouse is on your phone and stays yours.
+      </p>
+      <h2 id="12-improving-hollis">12. Improving Hollis</h2>
+      <p>
+        We don&#39;t train AI models on your conversations, and our AI providers are contractually barred from
+        doing so. We improve Hollis with test conversations we write ourselves, and with problems you report
+        and allow us to keep. Those are rewritten to remove anything identifying before they&#39;re used as
+        test cases.
+      </p>
+      <h2 id="13-where-your-data-is-processed">13. Where your data is processed</h2>
+      <p>
+        Slowglass is offered in the United States. AI processing and our relay run in the United States and on
+        Cloudflare&#39;s global network. [Counsel: confirm provider locations before any non-US launch.]
+      </p>
+      <h2 id="14-changes-to-this-policy">14. Changes to this policy</h2>
+      <p>
+        We&#39;ll show changes in the app and on this website, with a dated changelog. If a change adds a new
+        kind of data, a new purpose, or a new company receiving your data, we&#39;ll ask for your permission
+        before it applies to you.
+      </p>
+      <h2 id="15-contact">15. Contact</h2>
+      <p>[Slowglass LLC], [address]. Email: [privacy@domain].</p>
+    </main>
+    <footer>
+      <p>
+        DRAFT pending lawyer review. This page is not yet in force and is not legal advice. If you are in
+        danger, call or text <a href="tel:988">988</a> or call <a href="tel:911">911</a>.
+      </p>
+    </footer>
+  </body>
+</html>
