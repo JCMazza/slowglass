@@ -13,6 +13,8 @@ const TRANSFORM = [
   'react-error-boundary',
   '@react-navigation/.*',
   'standard-navigation',
+  // three's CommonJS build is a shim that require()s its ES module (dev 3D spike tests).
+  'three',
 ];
 
 /** @type {import('jest').Config} */
