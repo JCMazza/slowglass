@@ -17,6 +17,7 @@ import {
   type KeyVault,
   type StorageError,
 } from '@slowglass/core';
+import { UNKNOWN_KEYSTORE_INTERIM } from '@slowglass/storage';
 import { fromHex, toHex } from '../../shared/lib/hex';
 
 export const KEY_BYTES = 32;
@@ -26,20 +27,32 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
   requireAuthentication: false,
 };
 
-/** Native errors carry no key material; we keep only the class of failure. */
+/**
+ * Native errors carry no key material; we keep only the class of failure (SG-STORE-004, SG-STORE-021).
+ * A missing key is never an error here: SecureStore answers `null` (on Android it also drops an entry whose
+ * Keystore key is gone). So an unrecognised failure is NOT `KeyMissing`, which would offer "Start a new
+ * notebook"; it maps to the interim unknown code (retried later, no reset) until O adds `storage/Unknown`.
+ */
 export function mapSecureStoreError(cause: unknown): StorageError {
   const text = cause instanceof Error ? cause.message : '';
   if (/interaction (is )?not allowed|device is locked|-25308/i.test(text))
     return { kind: 'storage', code: 'DeviceLocked', cause };
   if (/invalidat|KeyPermanentlyInvalidated/i.test(text))
     return { kind: 'storage', code: 'KeyInvalidated', cause };
-  return { kind: 'storage', code: 'KeyMissing', cause };
+  return { kind: 'storage', code: UNKNOWN_KEYSTORE_INTERIM, cause };
 }
 
-/** Slot name in the OS store. Versioned so a future format change can live beside the old one. */
-const slot = (name: KeyName): string => `sg.v1.${name}`;
+export interface KeyVaultOptions {
+  /**
+   * Slot prefix in the OS store. Versioned so a future format change can live beside the old one. Only the
+   * dev drill passes another prefix, so its throwaway keys never touch the real DEK.
+   */
+  readonly prefix?: 'sg.v1.' | 'sg.drill.';
+}
 
-export function createSecureStoreKeyVault(): KeyVault {
+export function createSecureStoreKeyVault(opts: KeyVaultOptions = {}): KeyVault {
+  const prefix = opts.prefix ?? 'sg.v1.';
+  const slot = (name: KeyName): string => `${prefix}${name}`;
   const get = async (name: KeyName): AsyncResult<Uint8Array | null, StorageError> => {
     const read = await fromPromise(() => SecureStore.getItemAsync(slot(name), OPTIONS), mapSecureStoreError);
     if (!read.ok) return read;
@@ -69,4 +82,12 @@ export function createSecureStoreKeyVault(): KeyVault {
       return gone.ok ? ok(undefined) : gone;
     },
   };
+}
+
+/** Dev drill only (SG-STORE-027): a malformed value in the drill vault's DEK slot, never the real one. */
+export async function writeMalformedDrillKey(): Promise<void> {
+  await fromPromise(
+    () => SecureStore.setItemAsync('sg.drill.db.dek', 'not-hex', OPTIONS),
+    () => null,
+  );
 }
