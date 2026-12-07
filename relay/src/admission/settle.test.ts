@@ -54,11 +54,13 @@ const failed: ModelEvent = {
   afterFirstToken: false,
 };
 
-/** A meter that saw one model call with these events. */
-function after(events: readonly ModelEvent[], calls = 1): UsageMeter {
+/** A meter that saw one model call per list of events, in order (the links of a fallback chain). */
+function after(...calls: (readonly ModelEvent[])[]): UsageMeter {
   const m = new UsageMeter();
-  for (let k = 0; k < calls; k += 1) m.call();
-  for (const ev of events) m.observe(ev);
+  for (const events of calls) {
+    m.call();
+    for (const ev of events) m.observe(ev);
+  }
   return m;
 }
 
@@ -79,14 +81,15 @@ describe('stepCostMicros', () => {
     expect(cost(new UsageMeter())).toBe(0);
     expect(cost(after([failed]))).toBe(0);
     // Every link of a fallback chain failed by itself.
-    expect(cost(after([failed, failed], 2), PRICED)).toBe(0);
+    expect(cost(after([failed], [failed]), PRICED)).toBe(0);
   });
 
   test('SG-LIMIT-010 SG-LIMIT-033 a reported usage is the cost, and never less than the floor', () => {
     expect(cost(after([text('hello'), usage(700), finish]))).toBe(700);
     expect(cost(after([text('hello'), usage(0), finish]))).toBe(FLOOR);
     // A fallback chain: both calls' reports add up.
-    expect(cost(after([failed, usage(40), text('a'), usage(700), finish], 2))).toBe(740);
+    expect(cost(after([usage(40), failed], [text('a'), usage(700), finish]))).toBe(740);
+    expect(cost(after([failed], [text('a'), usage(700), finish]))).toBe(700);
     expect(chargedMicros(0.2)).toBe(FLOOR);
     expect(chargedMicros(FLOOR + 0.2)).toBe(FLOOR + 1);
   });
@@ -105,6 +108,70 @@ describe('stepCostMicros', () => {
     expect(left.abandoned).toBe(true);
     expect(cost(left, PRICED)).toBe(1_000);
     expect(cost(left)).toBe(FLOOR);
+  });
+});
+
+describe('stepCostMicros: a fallback chain that continued after the first token', () => {
+  const dropped: ModelEvent = { ...failed, afterFirstToken: true };
+  /** $3 in, $15 out per million tokens. */
+  const LINK_A = { ...PRICED, price: { ...PRICED.price, inPerMTok: 3, outPerMTok: 15 } };
+
+  test('SG-LIMIT-033 SPEC-006/P2 a link that streamed text and failed without a usage report is still charged when the next link reports', () => {
+    const m = new UsageMeter();
+    const a = m.call(LINK_A);
+    a.observe(text('x'.repeat(4_000)));
+    a.observe(dropped);
+    const b = m.call(PRICED);
+    for (const ev of [text('and so on'), usage(120), finish]) b.observe(ev);
+    // Link A: 20,000 input chars at $3/MTok = 15,000; 4,000 output chars at $15/MTok = 15,000. Link B: 120.
+    expect(stepCostMicros(m, { caps: undefined, inputChars: 20_000 })).toBe(30_120);
+    // The same link A on its own costs the same 30,000: continuing on another link is never a discount.
+    const alone = new UsageMeter();
+    const only = alone.call(LINK_A);
+    only.observe(text('x'.repeat(4_000)));
+    only.observe(dropped);
+    expect(stepCostMicros(alone, { caps: undefined, inputChars: 20_000 })).toBe(30_000);
+  });
+
+  test('SG-LIMIT-033 each call is priced by the model that served it; the floor applies once per step', () => {
+    // Link A is unpriced (local), link B reports: only the report counts, at least the floor.
+    expect(cost(after([text('abc'), dropped], [usage(0), finish]))).toBe(FLOOR);
+    // A link that failed by itself before any text stays free even when a later link is cut short.
+    const m = new UsageMeter();
+    m.call(LINK_A).observe(failed);
+    m.call(PRICED).observe(text('x'.repeat(400)));
+    expect(stepCostMicros(m, { caps: undefined, inputChars: 4_000 })).toBe(1_500);
+  });
+
+  test('SG-LIMIT-033 the metered chain meters each link by itself, with its own model capabilities', async () => {
+    const kind = ProviderKind.parse('fixture');
+    const model = RELAY_MODELS.find((x) => x.provider === kind);
+    if (model === undefined) throw new Error('no fixture model');
+    const fixture = createFixtureProvider();
+    const scripted = (caps: typeof PRICED, events: readonly ModelEvent[]): ModelProvider => ({
+      kind,
+      capabilities: (key) => {
+        const base = fixture.capabilities(key);
+        return base === undefined ? undefined : { ...base, ...caps };
+      },
+      stream: async function* () {
+        yield* events;
+      },
+    });
+    const meter = new UsageMeter();
+    const chain = metered(
+      [
+        { model, provider: scripted(LINK_A, [text('x'.repeat(4_000)), dropped]) },
+        { model, provider: scripted(PRICED, [text('y'), usage(120), finish]) },
+      ],
+      meter,
+    );
+    for (const link of chain) {
+      const events = link.provider.stream(model.modelKey, textRequest(), liveCtx());
+      for await (const ev of events) expect(ev).toBeDefined();
+    }
+    expect(meter.calls).toHaveLength(2);
+    expect(stepCostMicros(meter, { caps: undefined, inputChars: 20_000 })).toBe(30_120);
   });
 });
 

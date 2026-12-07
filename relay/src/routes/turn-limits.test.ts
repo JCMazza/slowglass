@@ -309,3 +309,53 @@ describe('durable single-use step leases at the route', () => {
     expect(isolates.reduce((n, x) => n + x.chat.length, 0)).toBe(1);
   });
 });
+
+describe('a wind-down turn and a restarted turn, end to end', () => {
+  const WIND_DOWN = [{ kind: 'session_wind_down' }];
+
+  test('SG-LIMIT-006 every step of a wind-down turn carries the note: a tool-loop follow-up is asked to wind down too', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate();
+    const session = uuid7();
+    const turn = () => turnBody({ sessionId: session, ...say('and another thing') });
+    await send(turn(), auth, relay.via);
+    await spend(iid, CAP + 500);
+    const body = turn();
+    const first = await send(body, auth, relay.via);
+    expect(relay.chat.at(-1)?.operatorNotes).toEqual(WIND_DOWN);
+    const calls = relay.chat.length;
+    // Step 2: the note comes from the signed lease, not from the device (which never sees it).
+    const second = await send({ ...body, step: 2, lease: metaOf(first).lease }, auth, relay.via);
+    expect(second.frames.at(-1)).toMatchObject({ type: 'done' });
+    expect(relay.chat).toHaveLength(calls + 1);
+    expect(relay.chat.at(-1)?.operatorNotes).toEqual(WIND_DOWN);
+  });
+
+  test('SG-LIMIT-041 SG-LIMIT-005 a reply that dropped on the last grace turn is finished by its restart; the turn after lands softly', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate();
+    const session = uuid7();
+    const turn = (text: string) => turnBody({ sessionId: session, ...say(text) });
+    await send(turn('hello'), auth, relay.via);
+    await spend(iid, CAP + 500);
+    for (let k = 1; k < RELAY_LIMITS.graceTurns; k += 1)
+      await send(turn('and another thing'), auth, relay.via);
+    // The last grace turn streams part of a reply, then drops.
+    const old = turn('go [fixture:529]');
+    const dropped = (await send(old, auth, relay.via)).frames.at(-1);
+    if (dropped?.type !== 'error' || dropped.contSig === undefined) throw new Error('no contSig');
+    const continuation = { partialText: 'The fern by the east pane is ', contSig: dropped.contSig };
+    // The device restarts once, under a fresh id, naming the turn it restarts.
+    const restart = { ...turn('go'), continuation, restartOf: old['clientTurnId'] };
+    const finished = await send(restart, auth, relay.via);
+    expect(finished.frames[0]).toMatchObject({ type: 'meta', step: 1 });
+    expect(finished.frames.at(-1)).toMatchObject({ type: 'done' });
+    expect(relay.chat.at(-1)?.operatorNotes).toEqual(WIND_DOWN);
+    // The restart is not a way around the allowance: it works once, and the next turn lands softly.
+    const again = { ...restart, clientTurnId: uuid7() };
+    expect((await send(again, auth, relay.via)).frames).toEqual([expect.objectContaining(SOFT_LANDING)]);
+    expect((await send(turn('one more'), auth, relay.via)).frames).toEqual([
+      expect.objectContaining(SOFT_LANDING),
+    ]);
+  });
+});

@@ -62,6 +62,18 @@ function admitted(s: InstallState | null, req: AdmitRequest): InstallState {
   return t.next;
 }
 
+/** The state once step 1 of `turnId` is settled at `micros` (0: its hold just ends). */
+function settledIn(
+  s: InstallState,
+  turnId: string,
+  x: { micros?: number; nowMs?: number; lim?: RelayLimits } = {},
+): InstallState {
+  const req = settleReq({ turnId, micros: x.micros ?? 0, nowMs: x.nowMs ?? NOW });
+  const t = settleStep(s, req, x.lim ?? LIM);
+  if (t.next === null) throw new Error('already settled');
+  return t.next;
+}
+
 /** A state whose pool is at `tokens`, with one running session that last spoke at `NOW`. */
 function running(tokens: number): InstallState {
   const s = admitted(warm(), admitReq());
@@ -262,8 +274,11 @@ describe('claimStep: one claim per step', () => {
 
   test('SG-LIMIT-028 a turn pushed out of the 8-slot ring can no longer be claimed', () => {
     const req = admitReq();
-    let s = admitted(warm(), req);
-    for (let k = 0; k < RING_SLOTS; k += 1) s = admitted(s, admitReq({ nowMs: NOW + k }));
+    let s = settledIn(admitted(warm(), req), req.turnId);
+    for (let k = 0; k < RING_SLOTS; k += 1) {
+      const later = admitReq({ nowMs: NOW + k });
+      s = settledIn(admitted(s, later), later.turnId, { nowMs: NOW + k });
+    }
     expect(s.ring).toHaveLength(RING_SLOTS);
     expect(claimStep(s, { turnId: req.turnId, step: 2, nowMs: NOW + 99 }).result).toMatchObject({
       code: 'unknown',
@@ -343,16 +358,24 @@ class History {
 const balance = (s: InstallState, now: number): number =>
   refill({ tokens: s.tokens, ts: s.ts }, LIM.tiers.probation, now).tokens;
 
-/** SPEC-006/P7: a soft landing needs a new session, a used-up grace, or the abuse floor. */
+/**
+ * SPEC-006/P7: a soft landing needs a new session, a used-up grace, the abuse floor, or K turns in flight.
+ */
 function expectRefusalAllowed(before: InstallState, req: AdmitRequest): void {
   const cur = before.session;
+  const cap = LIM.tiers.probation.capMicros;
   const same = cur !== null && cur.id === req.sessionId && req.nowMs - cur.last < LIM.sessionIdleMs;
   const graceUsed = cur !== null && cur.grace >= LIM.graceTurns;
-  const floor =
-    balance(before, req.nowMs) - openHolds(before, LIM, req.nowMs) <= -LIM.tiers.probation.capMicros;
-  expect(!same || graceUsed || floor).toBe(true);
-  // And never while the pool is above zero.
-  expect(balance(before, req.nowMs) > 0 && !floor).toBe(false);
+  const avail = balance(before, req.nowMs) - openHolds(before, LIM, req.nowMs);
+  const cold = before.cold && balance(before, req.nowMs) < cap;
+  const floor = avail <= -(cold ? LIM.coldStartMicros : cap);
+  // Every turn of these histories has one step: it is in flight until that step is settled.
+  const full =
+    before.ring.length === RING_SLOTS &&
+    before.ring.every((x) => x.s === 0 && req.nowMs - x.at < LIM.holdTtlMs);
+  expect(!same || graceUsed || floor || full).toBe(true);
+  // And never while the pool, less what is in flight, is above zero.
+  expect(avail > 0 && !floor && !full).toBe(false);
 }
 
 function admitOne(h: History, i: number): void {
@@ -393,5 +416,136 @@ describe('model-based: random histories of admit, settle, replay and time', () =
         expect(h.s?.tokens ?? 0).toBeLessThanOrEqual(LIM.tiers.probation.capMicros);
       }
     }
+  });
+});
+
+describe('admitTurn: in-flight holds, the cold start and restarts', () => {
+  const cold = (): InstallState => newInstall({ tier: 'probation', warm: false, nowMs: NOW }, RELAY_LIMITS);
+
+  test('SG-LIMIT-039 a burst of parallel, unsettled turns is gated like the same turns in sequence: at most K in flight, and the pool stays above its floor', () => {
+    const cap = RELAY_LIMITS.tiers.probation.capMicros;
+    /** 1,000 step-1 turns sent before any is settled: the state and the turns that were admitted. */
+    const burst = (est: number, oneSession: boolean): { s: InstallState; open: string[] } => {
+      let s = cold();
+      const open: string[] = [];
+      for (let k = 0; k < 1_000; k += 1) {
+        const sessionId = oneSession ? 's1' : `s${String(k)}`;
+        const req = admitReq({ estMicros: est, sessionId, nowMs: NOW + k });
+        const t = admitTurn(s, req, RELAY_LIMITS);
+        if (!t.result.ok) expect(t.result).toMatchObject({ code: 'soft-landing' });
+        if (t.result.ok) open.push(req.turnId);
+        s = t.next ?? s;
+      }
+      return { s, open };
+    };
+    for (const est of [0, 3_000]) {
+      for (const oneSession of [true, false]) {
+        const { open, s: before } = burst(est, oneSession);
+        let s = before;
+        expect(open.length).toBeLessThanOrEqual(RING_SLOTS);
+        // Every admitted turn is a real model call: settle each at its estimate.
+        const micros = Math.max(est, RELAY_LIMITS.minStepMicros);
+        for (const turnId of open)
+          s = settledIn(s, turnId, { micros, nowMs: NOW + 2_000, lim: RELAY_LIMITS });
+        expect(s.tokens).toBeGreaterThan(-cap);
+        expect(s.tokens).toBeGreaterThanOrEqual(RELAY_LIMITS.coldStartMicros - RING_SLOTS * micros);
+      }
+    }
+  });
+
+  test('SG-LIMIT-039 a new session needs a pool above zero once in-flight holds are taken off', () => {
+    const first = admitReq({ estMicros: LIM.stepHoldCapMicros });
+    const s = admitted({ ...warm(), tokens: LIM.stepHoldCapMicros }, first);
+    const other = admitTurn(s, admitReq({ sessionId: 's2', nowMs: NOW + 1 }), LIM);
+    expect(other.result).toMatchObject({ ok: false, code: 'soft-landing' });
+    // The retry time is honest: by then the hold has been settled or has lapsed.
+    if (other.result.ok) throw new Error('admitted');
+    expect(other.result).toMatchObject({ retryAfterMs: LIM.holdTtlMs - 1 });
+    const done = settledIn(s, first.turnId, { micros: 100 });
+    expect(admitTurn(done, admitReq({ sessionId: 's2', nowMs: NOW + 1 }), LIM).result).toMatchObject({
+      ok: true,
+    });
+  });
+
+  test('SG-LIMIT-039 SG-LIMIT-014 an in-flight turn is never pushed out of the ring: the next ordinary turn waits, a crisis turn does not', () => {
+    let s = warm();
+    const open: string[] = [];
+    for (let k = 0; k < RING_SLOTS; k += 1) {
+      const req = admitReq({ nowMs: NOW + k });
+      s = admitted(s, req);
+      open.push(req.turnId);
+    }
+    const ninth = admitTurn(s, admitReq({ nowMs: NOW + 100 }), LIM);
+    expect(ninth).toMatchObject({ result: { ok: false, code: 'soft-landing' }, next: null });
+    expect(openHolds(s, LIM, NOW + 100)).toBe(RING_SLOTS * LIM.minStepMicros);
+    // Crisis support is never limited (SG-LIMIT-014).
+    expect(admitTurn(s, admitReq({ crisisEvidence: true, nowMs: NOW + 100 }), LIM).result).toMatchObject({
+      ok: true,
+    });
+    // Once one turn is settled there is room, and the seven still in flight keep their slots.
+    const [oldest] = open;
+    if (oldest === undefined) throw new Error('no turn');
+    const after = admitted(settledIn(s, oldest), admitReq({ nowMs: NOW + 100 }));
+    expect(after.ring.map((x) => x.t)).toEqual(expect.arrayContaining(open.slice(1)));
+    expect(after.ring.some((x) => x.t === oldest)).toBe(false);
+    // A hold nobody settled lapses, so a lost settlement never locks an install out.
+    expect(admitTurn(s, admitReq({ nowMs: NOW + LIM.holdTtlMs + RING_SLOTS }), LIM).result).toMatchObject({
+      ok: true,
+    });
+  });
+
+  test('SG-LIMIT-040 a cold install can only run as far into debt as it was given, until it has refilled once', () => {
+    const spendOf = (start: InstallState, perTurn: number): number => {
+      let s = start;
+      let spent = 0;
+      for (let k = 0; k < 100; k += 1) {
+        const req = admitReq({ nowMs: NOW + k });
+        const t = admitTurn(s, req, RELAY_LIMITS);
+        if (!t.result.ok || t.next === null) break;
+        s = settledIn(t.next, req.turnId, { micros: perTurn, nowMs: NOW + k, lim: RELAY_LIMITS });
+        spent += perTurn;
+      }
+      return spent;
+    };
+    const given = RELAY_LIMITS.coldStartMicros;
+    for (const perTurn of [10_000, 2_000, 500]) {
+      expect(spendOf(cold(), perTurn)).toBeLessThanOrEqual(2 * given + perTurn);
+    }
+    // A warm install keeps the full floor: one cap of debt (SG-LIMIT-005).
+    const full = newInstall({ tier: 'probation', warm: true, nowMs: NOW }, RELAY_LIMITS);
+    expect(full.cold).toBe(false);
+    expect(spendOf(full, 10_000)).toBeGreaterThan(RELAY_LIMITS.tiers.probation.capMicros);
+    // Refilled to its cap once, a cold install is like any other.
+    const later = admitTurn(cold(), admitReq({ nowMs: NOW + DAY_MS }), RELAY_LIMITS).next;
+    expect(later).toMatchObject({ cold: false });
+  });
+
+  test('SG-LIMIT-041 the one restart of an admitted turn is admitted again without a grace turn; nothing else is', () => {
+    const lastGrace = admitReq({ nowMs: NOW + 1 });
+    const before: InstallState = {
+      ...running(-50),
+      session: { id: 's1', last: NOW, grace: LIM.graceTurns - 1 },
+    };
+    const s = admitted(before, lastGrace);
+    expect(s.session?.grace).toBe(LIM.graceTurns);
+    // The stream dropped before `meta`: the device resends, is told `duplicate`, and restarts once.
+    expect(admitTurn(s, { ...lastGrace, nowMs: NOW + 2 }, LIM).result).toMatchObject({ code: 'duplicate' });
+    expect(admitTurn(s, admitReq({ nowMs: NOW + 3 }), LIM).result).toMatchObject({ code: 'soft-landing' });
+    const restart = admitReq({ nowMs: NOW + 3, restartOf: lastGrace.turnId });
+    const t = admitTurn(s, restart, LIM);
+    expect(t.result).toMatchObject({ ok: true, windDown: true });
+    expect(t.next?.session).toEqual({ id: 's1', last: NOW + 3, grace: LIM.graceTurns });
+    const after = t.next;
+    if (after === null) throw new Error('not stored');
+    // Once per admitted turn, and a restart cannot itself be restarted: no chain of free turns.
+    for (const restartOf of [lastGrace.turnId, restart.turnId, 'never-admitted']) {
+      const again = admitTurn(after, admitReq({ nowMs: NOW + 4, restartOf }), LIM);
+      expect(again.result).toMatchObject({ ok: false, code: 'soft-landing' });
+    }
+    // Not in another session, and not after the session has idled out.
+    const elsewhere = admitReq({ nowMs: NOW + 3, sessionId: 's2', restartOf: lastGrace.turnId });
+    expect(admitTurn(s, elsewhere, LIM).result).toMatchObject({ code: 'soft-landing' });
+    const idle = admitReq({ nowMs: NOW + 1 + LIM.sessionIdleMs, restartOf: lastGrace.turnId });
+    expect(admitTurn(s, idle, LIM).result).toMatchObject({ code: 'soft-landing' });
   });
 });

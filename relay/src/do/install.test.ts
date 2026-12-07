@@ -71,6 +71,7 @@ describe('InstallDO', () => {
     const row = await stored(iid);
     expect(Object.keys(row ?? {}).sort()).toEqual(
       [
+        'cold',
         'createdAt',
         'crisisUntil',
         'lastSeen',

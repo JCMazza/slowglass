@@ -52,6 +52,8 @@ export interface GateInput {
   readonly maxSteps: number;
   /** The relay's cost estimate for one step of this turn (step 1 only; the InstallDO clamps it). */
   readonly estMicros?: number;
+  /** Step 1 only: the turn this one restarts, as the device named it (SG-LIMIT-041). */
+  readonly restartOf?: string | undefined;
   readonly nowMs: number;
 }
 
@@ -110,6 +112,12 @@ function notAdmitted(a: Result<AdmitResult, AppError>, input: GateInput): AppErr
   return a.value.code === 'duplicate' ? duplicate : softLanding(a.value.retryAfterMs, input.nowMs);
 }
 
+/** What a turn's leases carry to its later steps, which make no admit call (SG-LIMIT-023, SG-LIMIT-006). */
+const leaseFlags = (crisis: boolean, windDown: boolean): Pick<LeaseGrant, 'crisis' | 'windDown'> => ({
+  ...(crisis ? { crisis: true as const } : {}),
+  ...(windDown ? { windDown: true as const } : {}),
+});
+
 /** Step 1: the turn's only DO call before the first byte. @complexity time O(K = 8 ring slots) space O(1) */
 async function admitFirst(
   deps: AdmissionDeps,
@@ -125,6 +133,7 @@ async function admitFirst(
     estMicros: input.estMicros ?? 0,
     tier,
     nowMs,
+    restartOf: input.restartOf,
   };
   const a = await fromPromise(
     () => deps.admit(iid, req),
@@ -136,8 +145,9 @@ async function admitFirst(
   const row = a.ok && a.value.ok ? a.value : DEGRADED;
   const crisis = crisisEvidence || row.crisisUntil > nowMs;
   const stepsLeft = Math.max(0, input.maxSteps - 1);
-  // The lease carries the evidence so steps 2..n stay crisis-evidenced (SG-LIMIT-023).
-  const flag = crisis ? { crisis: true as const } : {};
+  // The lease carries the evidence so steps 2..n stay crisis-evidenced (SG-LIMIT-023), and the wind-down
+  // flag so every step of the turn carries the note (SG-LIMIT-006).
+  const flag = leaseFlags(crisis, row.windDown);
   const grant: LeaseGrant = { v: 1, iid, turnId, sessionId, seq: row.seq, stepsLeft, ...flag };
   return ok({
     grant,
@@ -168,6 +178,7 @@ function notClaimed(c: Result<ClaimResult, AppError>, noRow: boolean, crisis: bo
 }
 
 interface Claim {
+  /** The step's own seq from the InstallDO; 0 when the step was served without its record (SG-LIMIT-038). */
   readonly seq: number;
   readonly holdMicros: number;
   /** Served without the InstallDO's record (a degraded crisis step). */
@@ -199,7 +210,8 @@ async function claimOnce(
   const refusal = notClaimed(c, x.crisis && p.seq === 0, x.crisis);
   if (refusal !== null) return err(refusal);
   // Check and record in one synchronous call, after the await: of parallel requests exactly one passes.
-  return deps.spent.spend(key) ? ok({ seq: p.seq, holdMicros: 0, degraded: true }) : err(duplicate);
+  // No InstallDO record means no seq of its own: 0, the "no row" marker, never an earlier step's seq.
+  return deps.spent.spend(key) ? ok({ seq: DEGRADED.seq, holdMicros: 0, degraded: true }) : err(duplicate);
 }
 
 /**
@@ -228,7 +240,8 @@ async function admitLater(
   // Claimed only now that the step is otherwise admitted, so a refused request does not spend the lease.
   const claimed = await claimOnce(deps, p, { crisis, nowMs: input.nowMs });
   if (!claimed.ok) return claimed;
-  const flag = crisis ? { crisis: true as const } : {};
+  const windDown = p.windDown === true;
+  const flag = leaseFlags(crisis, windDown);
   const { v, iid, turnId, sessionId, stepsLeft } = p;
   const grant: LeaseGrant = { v, iid, turnId, sessionId, stepsLeft, seq: claimed.value.seq, ...flag };
   return ok({
@@ -237,7 +250,7 @@ async function admitLater(
     tier: install.tier,
     crisis,
     degraded: install.expired || claimed.value.degraded,
-    windDown: false,
+    windDown,
     safety: 'ok',
     holdMicros: claimed.value.holdMicros,
   });

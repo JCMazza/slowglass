@@ -63,6 +63,19 @@ const next = (input: StepInput, g: StepGrant): StepInput => ({
   lease: g.nextLease,
 });
 
+/** Settles step 1 of a turn at no cost, as the relay does after its stream: the turn is no longer in flight. */
+const settled = (iid: string, turnId: string, nowMs = NOW) =>
+  install(iid).settle({
+    turnId,
+    step: 1,
+    micros: 0,
+    l2Micros: 0,
+    crisis: false,
+    l2Crisis: false,
+    tier: 'probation',
+    nowMs,
+  });
+
 /** Empties the install's normal pool by settling one large step directly on the DO. */
 async function drain(iid: string, toMicros: number): Promise<void> {
   const cap = RELAY_LIMITS.tiers.probation.capMicros;
@@ -114,10 +127,16 @@ describe('durable single-use step leases', () => {
 
   test('SG-LIMIT-028 SG-RELAY-032 a lease whose turn has left the ring reads as expired: the device restarts at step 1', async () => {
     const deps = isolate();
-    const auth = await tokenFor(freshIid());
+    const iid = freshIid();
+    const auth = await tokenFor(iid);
     const first = step1(auth);
     const g1 = await admitted(deps, first);
-    for (let k = 0; k < 8; k += 1) await admitted(deps, step1(auth));
+    await settled(iid, first.turnId);
+    for (let k = 0; k < 8; k += 1) {
+      const later = step1(auth);
+      await admitted(deps, later);
+      await settled(iid, later.turnId);
+    }
     expect(await admitStep(deps, next(first, g1))).toMatchObject({
       ok: false,
       error: { kind: 'validation', paths: ['lease', 'exp'] },
@@ -178,12 +197,16 @@ describe('soft landing and session grace', () => {
     await install(iid).register({ tier: 'probation', warm: true, nowMs: NOW });
     const deps = isolate();
     const auth = await tokenFor(iid);
-    const opening = await admitted(deps, step1(auth));
+    const first = step1(auth);
+    const opening = await admitted(deps, first);
     expect(opening.windDown).toBe(false);
+    await settled(iid, first.turnId);
     await drain(iid, -500);
     for (let k = 1; k <= RELAY_LIMITS.graceTurns; k += 1) {
-      const g = await admitted(deps, step1(auth, { nowMs: NOW + k * 1_000 }));
+      const turn = step1(auth, { nowMs: NOW + k * 1_000 });
+      const g = await admitted(deps, turn);
       expect(g.windDown).toBe(true);
+      await settled(iid, turn.turnId, NOW + k * 1_000);
     }
     const after = step1(auth, { nowMs: NOW + 60_000 });
     expect(await admitStep(deps, after)).toMatchObject(SOFT);
@@ -221,5 +244,42 @@ describe('soft landing and session grace', () => {
       nowMs: NOW,
     });
     expect(await admitStep(deps, step1(auth, { sessionId: uuid7() }))).toMatchObject(SOFT);
+  });
+});
+
+describe('what a lease carries to later steps', () => {
+  test('SG-LIMIT-006 every step of a wind-down turn carries the wind-down flag, signed into its lease', async () => {
+    const iid = freshIid();
+    await install(iid).register({ tier: 'probation', warm: true, nowMs: NOW });
+    const deps = isolate();
+    const auth = await tokenFor(iid);
+    const opening = step1(auth);
+    const g0 = await admitted(deps, opening);
+    // A turn inside the allowance: no step carries the flag.
+    expect(await admitted(deps, next(opening, g0))).toMatchObject({ windDown: false });
+    await settled(iid, opening.turnId);
+    await drain(iid, -500);
+    const winding = step1(auth, { nowMs: NOW + 1_000 });
+    const g1 = await admitted(deps, winding);
+    expect(g1.windDown).toBe(true);
+    // Steps 2 and 3 (a tool-loop follow-up, a continuation) on another isolate: still winding down.
+    const second = next(winding, g1);
+    const g2 = await admitted(isolate(), second);
+    expect(g2.windDown).toBe(true);
+    expect(await admitted(isolate(), next(second, g2))).toMatchObject({ windDown: true });
+  });
+
+  test("SG-LIMIT-038 SG-LIMIT-022 a crisis step served without the InstallDO gets seq 0, never an earlier step's seq", async () => {
+    const up = isolate();
+    const first = step1(await tokenFor(freshIid()), { crisisEvidence: true });
+    const g1 = await admitted(up, first);
+    expect(g1.grant.seq).toBeGreaterThan(0);
+    const second = next(first, g1);
+    const g2 = await admitted(withDoDown(up), second);
+    expect(g2).toMatchObject({ crisis: true, degraded: true, grant: { seq: 0 } });
+    // The turn carries on when the DO is still away, and is still served once.
+    const third = next(second, g2);
+    expect(await admitted(withDoDown(up), third)).toMatchObject({ degraded: true, grant: { seq: 0 } });
+    expect(await admitStep(withDoDown(up), third)).toMatchObject(DUPLICATE);
   });
 });

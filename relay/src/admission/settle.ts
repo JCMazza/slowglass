@@ -25,60 +25,87 @@ import { errorResponse } from '../core/http';
 import { SSE_HEADERS } from '../core/sse';
 import { estimateEmittedMicros, type SettleRequest, type SettleResult } from './bucket/index';
 
-/**
- * What one step's model calls used, counted as their events pass. One per step (and one for its L2 call);
- * the links of a fallback chain share it.
- */
-export class UsageMeter {
-  private micros = 0;
-  private chars = 0;
-  private usage = false;
-  private calls = 0;
-  private ended = 0;
+type Caps = Pick<Capabilities, 'price' | 'tokenizer'> | undefined;
 
-  /** A model call started. */
-  call(): void {
-    this.calls += 1;
+/** What one model call used. A fallback chain makes several calls in one step; each is metered alone. */
+export class CallUse {
+  micros = 0;
+  chars = 0;
+  /** A `usage` event arrived (false when the stream was cut before its usage report). */
+  reported = false;
+  /** The call finished or failed by itself (false: the client left, or the step was cancelled). */
+  ended = false;
+  /** The price of the model that served the call, when its provider names it. */
+  readonly caps: Caps;
+
+  constructor(caps: Caps) {
+    this.caps = caps;
   }
 
   /** @complexity time O(1) per event */
   observe(ev: ModelEvent): void {
     if (ev.type === 'usage') {
       this.micros += ev.costMicros;
-      this.usage = true;
+      this.reported = true;
     } else if (ev.type === 'text_delta') this.chars += ev.text.length;
-    else if (ev.type === 'finish') this.ended += 1;
-    else if (ev.type === 'error' && ev.error.kind !== 'cancelled') this.ended += 1;
+    else if (ev.type === 'finish') this.ended = true;
+    else if (ev.type === 'error' && ev.error.kind !== 'cancelled') this.ended = true;
+  }
+}
+
+/**
+ * What one step's model calls used, counted as their events pass. One per step (and one for its L2 call);
+ * the links of a fallback chain share it, one `CallUse` per call, so a link that streamed text and then
+ * failed without a usage report is still charged when a later link reports (SG-LIMIT-033).
+ * Data structure: an array of at most one entry per chain link (≤ 5).
+ */
+export class UsageMeter {
+  private readonly uses: CallUse[] = [];
+
+  /** A model call started; `caps` is the price of the model that serves it. */
+  call(caps?: Caps): CallUse {
+    const use = new CallUse(caps);
+    this.uses.push(use);
+    return use;
   }
 
-  /** Cost the adapters reported, in micro-dollars. */
+  /** Counts an event of the latest call. @complexity time O(1) per event */
+  observe(ev: ModelEvent): void {
+    this.uses.at(-1)?.observe(ev);
+  }
+
+  get calls(): readonly CallUse[] {
+    return this.uses;
+  }
+
+  /** Cost the adapters reported, in micro-dollars, over every call. */
   get costMicros(): number {
-    return this.micros;
+    return this.uses.reduce((sum, u) => sum + u.micros, 0);
   }
 
   get emittedChars(): number {
-    return this.chars;
+    return this.uses.reduce((sum, u) => sum + u.chars, 0);
   }
 
   /** Whether any model was called at all. */
   get called(): boolean {
-    return this.calls > 0;
+    return this.uses.length > 0;
   }
 
-  /** Whether any `usage` event arrived (false when a stream was cut before its usage report). */
+  /** Whether any `usage` event arrived. */
   get reported(): boolean {
-    return this.usage;
+    return this.uses.some((u) => u.reported);
   }
 
   /** A call that neither finished nor failed by itself: the client left, or the step was cancelled. */
   get abandoned(): boolean {
-    return this.calls > this.ended;
+    return this.uses.some((u) => !u.ended);
   }
 }
 
-async function* tap(events: AsyncIterable<ModelEvent>, meter: UsageMeter): AsyncGenerator<ModelEvent> {
+async function* tap(events: AsyncIterable<ModelEvent>, use: CallUse): AsyncGenerator<ModelEvent> {
   for await (const ev of events) {
-    meter.observe(ev);
+    use.observe(ev);
     yield ev;
   }
 }
@@ -91,10 +118,8 @@ function meteredProvider(provider: ModelProvider, meter: UsageMeter): ModelProvi
   return {
     kind: provider.kind,
     capabilities: (model) => provider.capabilities(model),
-    stream: (model, req, ctx) => {
-      meter.call();
-      return tap(provider.stream(model, req, ctx), meter);
-    },
+    stream: (model, req, ctx) =>
+      tap(provider.stream(model, req, ctx), meter.call(provider.capabilities(model))),
   };
 }
 
@@ -109,23 +134,34 @@ export const chargedMicros = (micros: number): number =>
   Math.max(RELAY_LIMITS.minStepMicros, Math.ceil(micros));
 
 /**
- * What a step's generation costs its pool.
- *   no model was called, or every call failed by itself before any text → 0 (a failed reply is free);
- *   a usage report arrived → that cost;
- *   text was produced, or the call was abandoned, without a usage report → an estimate from the input and
- *   the text produced, so leaving early is never free.
- * Anything above 0 is at least the configured floor.
- * @complexity time O(1)
+ * What a step's generation costs its pool: the sum over its model calls (the links of a fallback chain).
+ *   a call that failed by itself before any text → 0 (a failed reply is free);
+ *   a call with a usage report → that cost;
+ *   a call that produced text, or was abandoned, without a usage report → an estimate from the input and
+ *   the text it produced at that model's price, so leaving early is never free.
+ * Anything served is at least the configured floor, applied once per step. `caps` prices a call whose
+ * provider did not name its model's capabilities.
+ * @complexity time O(calls), calls ≤ chain length (≤ 5)
  */
 export function stepCostMicros(
   meter: UsageMeter,
-  x: { readonly caps: Pick<Capabilities, 'price' | 'tokenizer'> | undefined; readonly inputChars: number },
+  x: { readonly caps: Caps; readonly inputChars: number },
 ): number {
-  if (!meter.called) return 0;
-  if (meter.reported) return chargedMicros(meter.costMicros);
-  if (meter.emittedChars === 0 && !meter.abandoned) return 0;
-  const estimate = estimateEmittedMicros({ ...x, emittedChars: meter.emittedChars });
-  return chargedMicros(Math.max(meter.costMicros, estimate));
+  let served = false;
+  let total = 0;
+  for (const use of meter.calls) {
+    if (!use.reported && use.chars === 0 && use.ended) continue;
+    served = true;
+    if (use.reported) total += use.micros;
+    else {
+      const caps = use.caps ?? x.caps;
+      total += Math.max(
+        use.micros,
+        estimateEmittedMicros({ caps, inputChars: x.inputChars, emittedChars: use.chars }),
+      );
+    }
+  }
+  return served ? chargedMicros(total) : 0;
 }
 
 export interface SettleDeps {

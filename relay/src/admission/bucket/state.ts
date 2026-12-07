@@ -6,7 +6,9 @@
  * Data structure: one JSON document per install. `ring` holds the K = 8 most recent turns, newest first;
  * each slot records the highest step served (`n`), which steps are settled (`s`, a bitmask) and the
  * amount each unsettled step holds (`h`). The slot is the durable single-use record of a lease: step
- * `n + 1` can be claimed exactly once (SG-LIMIT-028).
+ * `n + 1` can be claimed exactly once (SG-LIMIT-028). A slot whose steps are not all settled, and whose
+ * hold has not lapsed, is "in flight": it is never evicted to make room for an ordinary turn, so the sum
+ * of holds over the ring is everything the install has in flight (SG-LIMIT-039).
  */
 import * as z from 'zod';
 import { InstallTier } from '@slowglass/contracts';
@@ -28,6 +30,8 @@ const Slot = z.strictObject({
   c: z.boolean(),
   /** When the latest step was served. */
   at: z.int().nonnegative(),
+  /** This turn has had its one restart admitted, or is itself a restart (SG-LIMIT-041). */
+  r: z.literal(true).optional(),
 });
 type Slot = z.infer<typeof Slot>;
 
@@ -55,6 +59,8 @@ export const InstallState = z.strictObject({
   crisisUntil: z.int().nonnegative(),
   lastSeen: z.int().nonnegative(),
   createdAt: z.int().nonnegative(),
+  /** Started at the cold-start balance and has not yet refilled to its cap (SG-LIMIT-040). */
+  cold: z.boolean(),
 });
 export type InstallState = z.infer<typeof InstallState>;
 
@@ -71,6 +77,11 @@ export interface AdmitRequest {
   /** From the verified install token; used only when the install has no row yet. */
   readonly tier: InstallTier;
   readonly nowMs: number;
+  /**
+   * The turn this one restarts (the device's restart after a dropped stream). Only a turn in this
+   * install's own ring counts, once (SG-LIMIT-041).
+   */
+  readonly restartOf?: string | undefined;
 }
 
 export interface Admitted {
@@ -144,11 +155,13 @@ export function newInstall(
   lim: RelayLimits,
 ): InstallState {
   const cap = lim.tiers[x.tier].capMicros;
+  const tokens = x.warm ? cap : Math.min(cap, lim.coldStartMicros);
   return {
     v: 1,
     tier: x.tier,
     seq: 0,
-    tokens: x.warm ? cap : Math.min(cap, lim.coldStartMicros),
+    tokens,
+    cold: tokens < cap,
     ts: x.nowMs,
     safety: lim.safety.capMicros,
     safetyTs: x.nowMs,
@@ -162,11 +175,16 @@ export function newInstall(
   };
 }
 
-/** Both pools refilled to `nowMs`. @complexity time O(1) */
+/**
+ * Both pools refilled to `nowMs`. An install that started cold stops being cold once its pool has
+ * refilled to the cap (SG-LIMIT-040). @complexity time O(1)
+ */
 function refilled(s: InstallState, lim: RelayLimits, nowMs: number): InstallState {
-  const pool = refill({ tokens: s.tokens, ts: s.ts }, lim.tiers[s.tier], nowMs);
+  const tier = lim.tiers[s.tier];
+  const pool = refill({ tokens: s.tokens, ts: s.ts }, tier, nowMs);
   const safety = refill({ tokens: s.safety, ts: s.safetyTs }, lim.safety, nowMs);
-  return { ...s, tokens: pool.tokens, ts: pool.ts, safety: safety.tokens, safetyTs: safety.ts };
+  const cold = s.cold && pool.tokens < tier.capMicros;
+  return { ...s, cold, tokens: pool.tokens, ts: pool.ts, safety: safety.tokens, safetyTs: safety.ts };
 }
 
 /** Steps 1..n of a slot that are not settled yet. @complexity time O(n), n ≤ 16 */
@@ -184,6 +202,34 @@ export function openHolds(s: InstallState, lim: RelayLimits, nowMs: number): num
   return s.ring.reduce((sum, x) => (nowMs - x.at >= lim.holdTtlMs ? sum : sum + unsettled(x) * x.h), 0);
 }
 
+/** A slot that still holds something: a served step is unsettled and its hold has not lapsed. */
+const inFlight = (x: Slot, lim: RelayLimits, nowMs: number): boolean =>
+  nowMs - x.at < lim.holdTtlMs && unsettled(x) > 0;
+
+/** How long until the first in-flight hold lapses by itself (0 when nothing is in flight). */
+function firstLapseMs(s: InstallState, lim: RelayLimits, nowMs: number): number {
+  const left = s.ring.filter((x) => inFlight(x, lim, nowMs)).map((x) => x.at + lim.holdTtlMs - nowMs);
+  return left.length === 0 ? 0 : Math.min(...left);
+}
+
+/**
+ * The ring with room for one more slot: the oldest slot that is not in flight leaves. Null when all K
+ * slots are in flight, unless `force` (a crisis turn is never refused: the oldest slot leaves).
+ * An in-flight slot is otherwise never evicted, so its hold keeps counting (SG-LIMIT-039).
+ * @complexity time O(K · steps)
+ */
+function roomIn(
+  ring: readonly Slot[],
+  x: { readonly lim: RelayLimits; readonly nowMs: number; readonly force: boolean },
+): readonly Slot[] | null {
+  if (ring.length < RING_SLOTS) return ring;
+  for (let i = ring.length - 1; i >= 0; i -= 1) {
+    const slot = ring[i];
+    if (slot !== undefined && !inFlight(slot, x.lim, x.nowMs)) return ring.filter((y) => y !== slot);
+  }
+  return x.force ? ring.slice(0, RING_SLOTS - 1) : null;
+}
+
 const clampHold = (est: number, lim: RelayLimits): number =>
   Math.min(lim.stepHoldCapMicros, Math.max(lim.minStepMicros, Math.ceil(est)));
 
@@ -195,22 +241,50 @@ function runningSession(s: InstallState, req: AdmitRequest, lim: RelayLimits): I
 }
 
 type Gate =
-  | { readonly kind: 'soft'; readonly pool: PoolLimits; readonly tokens: number }
+  | { readonly kind: 'soft'; readonly retryAfterMs: number }
   | { readonly kind: 'go'; readonly session: InstallState['session']; readonly windDown: boolean };
 
 /**
- * The quota rules for an ordinary turn (06 §5.3). A new session needs a pool above zero. A running
- * session is never refused inside its grace; the probation tier also has an abuse floor at one cap of debt.
+ * The most debt the probation tier may run: one cap, or only what it was given while the install is
+ * still cold, so a farmed install is worth about twice its cold start, not a full pool (SG-LIMIT-040).
+ */
+const debtFloor = (s: InstallState, pool: PoolLimits, lim: RelayLimits): number =>
+  s.cold ? Math.min(pool.capMicros, lim.coldStartMicros) : pool.capMicros;
+
+/**
+ * The quota rules for an ordinary turn (06 §5.3), read against the available balance: the settled pool
+ * less what in-flight steps hold (SG-LIMIT-039), so a burst of parallel, unsettled turns is gated like
+ * the same turns in sequence. A new session needs it above zero. A running session is never refused
+ * inside its grace; the probation tier also has an abuse floor of debt.
  * @complexity time O(K)
  */
 function quotaGate(s: InstallState, req: AdmitRequest, lim: RelayLimits): Gate {
-  const pool = lim.tiers[s.tier];
-  const soft: Gate = { kind: 'soft', pool, tokens: s.tokens };
+  const pool: PoolLimits = lim.tiers[s.tier];
+  const avail = s.tokens - openHolds(s, lim, req.nowMs);
+  // A settled pool above zero is only waiting for its own in-flight steps to settle (or lapse).
+  const wait = s.tokens > 0 ? firstLapseMs(s, lim, req.nowMs) : retryAfterMs(s.tokens, pool);
+  const soft: Gate = { kind: 'soft', retryAfterMs: Math.max(1_000, wait) };
   const running = runningSession(s, req, lim);
-  if (running === null && s.tokens <= 0) return soft;
-  const grace = running === null || s.tokens > 0 ? 0 : running.grace + 1;
+  if (running === null && avail <= 0) return soft;
+  const grace = running === null || avail > 0 ? 0 : running.grace + 1;
   if (grace > lim.graceTurns) return soft;
-  if (s.tier === 'probation' && s.tokens - openHolds(s, lim, req.nowMs) <= -pool.capMicros) return soft;
+  if (s.tier === 'probation' && avail <= -debtFloor(s, pool, lim)) return soft;
+  return { kind: 'go', session: { id: req.sessionId, last: req.nowMs, grace }, windDown: grace > 0 };
+}
+
+/**
+ * The turn `req` restarts, when that turn is in the ring, belongs to the running session and has not had
+ * its restart yet (SG-LIMIT-041). The relay admitted that turn and charged it; its one restart is the
+ * same reply being finished, so it is not gated again and costs no grace.
+ */
+function restartable(s: InstallState, req: AdmitRequest, lim: RelayLimits): Slot | undefined {
+  if (req.restartOf === undefined || runningSession(s, req, lim) === null) return undefined;
+  return s.ring.find((x) => x.t === req.restartOf && x.r !== true);
+}
+
+/** The gate of a restart: the session goes on as it was. */
+function restartGate(s: InstallState, req: AdmitRequest): Gate {
+  const grace = s.session?.grace ?? 0;
   return { kind: 'go', session: { id: req.sessionId, last: req.nowMs, grace }, windDown: grace > 0 };
 }
 
@@ -242,19 +316,33 @@ export function admitTurn(
   const s = refilled(base, lim, req.nowMs);
   if (s.ring.some((x) => x.t === req.turnId)) return { result: { ok: false, code: 'duplicate' }, next: null };
   const crisis = req.crisisEvidence || s.crisisUntil > req.nowMs;
-  const gate: Gate = crisis ? { kind: 'go', session: s.session, windDown: false } : quotaGate(s, req, lim);
-  if (gate.kind === 'soft') {
-    const wait = retryAfterMs(gate.tokens, gate.pool);
-    return { result: { ok: false, code: 'soft-landing', retryAfterMs: wait }, next: null };
-  }
-  return admittedRow(s, req, { lim, crisis, session: gate.session, windDown: gate.windDown });
+  const restarts = crisis ? undefined : restartable(s, req, lim);
+  const gate: Gate = crisis
+    ? { kind: 'go', session: s.session, windDown: false }
+    : restarts === undefined
+      ? quotaGate(s, req, lim)
+      : restartGate(s, req);
+  if (gate.kind === 'soft') return softLanding(gate.retryAfterMs);
+  // At most K turns in flight per install: the next ordinary turn waits for one to settle or lapse.
+  const ring = roomIn(s.ring, { lim, nowMs: req.nowMs, force: crisis });
+  if (ring === null) return softLanding(Math.max(1_000, firstLapseMs(s, lim, req.nowMs)));
+  return admittedRow(s, req, { lim, crisis, session: gate.session, windDown: gate.windDown, ring, restarts });
 }
+
+const softLanding = (wait: number): Transition<NotAdmitted> => ({
+  result: { ok: false, code: 'soft-landing', retryAfterMs: wait },
+  next: null,
+});
 
 interface AdmitFacts {
   readonly lim: RelayLimits;
   readonly crisis: boolean;
   readonly session: InstallState['session'];
   readonly windDown: boolean;
+  /** The ring with room made for this turn's slot. */
+  readonly ring: readonly Slot[];
+  /** The turn this one restarts, when that buys its admission (SG-LIMIT-041). */
+  readonly restarts: Slot | undefined;
 }
 
 /** The row and result of an admitted turn: one ring slot, one seq. @complexity time O(K) */
@@ -262,14 +350,16 @@ function admittedRow(s: InstallState, req: AdmitRequest, f: AdmitFacts): Transit
   const { lim, crisis } = f;
   const safe = crisis ? countSafety(s, lim, req.nowMs) : null;
   const hold = clampHold(req.estMicros, lim);
-  const slot: Slot = { t: req.turnId, n: 1, s: 0, h: hold, c: crisis, at: req.nowMs };
+  const restart = f.restarts === undefined ? {} : { r: true as const };
+  const slot: Slot = { t: req.turnId, n: 1, s: 0, h: hold, c: crisis, at: req.nowMs, ...restart };
+  const kept = f.ring.map((x) => (x === f.restarts ? { ...x, r: true as const } : x));
   const next: InstallState = {
     ...s,
     seq: s.seq + 1,
     session: f.session,
     safetyDay: safe?.day ?? s.safetyDay,
     safetyCount: safe?.count ?? s.safetyCount,
-    ring: [slot, ...s.ring].slice(0, RING_SLOTS),
+    ring: [slot, ...kept],
     crisisUntil: req.crisisEvidence ? req.nowMs + lim.crisisTtlMs : s.crisisUntil,
     lastSeen: req.nowMs,
   };

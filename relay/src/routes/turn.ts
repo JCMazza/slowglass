@@ -130,6 +130,7 @@ async function stepGate(
     crisisEvidence: x.l0,
     maxSteps: MAX_STEPS,
     estMicros: x.estMicros,
+    restartOf: req.restartOf, // the turn this one restarts: admitted once on it (SG-LIMIT-041)
     nowMs: deps.clock.now(),
   };
   const r = await admitInstall(deps, input, x.install);
@@ -187,15 +188,16 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
       firstMeta.pending = false;
       return out;
     },
-    async closing({ costMicros, emitted, finishReason }) {
+    async closing({ emitted, finishReason }) {
       const ts = a.deps.clock.now();
+      // The receipt states what settlement will charge: every link of the chain, metered per call.
       const receipt = await mintReceipt(key, {
         v: 1,
         iid: a.gate.iid,
         turnId: a.req.clientTurnId,
         seq: a.gate.seq,
         est: a.pool.holdMicros,
-        actual: chargedMicros(costMicros),
+        actual: chargedMicros(stepCostMicros(a.meter, { caps: undefined, inputChars: a.inputChars })),
         ts,
       });
       return [

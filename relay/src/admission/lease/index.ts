@@ -27,6 +27,11 @@ export const LeasePayload = z.strictObject({
    * steps that make no DO call (SG-LIMIT-023). Signed with the lease, so a device cannot set it.
    */
   crisis: z.literal(true).optional(),
+  /**
+   * The turn was admitted past its session's allowance: every step's model request carries the
+   * `session_wind_down` note (SG-LIMIT-006). Signed with the lease, so a device cannot clear it.
+   */
+  windDown: z.literal(true).optional(),
 });
 export type LeasePayload = z.infer<typeof LeasePayload>;
 
