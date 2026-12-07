@@ -24,6 +24,8 @@ const FrontMatter = z.looseObject({
 
 const REQUIRED_HEADINGS = [/^## \d+\. Problem/m, /^## \d+\. .*Requirements/m, /^## \d+\. .*[Pp]ropert/m];
 const MAX_LINES = 250;
+/** SPEC-PROCESS §12: these may stay single files over budget until O splits them into folders. */
+const LINE_BUDGET_EXEMPT = new Set(['SPEC-023', 'SPEC-025']);
 
 interface Finding {
   readonly level: 'error' | 'warn';
@@ -47,7 +49,8 @@ export function lintSpecs(paths: readonly string[], strict: boolean): Finding[] 
         msg: `front matter: ${fm.error.issues.map((i) => i.path.join('.')).join(', ')}`,
       });
     }
-    if (spec.lines.length > MAX_LINES)
+    const specId = fm.success ? fm.data.id : '';
+    if (spec.lines.length > MAX_LINES && !LINE_BUDGET_EXEMPT.has(specId))
       soft(path, `${String(spec.lines.length)} lines > ${String(MAX_LINES)} (split into a folder)`);
     for (const h of REQUIRED_HEADINGS) if (!h.test(spec.body)) soft(path, `missing heading ${h.source}`);
     spec.lines.forEach((line, i) => {

@@ -45,6 +45,14 @@ export const AREAS = new Set([
   'RPT',
   'CRS',
   'LBL',
+  // SPEC-023 (guardrails and grounding)
+  'GRD',
+  'MED',
+  'INJ',
+  'GPF',
+  // SPEC-025 (connectivity and errors)
+  'NET',
+  'ERR',
 ]);
 
 export interface SpecFile {
