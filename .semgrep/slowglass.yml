@@ -1,0 +1,58 @@
+# Slowglass Semgrep CE rules (06 §11.5 CI, STANDARDS §8). Seeded by O in M0; W6 owns this folder after M0.
+# Run locally: uvx semgrep scan --config .semgrep --error --metrics=off
+rules:
+  - id: sg-mobile-no-provider-host
+    message: >-
+      The app talks to model providers only through the relay (C4, 06 §4.6). Provider hostnames and
+      API-key headers must not appear in apps/mobile or the shared packages.
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - /apps/mobile/
+        - /packages/
+      exclude:
+        - '*.md'
+    pattern-regex: (?i)(api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|openrouter\.ai|\bx-api-key\b|\banthropic-version\b)
+
+  - id: sg-no-content-in-console
+    message: >-
+      Never log content (C6): console output may not carry .message, .text, .content, .body or .prompt.
+      Use the Logger port, whose types allow only numbers, booleans, branded IDs and literals.
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include:
+        - /apps/mobile/src/
+        - /apps/mobile/app/
+        - /packages/
+        - /relay/src/
+      exclude:
+        - '*.test.ts'
+        - '*.test.tsx'
+    pattern-either:
+      - pattern: console.$F(..., $X.message, ...)
+      - pattern: console.$F(..., $X.text, ...)
+      - pattern: console.$F(..., $X.content, ...)
+      - pattern: console.$F(..., $X.body, ...)
+      - pattern: console.$F(..., $X.prompt, ...)
+      - pattern: console.$F(..., `...${$X.message}...`, ...)
+
+  - id: sg-relay-llm-mode-only-in-env
+    message: >-
+      LLM_MODE is read in exactly one place, relay/src/core/env.ts, which carries the production guard
+      (a production Worker refuses fixture and dev modes). Inject the parsed mode instead.
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include:
+        - /relay/src/
+        - /apps/mobile/
+        - /packages/
+      exclude:
+        - /relay/src/core/env.ts
+        - '*.test.ts'
+    pattern-either:
+      - pattern: $ENV.LLM_MODE
+      - pattern: $ENV['LLM_MODE']
+      - pattern: process.env.LLM_MODE
