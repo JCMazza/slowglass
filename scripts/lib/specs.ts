@@ -12,6 +12,7 @@ export const EARS =
 
 /** Registered area codes (SPEC-PROCESS §3). */
 export const AREAS = new Set([
+  'CORE', // SPEC-001 (Result, taxonomy, policy tables)
   'CHAT',
   'MODEL',
   'RELAY',
