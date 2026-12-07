@@ -631,7 +631,7 @@ def render_parts(out_dir, camera_name="CAM_34"):
 
 
 def render_idmap(out_dir):
-    """Flat emission ID map of the 13 scutes. Red = index * 16 / 255 exactly (Standard transform, no AA filter)."""
+    """Flat emission ID map of the 13 scutes, 8-bit PNG. Red = index * 16 / 255 exactly (Standard transform, no AA filter)."""
     scene = bpy.context.scene
     scutes = [o for o in scene.objects if SCUTE_PROP in o.keys()]
     if not scutes:
@@ -648,11 +648,13 @@ def render_idmap(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     saved_filter = scene.render.filter_size
     saved_dither = scene.render.dither_intensity
+    saved_depth = scene.render.image_settings.color_depth
     saved_mats = {o.name: [s.material for s in o.material_slots] for o in scutes}
     hidden = [o for o in scene.objects if o.type in GEOMETRY_TYPES and o not in scutes and not o.hide_render]
     try:
         scene.render.filter_size = 0.0
         scene.render.dither_intensity = 0.0  # dither noise would break the exact ID values
+        pick_enum(scene.render.image_settings, "color_depth", ["8"])  # SPEC-021 design §7: 8-bit ID map
         for o in hidden:
             o.hide_render = True
         for o in scutes:
@@ -672,6 +674,7 @@ def render_idmap(out_dir):
     finally:
         scene.render.filter_size = saved_filter
         scene.render.dither_intensity = saved_dither
+        scene.render.image_settings.color_depth = saved_depth
         for o in hidden:
             o.hide_render = False
         for o in scutes:
