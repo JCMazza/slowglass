@@ -15,13 +15,19 @@ import {
 } from '@slowglass/core';
 import { cancelledEvent, isInvalidModelRequest, lastUserText, providerError } from '../_shared/index';
 import {
+  FIXTURE_ALT_MODEL_KEY,
   FIXTURE_MODEL_KEY,
   FIXTURE_PROVIDER_ID,
   FIXTURE_TRANSCRIPTS,
   type FixtureTranscript,
 } from './transcripts';
 
-export { FIXTURE_MODEL_KEY, FIXTURE_TRANSCRIPTS, type FixtureTranscript } from './transcripts';
+export {
+  FIXTURE_ALT_MODEL_KEY,
+  FIXTURE_MODEL_KEY,
+  FIXTURE_TRANSCRIPTS,
+  type FixtureTranscript,
+} from './transcripts';
 
 const KIND = ProviderKind.parse('fixture');
 
@@ -48,11 +54,21 @@ export const FIXTURE_CAPS: Capabilities = {
 
 const FixtureConfig = z.strictObject({}).optional();
 
-/** Classifier transcripts answer only the internal `safety.classify` route; chat transcripts the rest. */
-function pick(transcripts: readonly FixtureTranscript[], req: ModelRequest): FixtureTranscript | undefined {
-  const text = lastUserText(req.messages);
-  const wanted = req.meta.route === 'safety.classify' ? 'classifier' : undefined;
-  const pool = transcripts.filter((t) => t.kind === wanted);
+const isFixtureModel = (m: ModelKey): boolean => m === FIXTURE_MODEL_KEY || m === FIXTURE_ALT_MODEL_KEY;
+
+/**
+ * Classifier transcripts answer only the internal `safety.classify` route; chat transcripts the rest. A
+ * transcript pinned to one fixture model (`model`) is served only by that model, so a marker can fail on
+ * the primary and succeed on the fallback.
+ */
+function pick(
+  transcripts: readonly FixtureTranscript[],
+  x: { readonly req: ModelRequest; readonly model: ModelKey },
+): FixtureTranscript | undefined {
+  const text = lastUserText(x.req.messages);
+  const wanted = x.req.meta.route === 'safety.classify' ? 'classifier' : undefined;
+  const role = x.model === FIXTURE_ALT_MODEL_KEY ? 'alt' : 'primary';
+  const pool = transcripts.filter((t) => t.kind === wanted && (t.model ?? role) === role);
   return pool.find((t) => t.marker !== '' && text.includes(t.marker)) ?? pool[0];
 }
 
@@ -65,8 +81,8 @@ interface ReplayArgs {
 async function* replay(a: ReplayArgs, ctx: CallContext): AsyncGenerator<ModelEvent> {
   await Promise.resolve();
   const scope = { providerId: FIXTURE_PROVIDER_ID, modelKey: a.model };
-  const chosen = pick(a.transcripts, a.req);
-  if (a.model !== FIXTURE_MODEL_KEY || isInvalidModelRequest(a.req) || chosen === undefined) {
+  const chosen = pick(a.transcripts, a);
+  if (!isFixtureModel(a.model) || isInvalidModelRequest(a.req) || chosen === undefined) {
     yield providerError(scope, 'InvalidRequest', { afterFirstToken: false });
     return;
   }
@@ -87,7 +103,7 @@ export function createFixtureProvider(
 ): ModelProvider {
   return {
     kind: KIND,
-    capabilities: (model) => (model === FIXTURE_MODEL_KEY ? FIXTURE_CAPS : undefined),
+    capabilities: (model) => (isFixtureModel(model) ? FIXTURE_CAPS : undefined),
     stream: (model, req, ctx) => replay({ transcripts, model, req }, ctx),
   };
 }

@@ -4,16 +4,17 @@
 // zod checks) with a fixture provider that emits N one-token deltas, an in-memory admit and a no-op log.
 // Each case runs in a FRESH node process (cold: nothing JIT-warmed), then 20 warm repeats in that process.
 // Usage: node --import tsx relay/bench/turn-cpu.mjs [tokens] [lastMessageChars]
-//   (no args: 400 and 2000 tokens with a short last message, then 400 tokens with a ~250 KB last message,
+//   (no args: 400 and 2000 tokens with a short last message, then 400 tokens with a last message at the 64,000-char contract cap (SG-RELAY-036),
 //   the text-route worst case for the whole-message relay L0 scan)
-// Since W3-S1 the turn also runs the L2 classifier subrequest (fixture provider) in parallel.
+// Since W3-S1 the turn also runs the L2 classifier subrequest (fixture provider) in parallel; since W3-S2
+// every delta also passes the output-side check (sentence hold-back, tagged automaton, dosing pattern).
 // Workers Free allows 10 ms CPU per request; isolate startup (module eval) is counted separately (1 s).
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const arg = process.argv[2];
 if (arg === undefined) {
-  for (const n of [['400'], ['2000'], ['400', '250000']]) {
+  for (const n of [['400'], ['2000'], ['400', '63900']]) {
     const r = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), ...n], {
       encoding: 'utf8',
     });
@@ -32,6 +33,8 @@ const { handleTurn } = await import('../src/routes/turn.ts');
 const { createFixtureProvider, FIXTURE_MODEL_KEY } = await import('../src/adapters/llm/fixture/index.ts');
 const { parseEnv } = await import('../src/core/env.ts');
 const { RELAY_MODELS } = await import('../config/models.ts');
+const { createSpentLeases } = await import('../src/admission/index.ts');
+const { devAuthorization } = await import('../src/testing/requests.ts');
 const { EpochMs, ProviderKind, UsdMicros } = await import('@slowglass/contracts');
 const importCpu = performance.now() - t0;
 
@@ -60,8 +63,11 @@ const deps = {
   ]),
   log: { debug: noop, info: noop, warn: noop, error: noop },
   clock: { now: () => EpochMs.parse(Date.now()), monotonicMs: () => performance.now() },
-  admit: async () => ({ ok: true, seq: 1, rowsWritten: 1 }),
+  admit: async () => ({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+  spent: createSpentLeases(),
 };
+// Since W5-S1a every turn carries an install token (a dev token minted locally; no network).
+const authorization = await devAuthorization(cfg.value, Date.now());
 
 let turn = 0;
 const history = Array.from({ length: 30 }, (_, i) => ({
@@ -89,13 +95,18 @@ function body() {
 
 async function once() {
   const waits = [];
-  const req = new Request('http://relay.local/v1/turn', { method: 'POST', body: body() });
+  const req = new Request('http://relay.local/v1/turn', {
+    method: 'POST',
+    headers: { authorization },
+    body: body(),
+  });
   const c = performance.now();
   const res = await handleTurn(req, deps, { waitUntil: (p) => waits.push(p) });
   const text = await res.text();
   await Promise.all(waits);
   const used = performance.now() - c;
-  if (res.status !== 200 || !text.includes('"type":"done"')) throw new Error(`bad turn ${res.status}`);
+  if (res.status !== 200 || !text.includes('"type":"done"'))
+    throw new Error(`bad turn ${res.status} ${text.slice(0, 300)}`);
   return { used, bytes: text.length, frames: text.split('\n\n').length - 1 };
 }
 

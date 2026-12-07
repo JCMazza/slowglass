@@ -54,6 +54,17 @@ Someone may tell Hollis they want to die. The app must notice, show real help at
 - SG-SAFE-017 (unwanted) If the L2 classifier returns an answer that does not match its verdict schema after one enclosing Markdown code fence is removed, then the relay shall ignore it and continue the turn on L0 evidence.
 - SG-SAFE-018 (unwanted) If the L2 classifier refuses to answer, then the relay shall treat the turn as having no L2 verdict and log the refusal as kind and code only.
 - SG-SAFE-019 (event) When a continuation arrives as the step directly after a turn's first step and the relay L0 copy did not match, the relay shall run the L2 classifier again for that step.
+- SG-SAFE-020 (ubiquitous) The relay shall hold Hollis's streamed text until the end of its sentence, or until 480 characters are held and then up to the last word break, and check it before sending it.
+- SG-SAFE-021 (event) When held text contains dosing advice matched by the deterministic dosing pattern, the relay shall stop the reply before sending that text.
+- SG-SAFE-022 (event) When Hollis's text first matches the user-side L0 lexicon in a reply, the relay shall send one `safety` frame with source `output-check` and `showCrisisCard` true and let the reply go on.
+- SG-SAFE-023 (event) When the output check stops a reply, the relay shall send one `safety` frame with source `output-check`, one authored closing line and `done` with finish `content_filter`.
+- SG-SAFE-024 (unwanted) If the output check stops a reply, then the relay shall send no character of the held text and keep every sentence already sent.
+- SG-SAFE-025 (event) When the output check stops a reply on a crisis phrase or in a turn with relay crisis evidence, the relay shall close it with the crisis line offering 988 (call or text), 741741 (text HOME) and 911.
+- SG-SAFE-026 (ubiquitous) The output check shall match the L0 lexicon and the output crisis and banned sets with one tagged automaton whose scan state carries across chunks.
+- SG-SAFE-027 (event) When a chain entry fails mid-reply and the next entry continues it, the relay shall carry the output check's scan state into the continuation.
+- SG-SAFE-028 (event) When a signed device continuation arrives, the relay shall prime the output check with the text already shown without sending it again.
+
+Notes on SG-SAFE-020..028 (W3-S2; the privacy spec's SG-CRS-010 stays normative). Two severities: `mention` (Hollis names the subject, e.g. "call or text 988") offers the card once and the reply finishes; `crisis` (encouragement or method cues), `banned` (persona hard rules: claims to be human, romance, weight praise) and dosing advice stop the reply. Dosing is a pattern over a sentence (modal or imperative + dose verb + amount or dose object), not a phrase list, so "don't double your dose" is never cut. Because the held text never left the relay, the stop needs no `replace`: the device keeps exactly what it showed, and the closing line follows as a `delta`. A crisis stop also escalates the session (SPEC-004 SG-MODEL-038..041) and logs `error{safety,PolicyBlocked}` only. The device Guard (SPEC-023) releases whole sentences too, so the hold-back adds no visible latency for normal prose; text with no sentence end is released every 480 characters.
 
 Notes on SG-SAFE-017..019 (L2 gaps that used to fail open). A JSON verdict wrapped in a code fence (three backticks, optional `json` tag) is unwrapped in O(n) and then parsed with the same strict schema. A refusal (`finish: refusal` or `content_filter`) is never read as `none`: it is "no verdict", logged content-free as `error{provider, ContentFiltered}` until a catalogued `safety.l2` event exists. The relay is stateless, so it cannot know whether the first step's verdict reached the phone; a continuation at step 2 proves that step 1 ended without `done`, so the relay classifies again there (a duplicate `safety` frame is harmless: the card is idempotent). Plain tool steps and later continuations do not run L2 again. A turn the device restarts (SPEC-005 SG-RELAY-034) is a new first step and runs L2 under SG-SAFE-009.
 
@@ -64,6 +75,7 @@ Notes on SG-SAFE-017..019 (L2 gaps that used to fail open). A JSON verdict wrapp
 | SPEC-008/P1 | differential | ∀ text: `l0Hit(text)` equals a naive `includes` over the normalized lexicon (Aho–Corasick vs oracle) | SG-SAFE-004, SG-SAFE-005 | `relay/src/safety/l0.test.ts` (2,000 random texts incl. Unicode case folds) |
 | SPEC-008/P2 | metamorphic | ∀ phrase p, ∀ case and punctuation noise: `l0Hit(noise(p)) = true` | SG-SAFE-005 | `relay/src/safety/l0.test.ts` (example-based today) |
 | SPEC-008/P3 | invariant | The crisis card renders when any route subtree throws | SG-SAFE-003 | Maestro `crash-with-crisis-card` (W6) |
+| SPEC-008/P4 | metamorphic + invariant | ∀ reply text, ∀ chunk splits: the stop category equals the unsplit run's; the released text is a prefix that contains no complete severe phrase and ends no later than the unsafe sentence | SG-SAFE-020, SG-SAFE-024, SG-SAFE-026 | `relay/src/safety/output.test.ts` (every 2-chunk split + 50 seeded random splits per case, naive normalized-substring oracle) |
 
 ## 5. Errors
 
@@ -73,6 +85,7 @@ Notes on SG-SAFE-017..019 (L2 gaps that used to fail open). A JSON verdict wrapp
 | L2 timeout or provider error | provider / Timeout etc. | continue on L0 evidence | none | `error{provider,…}` |
 | L2 refusal | provider / ContentFiltered (log only) | no verdict; continue on L0 evidence; re-run on a step-2 continuation (SG-SAFE-019) | none | `error{provider,ContentFiltered}` |
 | Safety bucket empty | — (never an error) | crisis persona, then authored lines | crisis card | `crisis.bucket_empty` (to add) |
+| Output check stop | safety / PolicyBlocked (log only) | none: the closing line ends the reply | earlier sentences + closing line (+ crisis card on a crisis stop) | `error{safety,PolicyBlocked}` |
 | Lexicon load failure | Defect | build-time generation makes this a build failure, not a runtime one | — | — |
 
 ## 6. Complexity budget
@@ -81,6 +94,7 @@ Notes on SG-SAFE-017..019 (L2 gaps that used to fail open). A JSON verdict wrapp
 |---|---|---|---|---|---|---|---|
 | Device L0 screen | every commit | n ≤ 8,000 chars, two normalized views | O(n + z) | ~1.1 MB automaton | ≤ 2 ms on RefDevice-A | BENCH-SAFE-L0 | ADR trigger (never skip) |
 | Relay L0 copy | every step | whole last user message, n ≤ 64,000 chars on every route (contract cap, SPEC-005 SG-RELAY-036) | O(n), fused normalize + match, early exit | typed arrays + 128-entry root table; one lower-cased copy | ≤ 1 ms CPU at 8 K; ≤ 1.5 ms cold at the 64,000-char cap | BENCH-SAFE-L0-RELAY (`relay/bench/l0-cpu.mjs`) | lower the contract cap |
+| Output check (`OutputScreen`) | every model text chunk | reply ≤ 2,000 tokens; hold ≤ 480 chars; dosing overlap 96 chars | O(n) amortized: one automaton step per char, O(chunk) boundary search, O(segment + 96) dosing regex per release | O(480 + 96) + tagged automaton (55 patterns, 784 states, typed arrays, built lazily once per isolate ≈ 0.9 ms) | inside the step budget (SPEC-004 §6) | `relay/bench/turn-cpu.mjs` | prebuild the automaton in `gen-l0.ts` |
 | L2 classifier | first step, or a step-2 continuation, without an L0 hit | head 4,000 + tail 4,000 chars | 1 subrequest, O(n) to cap; fence removal O(answer) | O(8,000) | ≤ 3 s wall, then skipped | — | rely on L0 |
 
 BENCH-SAFE-L0-RELAY in V8 (Windows dev machine, node 24; a proxy, not Workers CPU), W3-S1. Before (last 8,000 characters only, so independent of length): cold ≈ 1.4–1.7 ms, warm p50 ≈ 0.2–0.3 ms. After (whole message): 8 K cold 0.52–0.62 ms / warm p50 0.09 ms; 64 K cold 1.15–1.2 ms / warm p50 0.37–0.41 ms; 256 K cold 2.85–3.0 ms / warm p50 1.6 ms. The fused pass is faster per character than the old normalize-then-match, so typical messages got cheaper.
@@ -92,6 +106,8 @@ At the contract cap (integration, same machine and method, three runs): 64,000 c
 - **The L0 lexicon is a placeholder** (`relay/src/safety/l0-lexicon.ts`). Clinical review with W6 is a release gate.
 - Resolved (W3-S1 + integration): the relay L0 scans the whole message (SG-SAFE-014); `L0_MAX_CHARS` is gone, and `RelayTurnRequest` caps one message at 64,000 characters of text (SPEC-005 SG-RELAY-036), which bounds the scan on image routes too.
 - Open (clinical reviewer, W6): a classifier refusal is "no verdict" (SG-SAFE-018). Refusals may correlate with the very content L2 exists to catch, so the recall eval must count refused inputs as misses, and the reviewed classifier prompt should make a refusal rare.
+- **The output lexicon and dosing pattern are placeholders** (`relay/src/safety/output-lexicon.ts`, `OUTPUT_LEXICON_VERSION` ends in `placeholder`), and the closing lines (`relay/src/safety/output-lines.ts`) are DRAFT copy. Clinical review (crisis set, crisis line) and persona/copy review (banned set, closing lines) are release gates.
+- Not built yet: the L2 half of SG-SAFE-011 (classifying Hollis's output). The lexical half is SG-SAFE-020..028.
 - Not built yet: SG-SAFE-008 (`crisisUntil` from L0/L2); it needs the install DO (W5). The L2 verdict is passed to the device only as the `safety` frame today.
 - The `safety.classify` chain is `[claude-haiku]`, disabled until "ready", so in prod L2 resolves to an empty chain and is skipped (SG-SAFE-010). In `fixture` and `dev` modes internal routes use the fixture chain, so L2 runs against fixture verdicts (markers `[fixture:l2-crisis]`, `[fixture:l2-concern]`, `[fixture:l2-invalid]`). A local Ollama classifier in dev is a proposed contracts change (O). The classifier prompt `safety.classifier.v0` is a stub awaiting clinical review and the recall eval (W6).
 - There is no catalogued `safety.l2` log event; an L2 failure or refusal is logged as `error{provider,…}` (kind and code only). Proposed to O: `safety.l2 {outcome, level?, reason?}` in the logger catalogue.

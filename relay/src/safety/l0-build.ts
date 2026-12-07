@@ -15,7 +15,7 @@ export interface L0Automaton {
   readonly edgeChar: readonly number[];
   readonly edgeTarget: readonly number[];
   readonly fail: readonly number[];
-  /** 1 if the state or any state on its fail chain ends a pattern. */
+  /** Non-zero if the state or any state on its fail chain ends a pattern (L0: 1; tagged: category mask). */
   readonly accept: readonly number[];
 }
 
@@ -41,26 +41,33 @@ export function normalizeL0(text: string): Uint8Array {
 
 interface Node {
   readonly next: Map<number, number>;
-  accept: boolean;
+  /** Bitmask of the categories whose patterns end here (or on the fail chain, after failLinks). */
+  accept: number;
 }
 
-function trie(patterns: readonly string[]): Node[] {
-  const nodes: Node[] = [{ next: new Map(), accept: false }];
+/** One lexicon pattern and the category bit(s) it reports. */
+export interface TaggedPattern {
+  readonly pattern: string;
+  readonly mask: number;
+}
+
+function trie(patterns: readonly TaggedPattern[]): Node[] {
+  const nodes: Node[] = [{ next: new Map(), accept: 0 }];
   for (const p of patterns) {
     let s = 0;
-    for (const c of normalizeL0(p)) {
+    for (const c of normalizeL0(p.pattern)) {
       const cur = nodes[s];
       if (cur === undefined) break;
       let t = cur.next.get(c);
       if (t === undefined) {
         t = nodes.length;
-        nodes.push({ next: new Map(), accept: false });
+        nodes.push({ next: new Map(), accept: 0 });
         cur.next.set(c, t);
       }
       s = t;
     }
     const end = nodes[s];
-    if (end !== undefined) end.accept = true;
+    if (end !== undefined) end.accept |= p.mask;
   }
   return nodes;
 }
@@ -89,7 +96,7 @@ function failLinks(nodes: Node[]): number[] {
       const f = suffixState(nodes, fail, { from, c, to });
       fail[to] = f;
       const tn = nodes[to];
-      if (tn !== undefined && nodes[f]?.accept === true) tn.accept = true;
+      if (tn !== undefined) tn.accept |= nodes[f]?.accept ?? 0;
       queue.push(to);
     }
   }
@@ -98,7 +105,17 @@ function failLinks(nodes: Node[]): number[] {
 
 /** Builds the serialized automaton. Deterministic: same patterns → byte-identical arrays. */
 export function buildL0(patterns: readonly string[]): L0Automaton {
-  const nodes = trie([...new Set(patterns)].sort());
+  const a = buildTagged([...new Set(patterns)].sort().map((pattern) => ({ pattern, mask: 1 })));
+  return { ...a, accept: a.accept.map((m) => (m === 0 ? 0 : 1)) };
+}
+
+/**
+ * The same automaton with a category bitmask per state (`accept` holds the OR of every category whose
+ * pattern ends at the state or on its fail chain). Used by the output-side check (output-lexicon.ts),
+ * built once per isolate on first use. @complexity time O(total pattern length · σ)
+ */
+export function buildTagged(patterns: readonly TaggedPattern[]): L0Automaton {
+  const nodes = trie(patterns);
   const fail = failLinks(nodes);
   const edgeStart: number[] = [];
   const edgeChar: number[] = [];
@@ -111,5 +128,5 @@ export function buildL0(patterns: readonly string[]): L0Automaton {
     }
   }
   edgeStart.push(edgeChar.length);
-  return { edgeStart, edgeChar, edgeTarget, fail, accept: nodes.map((n) => (n.accept ? 1 : 0)) };
+  return { edgeStart, edgeChar, edgeTarget, fail, accept: nodes.map((n) => n.accept) };
 }

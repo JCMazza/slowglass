@@ -1,148 +1,78 @@
 /**
- * The per-step chain executor (owner W3; M0 subset of 06 §5.5). Streams one model step as Slowglass SSE
- * frames and walks the fallback chain:
- * - before the first token, a fallbackable error moves to the next entry (no same-model retry in M0);
- * - after the first token, the relay keeps what it emitted and continues on the next entry inside the same
- *   response with a signed continuation: a new `meta` frame names the new model and there is NO `replace`;
- * - if nothing is left: `error{StreamDropped, partialChars, contSig}` so the device's outbox continues it.
+ * The per-step chain executor (owner W3; 06 §4.5, §5.5; SPEC-004, SPEC-005). Streams one model step as
+ * Slowglass SSE frames and walks the fallback chain:
+ * - an entry whose circuit breaker is open is skipped, but a step never ends untried because of breakers
+ *   (SPEC-004/P4);
+ * - before the first token of an attempt, a retryable error retries the same entry once after a jittered
+ *   backoff, inside a 3 s step budget and the step deadline (SG-MODEL-030..033);
+ * - a fallbackable error moves to the next entry; after the first token the relay keeps what it emitted
+ *   and continues on the next entry inside the same response with a signed continuation: a new `meta`
+ *   frame names the new model and there is NO `replace` (SG-RELAY-003);
+ * - a refusal before any text on a non-sensitive route escalates the step to the sensitive chain inside the
+ *   same response (SG-MODEL-039);
+ * - if nothing is left: `error{StreamDropped, partialChars, contSig}` after text, the typed error before.
  * The executor never throws: a failed write (client gone) aborts the upstream and ends quietly.
  */
-import { ProviderId, type FinishReason, type SseFrame } from '@slowglass/contracts';
-import {
-  isFallbackable,
-  type CallContext,
-  type Logger,
-  type ModelEvent,
-  type ModelRequest,
-  type ModelStreamError,
-} from '@slowglass/core';
+import { isFallbackable, nextAdmitted, retryDelayMs, tripsBreaker } from '@slowglass/core';
+import type { ModelRequest, ModelStreamError, SlidingBreaker } from '@slowglass/core';
+import { streamAttempt } from './attempt';
 import type { ChainLink } from './chain';
+import { finishStep, newStep, writeAll, type Acc, type Outcome, type Step, type StepRun } from './step';
 
-/** What the executor needs from the route: frame output and the relay-signed pieces. */
-export interface StepIo {
-  /** Writes one frame; resolves false once the client is gone. */
-  readonly write: (frame: SseFrame) => Promise<boolean>;
-  /** `meta` for this link (plus, on the first call only, the relay's `safety` frame). */
-  readonly meta: (link: ChainLink) => Promise<readonly SseFrame[]>;
-  /** The signed tail of a finished step: quota (receipt), then done. */
-  readonly closing: (x: {
-    readonly costMicros: number;
-    readonly emitted: string;
-    readonly finishReason: FinishReason;
-  }) => Promise<readonly SseFrame[]>;
-  readonly contSig: (partialText: string) => Promise<string>;
-}
-
-export interface StepRun {
-  readonly chain: readonly ChainLink[];
-  readonly request: ModelRequest;
-  readonly ctx: CallContext;
-  readonly abort: () => void;
-  readonly io: StepIo;
-  readonly log: Logger;
-}
-
-type Outcome =
-  | { readonly kind: 'finished' }
-  | { readonly kind: 'gone' }
-  | { readonly kind: 'failed'; readonly error: ModelStreamError };
-
-/** What one step has streamed so far (across chain links). */
-class Acc {
-  emitted = '';
-  costMicros = 0;
-  usage: Extract<SseFrame, { type: 'usage' }> | null = null;
-  private readonly toolNames = new Map<string, string>();
-
-  text(t: string): void {
-    this.emitted += t;
-  }
-
-  toolStart(id: string, name: string): void {
-    this.toolNames.set(id, name);
-  }
-
-  toolName(id: string): string {
-    return this.toolNames.get(id) ?? 'unknown';
-  }
-
-  addUsage(ev: Extract<ModelEvent, { type: 'usage' }>): void {
-    this.costMicros += ev.costMicros;
-    const { input, output, cacheRead, cacheWrite } = ev;
-    this.usage = { type: 'usage', input, output, cacheRead, cacheWrite };
-  }
-}
-
-interface Step {
-  readonly run: StepRun;
-  readonly acc: Acc;
-}
+export type { Escalator, StepIo, StepPolicy, StepRun } from './step';
 
 const CONT_MAX = 4000;
-const GONE: Outcome = { kind: 'gone' };
 
-const written = async (run: StepRun, frame: SseFrame): Promise<Outcome | null> =>
-  (await run.io.write(frame)) ? null : GONE;
-
-async function writeAll(run: StepRun, frames: readonly SseFrame[]): Promise<Outcome | null> {
-  for (const f of frames) {
-    if ((await written(run, f)) !== null) return GONE;
+/** Breaker bookkeeping for one attempt's outcome (a cancellation or a gone client is no verdict). */
+function record(breaker: SlidingBreaker, out: Outcome, now: number): void {
+  if (out.kind === 'failed') {
+    if (tripsBreaker(out.error)) breaker.recordFailure(now);
+    else if (out.error.kind === 'cancelled') breaker.abandon();
+    else breaker.recordSuccess(); // the upstream answered; the request itself was refused
+    return;
   }
-  return null;
+  if (out.kind === 'gone') breaker.abandon();
+  else breaker.recordSuccess();
 }
 
-async function finishStep({ run, acc }: Step, finishReason: FinishReason): Promise<Outcome> {
-  const tail = await run.io.closing({ costMicros: acc.costMicros, emitted: acc.emitted, finishReason });
-  return (await writeAll(run, acc.usage === null ? tail : [acc.usage, ...tail])) ?? { kind: 'finished' };
-}
-
-async function onEvent(step: Step, ev: ModelEvent): Promise<Outcome | null> {
-  const { run, acc } = step;
-  switch (ev.type) {
-    case 'text_delta':
-      acc.text(ev.text);
-      return written(run, { type: 'delta', text: ev.text });
-    case 'tool_call_start':
-      acc.toolStart(ev.id, ev.name);
-      return null;
-    case 'tool_call_end':
-      return written(run, { type: 'tool_call', id: ev.id, name: acc.toolName(ev.id), args: ev.args });
-    case 'usage':
-      acc.addUsage(ev);
-      return null;
-    case 'finish':
-      return finishStep(step, ev.reason);
-    case 'error':
-      return { kind: 'failed', error: ev.error };
-    case 'start':
-    case 'tool_call_delta':
-    case 'reasoning_block':
-      return null;
-  }
-}
-
-async function streamLink(step: Step, link: ChainLink, req: ModelRequest): Promise<Outcome> {
-  const gone = await writeAll(step.run, await step.run.io.meta(link));
+/** The link's `meta`, then attempts with same-entry retries. @complexity O(attempts · stream) */
+async function tryLink(s: Step, link: ChainLink, req: ModelRequest): Promise<Outcome> {
+  const { run, acc } = s;
+  const { policy } = run;
+  const gone = await writeAll(run, await run.io.meta(link));
   if (gone !== null) return gone;
-  for await (const ev of link.provider.stream(link.model.modelKey, req, step.run.ctx)) {
-    const out = await onEvent(step, ev);
-    if (out !== null) return out;
+  const breaker = policy.breakers.get(link.model.modelKey);
+  const started = policy.nowMs();
+  for (let attempt = 0; ; attempt++) {
+    const before = acc.emitted.length;
+    const out = await streamAttempt(s, link, req);
+    record(breaker, out, policy.nowMs());
+    if (out.kind !== 'failed') return out;
+    const x = {
+      attempt,
+      spentMs: acc.retrySpentMs,
+      emitted: acc.emitted.length > before,
+      random: policy.random,
+    };
+    const delay = retryDelayMs(out.error, x);
+    if (delay === null || out.error.kind !== 'provider') return out;
+    if (policy.nowMs() - started + delay > policy.deadlineMs) return out;
+    run.log.info('provider.retry', {
+      providerId: out.error.providerId,
+      modelKey: link.model.modelKey,
+      attempt: attempt + 1,
+      delayMs: delay,
+    });
+    acc.retrySpentMs += delay;
+    await policy.sleep(delay);
+    if (!breaker.allow(policy.nowMs())) return out;
   }
-  // A provider that ends without a terminal event broke invariant 1: treat it as a dropped stream.
-  const error: ModelStreamError = {
-    kind: 'provider',
-    code: 'AdapterBug',
-    providerId: ProviderId.parse(link.model.provider),
-    modelKey: link.model.modelKey,
-    afterFirstToken: step.acc.emitted !== '',
-  };
-  return { kind: 'failed', error };
 }
 
-async function withContinuation(run: StepRun, acc: Acc): Promise<ModelRequest> {
-  if (acc.emitted === '') return run.request;
+async function withContinuation(run: StepRun, acc: Acc, base: ModelRequest): Promise<ModelRequest> {
+  if (acc.emitted === '') return base;
   const partialText = acc.emitted.slice(-CONT_MAX);
-  return { ...run.request, continuation: { partialText, contSig: await run.io.contSig(partialText) } };
+  return { ...base, continuation: { partialText, contSig: await run.io.contSig(partialText) } };
 }
 
 async function terminalError(run: StepRun, acc: Acc, error: ModelStreamError | null): Promise<void> {
@@ -153,28 +83,91 @@ async function terminalError(run: StepRun, acc: Acc, error: ModelStreamError | n
     await run.io.write({ ...base, code: error?.code ?? 'Unavailable' });
     return;
   }
-  const contSig = await run.io.contSig(acc.emitted.slice(-CONT_MAX));
+  const contSig = await run.io.droppedSig(acc.emitted.slice(-CONT_MAX));
   await run.io.write({ ...base, code: 'StreamDropped', partialChars: acc.emitted.length, contSig });
 }
 
-/** Runs one step across the chain. @complexity time O(chain · stream) space O(emitted text) */
+/** The walk over the chain: position, the request for the next entry, and the one refusal escalation. */
+class Walk {
+  chain: readonly ChainLink[];
+  base: ModelRequest;
+  req: ModelRequest;
+  from = 0;
+  triedAny = false;
+  escalated = false;
+  lastError: ModelStreamError | null = null;
+  failedOn: ChainLink | null = null;
+  readonly #s: Step;
+
+  constructor(s: Step) {
+    this.#s = s;
+    this.chain = s.run.chain;
+    this.base = s.run.request;
+    this.req = s.run.request;
+  }
+
+  /** The next admitted entry (breakers checked now), logging the fallback when it follows a failure. */
+  next(): ChainLink | null {
+    const { policy, log } = this.#s.run;
+    const now = policy.nowMs();
+    const allow = (i: number): boolean => {
+      const l = this.chain[i];
+      return l !== undefined && policy.breakers.get(l.model.modelKey).allow(now);
+    };
+    const i = nextAdmitted(this.chain.length, { from: this.from, triedAny: this.triedAny }, allow);
+    const link = i === null ? undefined : this.chain[i];
+    if (link === undefined || i === null) return null;
+    this.from = i + 1;
+    this.triedAny = true;
+    const code = this.lastError?.kind === 'provider' ? this.lastError.code : 'Unavailable';
+    const from = this.failedOn;
+    if (from !== null)
+      log.info('provider.fallback', { from: from.model.modelKey, to: link.model.modelKey, code });
+    this.failedOn = null;
+    return link;
+  }
+
+  /** After a refusal before any text: move to the sensitive chain once (SG-MODEL-039). */
+  escalate(): boolean {
+    if (this.escalated) return false;
+    const esc = this.#s.run.escalator.onRefusal();
+    if (esc === null) return false;
+    this.chain = esc.chain;
+    this.base = esc.request;
+    this.req = esc.request;
+    this.from = 0;
+    this.triedAny = false;
+    this.escalated = true;
+    return true;
+  }
+
+  /** A fallbackable failure on `link`: the next entry continues from the text already shown. */
+  async failed(link: ChainLink, error: ModelStreamError): Promise<boolean> {
+    this.lastError = error;
+    if (!isFallbackable(error)) return false;
+    this.failedOn = link;
+    this.req = await withContinuation(this.#s.run, this.#s.acc, this.base);
+    return true;
+  }
+}
+
+/** Runs one step across the chain. @complexity time O(chain · attempts · stream) space O(emitted text) */
 export async function runStep(run: StepRun): Promise<void> {
-  const acc = new Acc();
-  let req = run.request;
-  let lastError: ModelStreamError | null = null;
-  for (const [i, link] of run.chain.entries()) {
-    const out = await streamLink({ run, acc }, link, req);
+  const s = newStep(run);
+  const w = new Walk(s);
+  for (let link = w.next(); link !== null; link = w.next()) {
+    const out = await tryLink(s, link, w.req);
     if (out.kind === 'finished') return;
     if (out.kind === 'gone') {
       run.abort();
       return;
     }
-    lastError = out.error;
-    const next = run.chain[i + 1];
-    if (next === undefined || !isFallbackable(out.error)) break;
-    const code = out.error.kind === 'provider' ? out.error.code : 'Unavailable';
-    run.log.info('provider.fallback', { from: link.model.modelKey, to: next.model.modelKey, code });
-    req = await withContinuation(run, acc);
+    if (out.kind === 'refused') {
+      if (w.escalate()) continue;
+      await finishStep(s, 'refusal');
+      return;
+    }
+    if (!(await w.failed(link, out.error))) break;
   }
-  await terminalError(run, acc, lastError);
+  await terminalError(run, s.acc, w.lastError);
 }

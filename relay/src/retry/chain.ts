@@ -1,11 +1,12 @@
 /**
- * Relay-side chain resolution (owner W3; M0 subset of 06 §4.5 resolveChain). Pure. Filters the route's
- * effective chain by: relay locality, an enabled allowlist entry, a registered adapter, and consent
- * (a fallback never reaches a recipient the user has not consented to). Breakers, eval lock, the Same
- * Friend pin and capability `needs` land with W3.
+ * Relay-side chain resolution (owner W3; 06 §4.5 resolveChain; SPEC-004 SG-MODEL-042..044). Pure. Filters
+ * the route's configured chain (relay/config/chains.ts) by: relay locality, an enabled allowlist entry, a
+ * registered adapter, and consent (a fallback never reaches a recipient the user has not consented to,
+ * SPEC-004/P3). Breakers are applied by the executor at call time (they need the clock and claim a
+ * half-open probe). The eval lock, the Same Friend pin and capability `needs` are not built yet.
  */
+import { relayChain } from '../../config/chains';
 import {
-  effectiveChain,
   type ChainMode,
   type ModelKey,
   type ProviderKind,
@@ -26,21 +27,10 @@ export interface ChainInputs {
   readonly recipients: readonly RecipientId[];
 }
 
-/**
- * The relay picks chat.sensitive on its own evidence (06 §5.3 crisis rule 1); a device asking for it
- * without evidence is served as chat.everyday.
- * @complexity time O(1)
- */
-export function servedRoute(requested: RouteName, crisisEvidence: boolean): RouteName {
-  if (crisisEvidence && requested.startsWith('chat.')) return 'chat.sensitive';
-  if (requested === 'chat.sensitive' && !crisisEvidence) return 'chat.everyday';
-  return requested;
-}
-
-/** @complexity time O(k·m) for k ≤ 5 chain entries and m allowlist entries */
+/** @complexity time O(k + m) for k ≤ 5 chain entries and m allowlist entries (one Map build) */
 export function resolveRelayChain(route: RouteName, x: ChainInputs): readonly ChainLink[] {
   const byKey = new Map<ModelKey, ProviderModel>(x.models.map((m) => [m.modelKey, m]));
-  return effectiveChain(route, x.mode).flatMap((entry): ChainLink[] => {
+  return relayChain(route, x.mode).flatMap((entry): ChainLink[] => {
     if (entry.locality !== 'relay') return [];
     const model = byKey.get(entry.modelKey);
     const provider = model === undefined ? undefined : x.providers.get(model.provider);
