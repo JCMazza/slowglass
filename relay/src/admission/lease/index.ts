@@ -1,7 +1,8 @@
 /**
  * Turn leases and receipts (06 §5.3; owner W5, M0 stub by O). `admit` reserves for the whole tool loop and
- * the relay returns a lease in the `meta` frame; steps 2..n carry it and skip the DO (0 DO calls).
- * Receipts carry refunds only and are applied by the next admit (W5).
+ * the relay returns a lease in the `meta` frame; steps 2..n carry it and skip every limit. The InstallDO
+ * claims each such step once (SG-LIMIT-028). A receipt is the relay's signed statement of what a step
+ * held and cost; the relay settles the cost itself and never waits for the device to return it.
  */
 import * as z from 'zod';
 import { err, type Result, type ValidationError } from '@slowglass/core';
@@ -26,6 +27,11 @@ export const LeasePayload = z.strictObject({
    * steps that make no DO call (SG-LIMIT-023). Signed with the lease, so a device cannot set it.
    */
   crisis: z.literal(true).optional(),
+  /**
+   * The turn was admitted past its session's allowance: every step's model request carries the
+   * `session_wind_down` note (SG-LIMIT-006). Signed with the lease, so a device cannot clear it.
+   */
+  windDown: z.literal(true).optional(),
 });
 export type LeasePayload = z.infer<typeof LeasePayload>;
 
@@ -80,10 +86,13 @@ export async function checkLease(
  * this a step-n lease could be replayed for its whole 120 s life, each replay a model call and a fresh
  * next-step lease, with no DO call to notice.
  *
- * Scope: one isolate. It costs no DO call (SG-LIMIT-003) and is not shared between isolates or colos, so
- * it bounds replay rather than proving single use everywhere; the durable check is W5-S1b settlement.
+ * Scope: one isolate. It is not shared between isolates or colos, so it is not the proof of single use:
+ * that is the InstallDO's claim (SG-LIMIT-028). This set refuses a replay the isolate has already seen
+ * without a DO call, and it is the only record for a degraded crisis step whose DO is unreachable.
  */
 export interface SpentLeases {
+  /** Whether `key` is already recorded. Records nothing. */
+  has(key: string): boolean;
   /**
    * Records `key` as served. False when it was already recorded: the caller refuses the step. Check and
    * record are one synchronous call, so parallel requests in an isolate cannot both pass.
@@ -106,6 +115,7 @@ export const spentKey = (p: Pick<LeasePayload, 'iid' | 'turnId' | 'step'>): stri
 export function createSpentLeases(capacity: number = SPENT_LEASES_CAPACITY): SpentLeases {
   const seen = new Set<string>();
   return {
+    has: (key) => seen.has(key),
     spend(key) {
       if (seen.has(key)) return false;
       if (seen.size >= capacity) {

@@ -52,7 +52,7 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 - SG-RELAY-015 (unwanted) If a continuation arrives without a valid signature, then the relay shall reject it as `InvalidRequest`.
 - SG-RELAY-016 (unwanted) If the same `(clientTurnId, step 1)` arrives twice, then the relay shall not run the model a second time.
 - SG-RELAY-017 (unwanted) If a step after the first arrives without a valid lease, then the relay shall reject it.
-- SG-RELAY-018 (event) When a step after the first carries a valid lease, the relay shall serve it without a Durable Object call.
+- SG-RELAY-018 (event) When a step after the first carries a valid lease, the relay shall serve it after one `InstallDO.claim` call and without reading any limit (SPEC-006 SG-LIMIT-003, SG-LIMIT-028).
 - SG-RELAY-019 (unwanted) If the Worker runs without `ENVIRONMENT` set, or in production with `LLM_MODE` other than `prod` or without the HMAC secret, then the relay shall refuse every request with `{kind, code}` and no stream.
 
 ### 3.1 Persona and prompt-cache layout (W3-S1; 06 §4.4, §5.6)
@@ -85,7 +85,7 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 - SG-RELAY-037 (ubiquitous) The relay provider shall send the install token as an `Authorization: Bearer` header on every request and make no network call while it holds no token.
 - SG-RELAY-038 (optional) Where `ENVIRONMENT` is `dev` and the request host is `localhost`, `127.0.0.1` or `[::1]`, the relay shall mint a probation install token on `POST /v1/dev/install-token`.
 - SG-RELAY-039 (unwanted) If `POST /v1/dev/install-token` arrives when `ENVIRONMENT` is not `dev` or the request host is not a loopback address, then the relay shall answer 404.
-- SG-RELAY-040 (unwanted) If a step after the first arrives on a lease the relay isolate has already served, then the relay shall answer HTTP 409 with `provider/DuplicateTurn` as `{kind, code}` only and open no stream.
+- SG-RELAY-040 (unwanted) If a step after the first arrives on a lease that has already been served, on this relay isolate or any other, then the relay shall answer HTTP 409 with `provider/DuplicateTurn` as `{kind, code}` only and open no stream.
 - SG-RELAY-041 (ubiquitous) The relay shall sign every continuation of an escalated turn over the turn id with a fixed escalation suffix, and every other continuation over the turn id alone.
 - SG-RELAY-042 (event) When a continuation's signature verifies as escalated, the relay shall serve the continued or restarted turn on `chat.sensitive`, even in an isolate that has never seen its session.
 - SG-RELAY-043 (unwanted) If a continuation carries a signature issued for the other escalation state or another turn, then the relay shall not read it as the state it claims.
@@ -109,7 +109,7 @@ Notes on SG-RELAY-041..043 (W3-S2). The signature input is `turnId ‖ "#sensiti
 | Body over cap, bad JSON, schema mismatch | validation / Malformed or SchemaMismatch (paths only) | none | `errors.validation.generic` (a bug) | `error{validation,…}` |
 | Disallowed role, unsigned continuation, raw model ID | provider / InvalidRequest | none | letter-later | `error{provider,InvalidRequest}` |
 | Missing, forged, misbound or wrong-step lease on step > 1 | validation / SchemaMismatch (HTTP 400) | none | CHAT-05 | `error{validation,…}` |
-| Replayed `(clientTurnId, step 1)`, or a later step whose lease this isolate already served (SG-RELAY-040) | provider / DuplicateTurn (HTTP 409, no stream) | the relay provider restarts once under a fresh `clientTurnId` | none while restarting; then CHAT-08 | none (expected flow) |
+| Replayed `(clientTurnId, step 1)`, or a later step whose lease was already served (SG-RELAY-040) | provider / DuplicateTurn (HTTP 409, no stream) | the relay provider restarts once under a fresh `clientTurnId` | none while restarting; then CHAT-08 | none (expected flow) |
 | Expired or spent lease on step > 1 | provider / LeaseExpired (HTTP 409, no stream) | the relay provider restarts once at step 1, carrying the continuation with `restartOf` | none while restarting; then CHAT-03 (partial shown) or CHAT-08 | none (expected flow) |
 | Install token missing, forged or expired | network / AttestationFailed or TokenExpired (HTTP 401, SPEC-006) | device re-registers or refreshes (W5-S1b) | none (ATT-01, ATT-02) | none |
 | One message over 64,000 characters of text | validation / SchemaMismatch, path `messages` | none; the composer caps letters far below this (SG-ERR-033) | CHAT-05 (CHAT-06 from the composer) | `error{validation,…}` |
@@ -145,6 +145,6 @@ W3-S2 (fallback, breakers, escalation and the output-side check): numbers in SPE
 - The persona stub (0.2.0) is shorter than the 512-token minimum cacheable prefix on Haiku/Sonnet 5.5, so breakpoint 1 will not cache until the reviewed persona (PR #4) lands. `cache_read_input_tokens > 0` on turn 2 against dev (06 §5.6) is unverified: no paid call before "ready".
 - The ModelEvent union has no `safety` event, so the device provider reports relay-only frames through an injected observer (SG-RELAY-026). A port event is proposed to O.
 - Consented recipients come from the `ConsentToken` keys; no minter exists yet (packages/privacy), so device tests cover only the empty list.
-- Partly closed: a step ≥ 2 lease is served once per relay isolate (SG-RELAY-040, SPEC-006 SG-LIMIT-025). Open (O/W5-S1b): a replay that reaches another isolate inside the 120 s window is still served; the durable fix is in SPEC-006 §7.
+- Closed (W5-S1b): a step ≥ 2 lease is served once across isolates (SG-RELAY-040, SPEC-006 SG-LIMIT-028), at the cost of one InstallDO call before the first byte of a later step (SPEC-006 §3.1, §6).
 - Open (O/W4): the device provider reports a 401 as `provider/Auth`. The silent refresh-and-retry of ATT-02 needs the token issuers (`/v1/register`, `/v1/refresh`, W5-S1b) and the composition-root wiring of `installToken` and `newTurnId`.
 - Open (O): after the one restart is spent, a turn whose restarted step 1 also loses its `meta` ends with `DuplicateTurn` (CHAT-08, "Send again" starts a new turn). SG-NET-032's replay removes this case.

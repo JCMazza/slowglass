@@ -7,7 +7,7 @@
 import type * as z from 'zod';
 import { err, parseJsonAt, type Result, type ValidationError } from '@slowglass/core';
 
-export type TokenDomain = 'lease' | 'receipt' | 'cont' | 'install';
+export type TokenDomain = 'lease' | 'receipt' | 'cont' | 'install' | 'challenge';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -87,6 +87,22 @@ export async function verifyToken<S extends z.ZodType>(
   const good = await crypto.subtle.verify('HMAC', await hmacKey(secret), sig, data);
   if (!good) return err(invalidToken);
   return parseJsonAt(schema, dec.decode(body), 'worker-request');
+}
+
+/**
+ * A keyed, truncated hash of the caller's network address for the registration window (SPEC-006
+ * SG-LIMIT-030): HMAC-SHA-256 under its own domain tag, 16 bytes as hex. `scope` (the UTC day) is mixed in,
+ * so the same address gives unrelated keys on different days. One-way without the relay key; the address
+ * itself is never stored or logged.
+ * @complexity time O(1) space O(1)
+ */
+export async function addressKey(secret: string, scope: string, address: string): Promise<string> {
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    await hmacKey(secret),
+    enc.encode(`regip:${scope}:${address}`),
+  );
+  return Array.from(new Uint8Array(sig).subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** contSig = HMAC(k, turnId ‖ sha256(partialText)) (06 §4.2), 43 base64url chars. */

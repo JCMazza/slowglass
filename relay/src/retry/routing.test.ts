@@ -15,6 +15,7 @@ import { createSpentLeases } from '../admission/index';
 import { parseEnv, type Env } from '../core/env';
 import { handleTurn, type TurnDeps } from '../routes/turn';
 import { CLOSING_LINES } from '../safety/output-lines';
+import { fakeInstall } from '../testing/install';
 import { devAuthorization, turnBody, uuid7 } from '../testing/requests';
 import { createSessionEscalations, resolveRelayChain, signContinuation, verifyContinuation } from './index';
 
@@ -47,8 +48,7 @@ function direct(over: Partial<TurnDeps> = {}) {
     providers: new Map([[ProviderKind.parse('fixture'), createFixtureProvider()]]),
     log: createTestLogger(createMemorySink(), clock),
     clock,
-    admit: async () =>
-      Promise.resolve({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+    ...fakeInstall(),
     spent: createSpentLeases(),
     l2: { timeoutMs: 50 },
     breakers: new BreakerBook(),

@@ -3,7 +3,7 @@
  *
  * The device sends `Authorization: Bearer <token>` on every /v1/turn request. The token is a relay-minted
  * HMAC token (relay/src/core/tokens.ts format) over `{v, aud, iid, tier, iat, exp}`; it lives 24 h and
- * `/v1/refresh` (W5-S1b) renews it. Verification is O(token), 0 DO calls.
+ * `/v1/refresh` renews it. Verification is O(token), 0 DO calls.
  *
  * Domain separation: install tokens are signed under the `install` token domain, so a lease, receipt or
  * contSig can never verify as an install token, nor the reverse.
@@ -16,8 +16,9 @@
  * it are accepted only when ENVIRONMENT is `dev` (SG-LIMIT-020); `mintDevInstallToken` refuses elsewhere.
  */
 import * as z from 'zod';
-import { INSTALL_TOKEN_SCHEME, InstallId } from '@slowglass/contracts';
+import { INSTALL_TOKEN_SCHEME, InstallId, InstallTier } from '@slowglass/contracts';
 import { err, ok, type NetworkError, type PlatformError, type Result } from '@slowglass/core';
+import { RELAY_LIMITS } from '../../../config/limits';
 import { DEV_HMAC_KEY, type RelayConfig } from '../../core/env';
 import { mintToken, verifyToken } from '../../core/tokens';
 
@@ -25,10 +26,9 @@ import { mintToken, verifyToken } from '../../core/tokens';
 export { INSTALL_TOKEN_HEADER } from '@slowglass/contracts';
 
 /** Session token lifetime (06 §5.1: 24 h). */
-export const INSTALL_TOKEN_TTL_MS = 24 * 3_600_000;
+export const INSTALL_TOKEN_TTL_MS = RELAY_LIMITS.token.ttlMs;
 
-export const InstallTier = z.enum(['probation', 'free', 'member']);
-export type InstallTier = z.infer<typeof InstallTier>;
+export { InstallTier };
 
 export const InstallTokenPayload = z.strictObject({
   v: z.literal(1),
@@ -66,7 +66,7 @@ const notAttested: NetworkError = { kind: 'network', code: 'AttestationFailed', 
 /** A genuine token past its lifetime: the device refreshes silently (ATT-02). */
 export const TOKEN_EXPIRED: NetworkError = { kind: 'network', code: 'TokenExpired', status: 401 };
 
-/** Signs an install token. Used by /v1/register and /v1/refresh (W5-S1b), the dev path and tests. */
+/** Signs an install token. Used by /v1/register, /v1/refresh, the dev path and tests. */
 export function mintInstallToken(
   cfg: TokenCfg,
   p: { readonly iid: InstallId; readonly tier: InstallTier; readonly nowMs: number; readonly ttlMs?: number },
@@ -123,6 +123,13 @@ export async function verifyInstallToken(
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
+ * A new anonymous install id: 32 bytes from the platform CSPRNG, as 64 hex characters. It is derived from
+ * nothing about the person or the phone. (From build #2 it is SHA-256 of the attested public key.)
+ * @complexity time O(1) space O(1)
+ */
+export const newInstallId = (): InstallId => InstallId.parse(hex(crypto.getRandomValues(new Uint8Array(32))));
+
+/**
  * Dev path (SG-LIMIT-020): a fresh probation install and its token, only when ENVIRONMENT is `dev`.
  * Route: `POST /v1/dev/install-token` in relay/src/index.ts, which also requires a loopback host
  * (SPEC-005 SG-RELAY-038).
@@ -133,6 +140,6 @@ export async function mintDevInstallToken(
   nowMs: number,
 ): Promise<Result<{ readonly iid: InstallId; readonly token: string }, PlatformError>> {
   if (cfg.environment !== 'dev') return err({ kind: 'platform', code: 'NotSupported' });
-  const iid = InstallId.parse(hex(crypto.getRandomValues(new Uint8Array(32))));
+  const iid = newInstallId();
   return ok({ iid, token: await mintInstallToken(cfg, { iid, tier: 'probation', nowMs }) });
 }

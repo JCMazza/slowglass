@@ -20,6 +20,7 @@ import { createSpentLeases, mintLease } from '../admission/index';
 import worker from '../index';
 import { parseEnv, type Env } from '../core/env';
 import { handleTurn } from './turn';
+import { fakeInstall } from '../testing/install';
 import { devAuthorization, freshIid, SESSION, turnBody, uuid7 } from '../testing/requests';
 
 // cloudflare:workers types `env` as the generated Cloudflare.Env; the relay declares its own Env.
@@ -97,7 +98,14 @@ describe('POST /v1/turn (fixture mode)', () => {
 
   test('SG-LIMIT-001 SG-LIMIT-013 SPEC-006/P8 admission writes exactly one row (rowsWritten == 1) and dedupes (turnId, step)', async () => {
     const stub = fixtureEnv.INSTALL.getByName(freshIid());
-    const req = { turnId: uuid7(), step: 1, sessionId: SESSION, crisisEvidence: false, nowMs: 1 };
+    const req = {
+      turnId: uuid7(),
+      sessionId: SESSION,
+      crisisEvidence: false,
+      estMicros: 0,
+      tier: 'probation' as const,
+      nowMs: 1,
+    };
     const first = await stub.admit(req);
     expect(first).toMatchObject({ ok: true, rowsWritten: 1 });
     expect(await stub.admit(req)).toEqual({ ok: false, code: 'duplicate' });
@@ -229,9 +237,10 @@ describe('POST /v1/turn: the install token (W5 gate, end to end)', () => {
     // The DO named by the token's install id holds the turn: admitting it there again is a duplicate.
     const again = await fixtureEnv.INSTALL.getByName(iid).admit({
       turnId: String(body['clientTurnId']),
-      step: 1,
       sessionId: SESSION,
       crisisEvidence: false,
+      estMicros: 0,
+      tier: 'probation',
       nowMs: Date.now(),
     });
     expect(again).toEqual({ ok: false, code: 'duplicate' });
@@ -244,7 +253,7 @@ describe('POST /v1/turn: the install token (W5 gate, end to end)', () => {
     expect((await post({ ...body, step: 2, lease: meta.lease }, { auth })).status).toBe(200);
   });
 
-  test('SG-RELAY-018 SG-LIMIT-003 step 2 runs on the lease from step 1; a forged or wrong-step lease is a validation error', async () => {
+  test('SG-RELAY-018 SG-LIMIT-003 SG-LIMIT-028 step 2 runs on the lease from step 1; a forged or wrong-step lease is a validation error', async () => {
     const auth = await install();
     const body = turnBody();
     const meta = await metaOf(await post(body, { auth }));
@@ -453,14 +462,7 @@ describe('POST /v1/turn, handled directly with injected dependencies', () => {
         log: createTestLogger(createMemorySink(), clock),
         clock,
         spent: createSpentLeases(),
-        admit: async () =>
-          Promise.resolve({
-            ok: true,
-            seq: 3,
-            tier: 'probation',
-            crisisUntil: clock.now() + 3_600_000,
-            rowsWritten: 1,
-          }),
+        ...fakeInstall({ seq: 3, crisisUntil: clock.now() + 3_600_000 }),
       },
       exec,
     );
@@ -496,7 +498,7 @@ describe('POST /v1/turn, handled directly with injected dependencies', () => {
         log: createTestLogger(sink, clock),
         clock,
         spent: createSpentLeases(),
-        admit: async () => ({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+        ...fakeInstall(),
       },
       exec,
     );

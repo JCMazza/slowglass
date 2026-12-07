@@ -1,12 +1,12 @@
 /**
- * The /v1/turn admission gate against the real InstallDO (workerd, SQLite-backed): SPEC-006 W5-S1a.
+ * The /v1/turn admission gate against the real InstallDO (workerd, SQLite-backed): SPEC-006.
  * Every install id is fresh per test, so Durable Object state never leaks between tests.
  */
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { InstallId } from '@slowglass/contracts';
 import { DEV_HMAC_KEY, type Env, type RelayConfig } from '../core/env';
-import type { AdmitRequest, AdmitResult } from '../do/install';
+import type { AdmitRequest, AdmitResult, ClaimRequest, ClaimResult } from '../do/install';
 import { uuid7, SESSION } from '../testing/requests';
 import { admitStep, type AdmissionDeps, type StepInput } from './admit';
 import { checkLease, createSpentLeases, mintLease } from './lease/index';
@@ -28,19 +28,53 @@ const freshIid = (): InstallId =>
     Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join(''),
   );
 
-/** Real InstallDO admits, with a call log (names only) to prove which DO was used and how often. */
-function realDo(): AdmissionDeps & { readonly calls: string[] } {
+/**
+ * The real InstallDO, with call logs (names only) to prove which DO was used and how often: `calls` for
+ * admits (step 1), `claims` for later steps. Each call of `realDo()` has its own spent set, as a separate
+ * relay isolate would.
+ */
+function realDo(): AdmissionDeps & { readonly calls: string[]; readonly claims: string[] } {
   const calls: string[] = [];
+  const claims: string[] = [];
   return {
     cfg,
     calls,
+    claims,
     spent: createSpentLeases(),
     admit: (name: string, req: AdmitRequest): Promise<AdmitResult> => {
       calls.push(name);
       return baseEnv.INSTALL.getByName(name).admit(req);
     },
+    claim: (name: string, req: ClaimRequest): Promise<ClaimResult> => {
+      claims.push(name);
+      return baseEnv.INSTALL.getByName(name).claim(req);
+    },
   };
 }
+
+/** An InstallDO that cannot be reached, for either call. */
+const downDo = (calls: string[] = []): AdmissionDeps => ({
+  cfg,
+  spent: createSpentLeases(),
+  admit: (name) => {
+    calls.push(name);
+    return Promise.reject(new Error('do unavailable'));
+  },
+  claim: (name) => {
+    calls.push(name);
+    return Promise.reject(new Error('do unavailable'));
+  },
+});
+
+const admitReq = (over: Partial<AdmitRequest> = {}): AdmitRequest => ({
+  turnId: uuid7(),
+  sessionId: SESSION,
+  crisisEvidence: false,
+  estMicros: 0,
+  tier: 'probation',
+  nowMs: NOW,
+  ...over,
+});
 
 async function tokenFor(
   iid: InstallId,
@@ -63,13 +97,7 @@ const step1 = (authorization: string | null, over: Partial<StepInput> = {}): Ste
 // The first DO call in a file loads the Worker's main module (all adapters) cold; under a parallel run that
 // alone can pass the 5 s test timeout. turn.test.ts pays the same cost at import time.
 beforeAll(async () => {
-  await baseEnv.INSTALL.getByName(freshIid()).admit({
-    turnId: uuid7(),
-    step: 1,
-    sessionId: SESSION,
-    crisisEvidence: false,
-    nowMs: NOW,
-  });
+  await baseEnv.INSTALL.getByName(freshIid()).admit(admitReq());
 }, 60_000);
 
 describe('admitStep, step 1 (InstallDO.admit)', () => {
@@ -103,13 +131,9 @@ describe('admitStep, step 1 (InstallDO.admit)', () => {
     expect((await admitStep(deps, input)).ok).toBe(true);
     expect(deps.calls).toEqual([iid]);
     // That DO now holds the turn: admitting it again there directly is a duplicate.
-    const again = await baseEnv.INSTALL.getByName(iid).admit({
-      turnId: input.turnId,
-      step: 1,
-      sessionId: input.sessionId,
-      crisisEvidence: false,
-      nowMs: NOW,
-    });
+    const again = await baseEnv.INSTALL.getByName(iid).admit(
+      admitReq({ turnId: input.turnId, sessionId: input.sessionId }),
+    );
     expect(again).toEqual({ ok: false, code: 'duplicate' });
   });
 
@@ -207,7 +231,7 @@ describe('admitStep, crisis turns', () => {
     expect(after).toMatchObject({ ok: true, value: { crisis: false } });
   });
 
-  test('SG-LIMIT-023 SG-LIMIT-003 a turn admitted on a live crisisUntil stays crisis-evidenced on later steps (no DO call)', async () => {
+  test('SG-LIMIT-023 SG-LIMIT-003 a turn admitted on a live crisisUntil stays crisis-evidenced on later steps (the lease carries it)', async () => {
     const deps = realDo();
     const iid = freshIid();
     const auth = await tokenFor(iid, { ttlMs: 100 * HOUR });
@@ -223,6 +247,7 @@ describe('admitStep, crisis turns', () => {
     const r3 = await admitStep(deps, { ...first, step: 3, lease: r2.value.nextLease });
     expect(r3).toMatchObject({ ok: true, value: { crisis: true } });
     expect(deps.calls).toEqual([iid, iid]);
+    expect(deps.claims).toEqual([iid, iid]);
     // An ordinary turn's lease does not carry crisis, so its later steps are not crisis-evidenced.
     const plain = realDo();
     const other = step1(await tokenFor(freshIid()));
@@ -235,14 +260,7 @@ describe('admitStep, crisis turns', () => {
 
   test('SG-LIMIT-022 SG-LIMIT-014 when the InstallDO is unreachable a crisis turn is still admitted; an ordinary one is not', async () => {
     const calls: string[] = [];
-    const down: AdmissionDeps = {
-      cfg,
-      spent: createSpentLeases(),
-      admit: (name) => {
-        calls.push(name);
-        return Promise.reject(new Error('do unavailable'));
-      },
-    };
+    const down = downDo(calls);
     const auth = await tokenFor(freshIid());
     const crisis = await admitStep(down, step1(auth, { crisisEvidence: true }));
     if (!crisis.ok) throw new Error('crisis turn refused');
@@ -337,18 +355,13 @@ describe('admitStep, crisis turns on an expired token (O decision)', () => {
   });
 
   test('SG-LIMIT-024 SG-LIMIT-022 an expired token and an unreachable InstallDO together still admit a crisis turn', async () => {
-    const down: AdmissionDeps = {
-      cfg,
-      spent: createSpentLeases(),
-      admit: () => Promise.reject(new Error('do unavailable')),
-    };
-    const r = await admitStep(down, step1(await expiredFor(freshIid()), { crisisEvidence: true }));
+    const r = await admitStep(downDo(), step1(await expiredFor(freshIid()), { crisisEvidence: true }));
     expect(r).toMatchObject({ ok: true, value: { crisis: true, degraded: true, grant: { seq: 0 } } });
   });
 });
 
-describe('admitStep, later steps (lease, 0 DO calls)', () => {
-  test('SG-LIMIT-003 SG-LIMIT-016 step 2 rides the lease with a valid token and makes no DO call', async () => {
+describe('admitStep, later steps (lease, one claim)', () => {
+  test('SG-LIMIT-003 SG-LIMIT-016 SG-LIMIT-028 step 2 rides the lease with a valid token: one claim, its own seq', async () => {
     const deps = realDo();
     const iid = freshIid();
     const auth = await tokenFor(iid);
@@ -356,8 +369,9 @@ describe('admitStep, later steps (lease, 0 DO calls)', () => {
     const r1 = await admitStep(deps, first);
     if (!r1.ok) throw new Error('not admitted');
     const r2 = await admitStep(deps, { ...first, step: 2, lease: r1.value.nextLease, nowMs: NOW + 1_000 });
-    expect(r2).toMatchObject({ ok: true, value: { grant: { iid, seq: 1, stepsLeft: 2 }, degraded: false } });
+    expect(r2).toMatchObject({ ok: true, value: { grant: { iid, seq: 2, stepsLeft: 2 }, degraded: false } });
     expect(deps.calls).toEqual([iid]);
+    expect(deps.claims).toEqual([iid]);
   });
 
   test('SG-LIMIT-021 SG-LIMIT-017 a lease used by another install, or without a token, is refused', async () => {
@@ -380,6 +394,8 @@ describe('admitStep, later steps (lease, 0 DO calls)', () => {
       error: { kind: 'validation', paths: ['lease'] },
     });
     expect(deps.calls).toEqual([a]);
+    // A lease that fails its checks never reaches the InstallDO.
+    expect(deps.claims).toEqual([]);
   });
 });
 

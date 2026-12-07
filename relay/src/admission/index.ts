@@ -1,8 +1,31 @@
 /**
  * Relay admission, public surface (06 §5.3; SPEC-006; owner W5). Routes import from here:
- * `admitStep` gates every /v1/turn step; token helpers serve /v1/register, /v1/refresh (W5-S1b) and the
- * dev path; lease helpers sign and check per-step leases.
+ * `admitStep` gates every /v1/turn step; token helpers serve /v1/register, /v1/refresh and the dev path;
+ * lease helpers sign and check per-step leases; the settle helpers meter a step and settle it afterwards.
  */
+export { mintChallenge, verifyAttestation, verifyChallenge, type AttestationVerdict } from './attest/index';
+export {
+  estimateStepMicros,
+  type AdmitRequest,
+  type AdmitResult,
+  type ClaimRequest,
+  type ClaimResult,
+  type SafetyLevel,
+  type SettleRequest,
+  type SettleResult,
+} from './bucket/index';
+export {
+  chargedMicros,
+  gateRefusal,
+  l2CostMicros,
+  metered,
+  settleServedStep,
+  stepCostMicros,
+  UsageMeter,
+  withWindDown,
+  type ServedStep,
+  type SettleDeps,
+} from './settle';
 export {
   admitInstall,
   admitStep,
@@ -30,6 +53,7 @@ export {
   InstallTokenPayload,
   mintDevInstallToken,
   mintInstallToken,
+  newInstallId,
   readInstallToken,
   relayAudience,
   TOKEN_EXPIRED,

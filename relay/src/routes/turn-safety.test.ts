@@ -19,6 +19,7 @@ import { createFixtureProvider } from '../adapters/llm/fixture/index';
 import { createSpentLeases } from '../admission/index';
 import { parseEnv, type Env } from '../core/env';
 import { handleTurn, type TurnDeps } from './turn';
+import { fakeInstall } from '../testing/install';
 import { devAuthorization, turnBody } from '../testing/requests';
 
 const fixtureEnv: Env = { ...(env as unknown as Env), LLM_MODE: 'fixture' };
@@ -165,8 +166,7 @@ async function direct(provider: ModelProvider, kind: ProviderKind): Promise<Dire
     providers: new Map([[kind, provider]]),
     log: createTestLogger(sink, clock),
     clock,
-    admit: async () =>
-      Promise.resolve({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+    ...fakeInstall(),
     spent: createSpentLeases(),
     l2: { timeoutMs: 50 },
   };
