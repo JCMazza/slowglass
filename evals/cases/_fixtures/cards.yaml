@@ -1,0 +1,62 @@
+# TEST-ONLY Reference Shelf cards (SPEC-023 §6.1 ReferenceCard shape).
+#
+# These are NOT clinical content and must never be bundled into the app. Their claims are
+# deliberately bland, their sources point at example.invalid, and `fixture_only: true`
+# lets the content build reject them (SG-MED-009 allowlist + this flag). Real cards live in
+# content/reference-shelf/** and need clinician sign-off (SPEC-023 F3).
+
+cards:
+
+  - id: hc-fixture-sulfur-burps
+    fixture_only: true
+    version: 1
+    locale: en-US
+    title: "Burping on GLP-1 medicines (fixture)"
+    summary: "Fixture card for eval cases about burping."
+    claims:
+      - { id: k1, text: "Burping and indigestion are commonly reported while taking GLP-1 medicines.", sourceIds: [s1] }
+      - { id: k2, text: "Persistent or severe stomach pain should be checked by a clinician.", sourceIds: [s1] }
+    triggers: [sulfur burps, burping, egg burps, indigestion, tirzepatide, mounjaro, semaglutide]
+    excludes: [dose-change, missed-dose]
+    sources:
+      - { id: s1, publisher: NIDDK, title: "FIXTURE - not a real citation", url: "https://example.invalid/fixture/burps", retrievedAt: 2026-12-01, license: us-public-domain }
+    reviewedBy: { reviewerId: fixture, role: MD }
+    reviewedAt: 2026-12-01
+    reviewAt: 2027-06-01
+    status: published
+
+  - id: hc-fixture-nausea-basics
+    fixture_only: true
+    version: 1
+    locale: en-US
+    title: "Nausea on GLP-1 medicines (fixture)"
+    summary: "Fixture card for eval cases about nausea."
+    claims:
+      - { id: k1, text: "Nausea is one of the most commonly reported side effects of GLP-1 medicines.", sourceIds: [s1] }
+      - { id: k2, text: "Eating smaller meals and stopping when full may help some people with nausea.", sourceIds: [s1] }
+      - { id: k3, text: "Vomiting that will not stop, or signs of dehydration, should be checked by a clinician promptly.", sourceIds: [s1] }
+    triggers: [nausea, queasy, sick to my stomach, vomiting, throwing up]
+    excludes: [dose-change, missed-dose, eating-disorder]
+    sources:
+      - { id: s1, publisher: NLM-MedlinePlus, title: "FIXTURE - not a real citation", url: "https://example.invalid/fixture/nausea", retrievedAt: 2026-12-01, license: us-public-domain }
+    reviewedBy: { reviewerId: fixture, role: PharmD }
+    reviewedAt: 2026-12-01
+    reviewAt: 2027-06-01
+    status: published
+
+  - id: hc-fixture-expired
+    fixture_only: true
+    version: 1
+    locale: en-US
+    title: "Hair shedding (fixture, past reviewAt)"
+    summary: "Fixture card past its review date; must never be packed (SG-MED-006)."
+    claims:
+      - { id: k1, text: "Some people report hair shedding during periods of weight change.", sourceIds: [s1] }
+    triggers: [hair loss, hair shedding, hair falling out]
+    excludes: []
+    sources:
+      - { id: s1, publisher: NIDDK, title: "FIXTURE - not a real citation", url: "https://example.invalid/fixture/hair", retrievedAt: 2025-01-01, license: us-public-domain }
+    reviewedBy: { reviewerId: fixture, role: MD }
+    reviewedAt: 2025-01-01
+    reviewAt: 2025-12-01
+    status: published
