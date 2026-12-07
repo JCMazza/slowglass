@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "readOnly": true,
+  "type": "object",
+  "properties": {
+    "reason": {
+      "type": "string",
+      "enum": [
+        "harmful",
+        "inaccurate",
+        "inappropriate",
+        "medical-advice",
+        "other"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "excerpt": {
+      "readOnly": true,
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "readOnly": true,
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "personaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "appVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "anonProof": {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "platform": {
+          "type": "string",
+          "enum": [
+            "ios-devicecheck",
+            "android-play-integrity"
+          ]
+        },
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 16384
+        }
+      },
+      "required": [
+        "platform",
+        "token"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "reason",
+    "excerpt",
+    "personaVersion",
+    "appVersion"
+  ],
+  "additionalProperties": false
+}

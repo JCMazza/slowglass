@@ -1,0 +1,346 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "meta"
+        },
+        "turnId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "servedBy": {
+          "readOnly": true,
+          "type": "object",
+          "properties": {
+            "modelKey": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+            },
+            "serverFallback": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "modelKey",
+            "serverFallback"
+          ],
+          "additionalProperties": false
+        },
+        "lease": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,1024}$"
+        },
+        "stepsLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        }
+      },
+      "required": [
+        "type",
+        "turnId",
+        "step",
+        "servedBy",
+        "lease",
+        "stepsLeft"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "mood"
+        },
+        "mood": {
+          "type": "string",
+          "enum": [
+            "calm",
+            "warm",
+            "wry",
+            "thoughtful",
+            "concerned",
+            "sleepy"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "mood"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "delta"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "type",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_call"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "args": {}
+      },
+      "required": [
+        "type",
+        "id",
+        "name",
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "safety"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "none",
+            "concern",
+            "crisis"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "relay-l0",
+            "relay-l2",
+            "output-check"
+          ]
+        },
+        "showCrisisCard": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "level",
+        "source",
+        "showCrisisCard"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "replace"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "refusal",
+            "output-safety"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 8192
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "quota"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "receipt": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,1024}$"
+        },
+        "ink": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "receipt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "usage"
+        },
+        "input": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cacheRead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cacheWrite": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "input",
+        "output",
+        "cacheRead",
+        "cacheWrite"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "done"
+        },
+        "finishReason": {
+          "type": "string",
+          "enum": [
+            "stop",
+            "length",
+            "tool_calls",
+            "refusal",
+            "content_filter",
+            "other"
+          ]
+        },
+        "contSig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,128}$"
+        }
+      },
+      "required": [
+        "type",
+        "finishReason",
+        "contSig"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "readOnly": true,
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "error"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "validation",
+            "network",
+            "provider",
+            "consent",
+            "safety",
+            "domain"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,40}$"
+        },
+        "afterFirstToken": {
+          "type": "boolean"
+        },
+        "retryAfterMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "partialChars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "contSig": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,128}$"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "code",
+        "afterFirstToken"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

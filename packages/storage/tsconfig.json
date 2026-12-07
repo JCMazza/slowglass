@@ -1,0 +1,6 @@
+{
+  // Sources + tests (tests run real SQLite via node:sqlite). tsconfig.src.json re-checks sources alone.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

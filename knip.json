@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "project": ["scripts/**/*.ts"]
+    },
+    "packages/*": {
+      "entry": ["src/testing/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "apps/mobile": {
+      "entry": [
+        "app/**/*.tsx",
+        "plugins/*.ts",
+        "src/features/*/index.ts",
+        "src/shared/*/index.ts",
+        "src/platform/**/index.ts",
+        "src/routes.ts",
+        "src/config/*.ts",
+        "src/composition/index.ts"
+      ],
+      "project": ["app/**/*.tsx", "src/**/*.{ts,tsx}", "plugins/**/*.ts", "__tests__/**/*.tsx"],
+      "ignoreDependencies": [
+        "@expo/app-integrity",
+        "expo-age-range",
+        "expo-file-system",
+        "expo-font",
+        "expo-haptics",
+        "expo-print",
+        "expo-sharing",
+        "expo-widgets",
+        "react-native-executorch-expo-resource-fetcher",
+        "react-native-purchases"
+      ]
+    },
+    "relay": {
+      "entry": ["src/routes/*.ts", "src/do/*.ts", "src/**/index.ts", "config/*.ts"],
+      "project": ["src/**/*.ts", "config/**/*.ts"]
+    }
+  }
+}

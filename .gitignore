@@ -12,3 +12,5 @@ supabase/.temp/
 supabase/functions/.env*
 evals/out/
 .DS_Store
+.wrangler/
+.dev.vars*

@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../tooling/adapter.schema.json",
+  "providerKind": "fixture",
+  "port": "model",
+  "runtime": "relay",
+  "sdkPackages": [],
+  "owner": "W3",
+  "description": "Deterministic recorded streams (LLM_MODE=fixture). The production Worker refuses to start with it."
+}

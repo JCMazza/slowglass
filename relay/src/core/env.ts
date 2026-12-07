@@ -1,0 +1,69 @@
+/**
+ * Worker env parsing (O-owned; STANDARDS §6 boundary 'env'). The LLM_MODE production guard lives here:
+ * a production Worker refuses `dev` and `fixture` modes and refuses to run without the HMAC secret.
+ * The dev HMAC key is a public, non-secret default and is accepted only when ENVIRONMENT is 'dev'.
+ */
+import * as z from 'zod';
+import type { ChainMode } from '@slowglass/contracts';
+import { err, ok, parseAt, type Result, type ValidationError } from '@slowglass/core';
+import type { InstallDO } from '../do/install';
+
+/** Bindings declared in wrangler.jsonc plus secrets the founder sets with `wrangler secret put`. */
+export interface Env {
+  readonly ENVIRONMENT?: string;
+  readonly LLM_MODE?: string;
+  readonly OLLAMA_BASE_URL?: string;
+  /** Secret (production). Never logged, never in a URL. */
+  readonly RELAY_HMAC_KEY?: string;
+  /** Secret. Only read when an Anthropic route is enabled (founder "ready"). */
+  readonly ANTHROPIC_API_KEY?: string;
+  readonly INSTALL: DurableObjectNamespace<InstallDO>;
+  readonly HOUSEHOLD: DurableObjectNamespace;
+  readonly SPEND: DurableObjectNamespace;
+  readonly REPORT: DurableObjectNamespace;
+  readonly TALLY: DurableObjectNamespace;
+}
+
+/** Public dev-only key (not a secret): lets `wrangler dev` mint leases with zero setup. */
+const DEV_HMAC_KEY = 'slowglass-dev-only-hmac-key-public-not-a-secret';
+
+const EnvVars = z.object({
+  ENVIRONMENT: z.enum(['dev', 'test', 'production']).default('dev'),
+  LLM_MODE: z.enum(['prod', 'dev', 'fixture']).default('dev'),
+  OLLAMA_BASE_URL: z.string().default(''),
+  RELAY_HMAC_KEY: z.string().min(32).optional(),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+});
+
+export interface RelayConfig {
+  readonly environment: 'dev' | 'test' | 'production';
+  readonly mode: ChainMode;
+  readonly hmacKey: string;
+  readonly ollamaBaseUrl: string;
+  readonly anthropicKey: string | null;
+}
+
+/**
+ * Parses and guards the env. Production with LLM_MODE dev/fixture, or without the HMAC secret, is a
+ * config error (fail closed), never a silent downgrade.
+ * @complexity time O(1) space O(1)
+ */
+export function parseEnv(env: Env): Result<RelayConfig, ValidationError> {
+  const r = parseAt(EnvVars, env, 'env');
+  if (!r.ok) return r;
+  const v = r.value;
+  const isProd = v.ENVIRONMENT === 'production';
+  if (isProd && v.LLM_MODE !== 'prod') return guardFailed('LLM_MODE');
+  const hmacKey = v.RELAY_HMAC_KEY ?? (isProd ? null : DEV_HMAC_KEY);
+  if (hmacKey === null) return guardFailed('RELAY_HMAC_KEY');
+  return ok({
+    environment: v.ENVIRONMENT,
+    mode: v.LLM_MODE,
+    hmacKey,
+    ollamaBaseUrl: isProd ? '' : v.OLLAMA_BASE_URL,
+    anthropicKey: v.ANTHROPIC_API_KEY ?? null,
+  });
+}
+
+const guardFailed = (path: string): Result<never, ValidationError> =>
+  err({ kind: 'validation', code: 'OutOfRange', boundary: 'env', paths: [path] });

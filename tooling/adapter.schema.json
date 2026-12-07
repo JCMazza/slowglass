@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "providerKind": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "port": { "type": "string", "enum": ["model", "embedding"] },
+    "runtime": { "type": "string", "enum": ["relay", "device"] },
+    "sdkPackages": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(@[a-z0-9-]+\\/)?[a-z0-9.-]+$" }
+    },
+    "owner": { "type": "string", "enum": ["O", "W1", "W2", "W3", "W4", "W5", "W6"] },
+    "description": { "type": "string", "minLength": 10 }
+  },
+  "required": ["providerKind", "port", "runtime", "sdkPackages", "owner", "description"],
+  "additionalProperties": false
+}

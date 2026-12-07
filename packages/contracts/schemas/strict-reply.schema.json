@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "sentences": {
+      "minItems": 1,
+      "maxItems": 24,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "cites": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[nltepcrm][1-9]\\d{0,3}[a-hj-km-np-z]{2}$"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "memory",
+              "health",
+              "errand",
+              "abstain"
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "cites",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "sentences"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,69 @@
+// O-owned (06 §5, §11.3). The stateless Slowglass relay.
+// - Static assets serve /v1/health (and later /v1/config and the legal pages) without running the Worker.
+// - SQLite-backed Durable Objects only; no KV namespace (no KV read per /turn, 06 §4.5).
+// - Workers Logs: invocation logs off, 10% head sampling, query strings redacted (STANDARDS §8; 06 §5.7).
+// - Secrets are set by the founder with `wrangler secret put` (RELAY_HMAC_KEY, ANTHROPIC_API_KEY); never here.
+// - Top-level = dev (workers.dev kept, LLM_MODE=dev → local Ollama then fixture). `env.production` is the only
+//   environment that refuses LLM_MODE dev/fixture and requires the HMAC secret (relay/src/core/env.ts).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "slowglass-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "html_handling": "none",
+    "not_found_handling": "none",
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 0.1 },
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "INSTALL", "class_name": "InstallDO" },
+      { "name": "HOUSEHOLD", "class_name": "HouseholdDO" },
+      { "name": "SPEND", "class_name": "SpendDO" },
+      { "name": "REPORT", "class_name": "ReportDO" },
+      { "name": "TALLY", "class_name": "TallyDO" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["InstallDO", "HouseholdDO", "SpendDO", "ReportDO", "TallyDO"] },
+  ],
+  // Best-effort pre-filter on /v1/register and /v1/challenge only (06 §5.3; enforcement on Free UNVERIFIED).
+  "ratelimits": [
+    { "name": "RL_REGISTER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_CHALLENGE", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+  ],
+  "vars": {
+    "ENVIRONMENT": "dev",
+    "LLM_MODE": "dev",
+    "OLLAMA_BASE_URL": "http://localhost:11434",
+  },
+  "env": {
+    "production": {
+      "name": "slowglass-relay",
+      "workers_dev": false,
+      // TODO(founder): custom domain (deferred until "ready"; zero spend). Production must not run on workers.dev.
+      "routes": [{ "pattern": "relay.slowglass.invalid", "custom_domain": true }],
+      "durable_objects": {
+        "bindings": [
+          { "name": "INSTALL", "class_name": "InstallDO" },
+          { "name": "HOUSEHOLD", "class_name": "HouseholdDO" },
+          { "name": "SPEND", "class_name": "SpendDO" },
+          { "name": "REPORT", "class_name": "ReportDO" },
+          { "name": "TALLY", "class_name": "TallyDO" },
+        ],
+      },
+      "ratelimits": [
+        { "name": "RL_REGISTER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_CHALLENGE", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } },
+      ],
+      "vars": { "ENVIRONMENT": "production", "LLM_MODE": "prod", "OLLAMA_BASE_URL": "" },
+    },
+  },
+}

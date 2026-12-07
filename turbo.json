@@ -1,0 +1,39 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "globalDependencies": ["tsconfig.base.json", "pnpm-lock.yaml"],
+  "tasks": {
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "src/**",
+        "config/**",
+        "app/**",
+        "plugins/**",
+        "__tests__/**",
+        "app.config.ts",
+        "tsconfig*.json",
+        "vitest.config.ts",
+        "jest.config.js",
+        "package.json"
+      ],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "src/**",
+        "config/**",
+        "schemas/**",
+        "app/**",
+        "plugins/**",
+        "__tests__/**",
+        "app.config.ts",
+        "vitest.config.ts",
+        "jest.config.js",
+        "package.json"
+      ],
+      "outputs": []
+    }
+  }
+}

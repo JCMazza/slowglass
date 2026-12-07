@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "readOnly": true,
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+    },
+    "purpose": {
+      "type": "string",
+      "enum": [
+        "health.local",
+        "ai.cloud",
+        "ai.cloud.context.shotlog",
+        "ai.cloud.context.checkins",
+        "ai.cloud.context.healthnotes",
+        "ai.cloud.image",
+        "ai.cloud.audio",
+        "ai.cloud.websearch",
+        "improve.diagnostics",
+        "notify.detailed",
+        "backup.os"
+      ]
+    },
+    "recipient_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "granted",
+        "declined",
+        "withdrawn"
+      ]
+    },
+    "notice_version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "surface": {
+      "type": "string",
+      "enum": [
+        "onboarding",
+        "settings",
+        "jit",
+        "reconsent"
+      ]
+    },
+    "at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "locale": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35
+    }
+  },
+  "required": [
+    "id",
+    "purpose",
+    "recipient_id",
+    "decision",
+    "notice_version",
+    "policy_version",
+    "surface",
+    "at",
+    "locale"
+  ],
+  "additionalProperties": false
+}

@@ -53,7 +53,7 @@ contracts/__snapshots__/      # z.toJSONSchema snapshots: the machine-readable h
 - **Property IDs** are `P<n>` scoped to the spec and written `SPEC-012/P2` when cited outside it.
 - **Bench IDs** are `BENCH-<AREA>-<NAME>`; **eval suite IDs** are `EVAL-<suite>`; Maestro flows are `.maestro/flows/<area>-<name>.yaml`.
 
-Area codes: `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec), plus the privacy spec's sub-areas `CNS`, `AGE`, `AID`, `POL`, `SET`, `LED`, `EXP`, `ERS`, `BAK`, `TEL`, `RPT`, `CRS`, `LBL`. Registered for SPEC-023: `GRD` (grounding and output validation), `MED` (health information and the Reference Shelf), `INJ` (injection and memory poisoning), `GPF` (guard profiles and evals). Registered for SPEC-025: `NET` (connectivity, outbox, streams and continuation), `ERR` (friendly errors, never losing typed text, accessibility of error states).
+Area codes: `CORE` (SPEC-001), `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec), plus the privacy spec's sub-areas `CNS`, `AGE`, `AID`, `POL`, `SET`, `LED`, `EXP`, `ERS`, `BAK`, `TEL`, `RPT`, `CRS`, `LBL`. Registered for SPEC-023: `GRD` (grounding and output validation), `MED` (health information and the Reference Shelf), `INJ` (injection and memory poisoning), `GPF` (guard profiles and evals). Registered for SPEC-025: `NET` (connectivity, outbox, streams and continuation), `ERR` (friendly errors, never losing typed text, accessibility of error states).
 
 ---
 

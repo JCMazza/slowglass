@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "dependencyDashboard": true,
+  "timezone": "America/Los_Angeles",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 3,
+  "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on the first day of the month"] },
+  "packageRules": [
+    {
+      "description": "Majors wait for a human: they can break frozen interfaces (O-owned).",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Expo SDK packages move only with `npx expo install --fix` during an SDK upgrade.",
+      "matchPackageNames": [
+        "expo",
+        "react",
+        "react-native",
+        "/^expo-/",
+        "/^@expo//",
+        "/^react-native-/",
+        "/^@react-native/"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "typescript-eslint 8.x peers on typescript <6.1.0 (STANDARDS §3).",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6.1.0"
+    },
+    {
+      "description": "Expo lags ESLint 10 (STANDARDS §9.1).",
+      "matchPackageNames": ["eslint", "@eslint/js"],
+      "allowedVersions": "<10.0.0"
+    },
+    {
+      "description": "Match the Node major in .nvmrc.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": "<25.0.0"
+    },
+    {
+      "description": "Group the lint and graph toolchain.",
+      "matchPackageNames": ["/eslint/", "dependency-cruiser", "knip", "prettier"],
+      "groupName": "lint toolchain"
+    },
+    {
+      "description": "Group Vitest and fast-check.",
+      "matchPackageNames": ["vitest", "/^@vitest//", "fast-check", "/^@fast-check//"],
+      "groupName": "test toolchain"
+    }
+  ]
+}
