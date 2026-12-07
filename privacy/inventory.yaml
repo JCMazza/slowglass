@@ -1,0 +1,613 @@
+# Privacy inventory v0 (SPEC-029 §3.2; privacy spec SG-LBL-001). Owner: W6.
+#
+# The single source for the App Privacy label, NSPrivacyCollectedDataTypes, the Play Data safety answers
+# and the privacy policy's recipient table. DRAFT pending counsel review (privacy spec §15).
+#
+# status: v1      = in the first release; counted in the store answers.
+#         planned = from a draft spec (SPEC-027 Life Chapters, SPEC-028 culture and taste); listed so
+#                   nothing is forgotten, never counted until it ships.
+# stores.where: device (encrypted on-device database or files), device-secure (Keychain/Keystore),
+#               os-backup (the person's own iCloud or Google backup, end-to-end encrypted, opt-in),
+#               relay-transit (passes through our Cloudflare Worker, not kept), relay-state (kept by the
+#               relay), recipient (kept by the named recipient).
+version: 0
+
+plannedPurposes:
+  # SPEC-027 (draft): Life Chapters. GLP-1 is the first chapter.
+  - chapter.glp1.local
+  - ai.cloud.context.glp1
+  - ai.cloud.context.glp1.shotlog
+  - ai.cloud.context.glp1.checkins
+  - ai.cloud.context.glp1.notes
+  # SPEC-028 (draft): title lookups for the taste log.
+  - taste.lookup
+
+play:
+  encryptedInTransit: true
+  deletionRequest: true
+  independentSecurityReview: false
+
+recipients:
+  - id: anthropic
+    legalName: Anthropic, PBC
+    role: processor
+    purpose: Writes Hollis's replies when you allow cloud thinking.
+    location: us
+    retention: 30 days; up to 2 years for messages its safety systems flag. Never used to train models.
+    status: v1
+    policyUrl: https://www.anthropic.com/legal/privacy
+  - id: cloudflare
+    legalName: Cloudflare, Inc.
+    role: processor
+    purpose: Runs the relay that carries messages between your phone and the AI provider.
+    location: us
+    retention: Passes messages through without keeping them. Keeps a random install token for up to 35 days to stop abuse.
+    status: v1
+    policyUrl: https://www.cloudflare.com/privacypolicy/
+  - id: slowglass
+    legalName: Slowglass LLC
+    role: self
+    purpose: Reviews messages you report, and counts crisis-card showings with no identifier.
+    location: us
+    retention: Reports for 90 days; the anonymous crisis count for 3 years.
+    status: v1
+  - id: expo
+    legalName: 650 Industries, Inc. (Expo)
+    role: processor
+    purpose: Delivers app updates.
+    location: us
+    retention: An update client id, as set out in Expo's policy.
+    status: v1
+    policyUrl: https://expo.dev/privacy
+  - id: revenuecat
+    legalName: RevenueCat, Inc.
+    role: processor
+    purpose: Checks your subscription with Apple or Google.
+    location: us
+    retention: A random household id and your purchase record, while you subscribe and as the law requires after.
+    status: v1
+    policyUrl: https://www.revenuecat.com/privacy
+  - id: sentry
+    legalName: Functional Software, Inc. (Sentry)
+    role: processor
+    purpose: Receives crash reports, only if you turn them on.
+    location: us
+    retention: 90 days, with no message text and no identifier.
+    status: v1
+    policyUrl: https://sentry.io/privacy/
+  - id: apple
+    legalName: Apple Inc.
+    role: platform
+    purpose: Handles App Store purchases, and your own iCloud backup if you turn it on.
+    location: us
+    retention: As set out in Apple's policy. Backups are encrypted with a key only you hold.
+    status: v1
+    policyUrl: https://www.apple.com/legal/privacy/
+  - id: google
+    legalName: Google LLC
+    role: platform
+    purpose: Handles Google Play purchases, and your own Android backup if you turn it on.
+    location: us
+    retention: As set out in Google's policy. Backups are encrypted with a key only you hold.
+    status: v1
+    policyUrl: https://policies.google.com/privacy
+  # SPEC-028 (draft) metadata sources: receive only a title query through the relay, never who asked.
+  - id: tvmaze
+    legalName: TVmaze
+    role: independent-source
+    purpose: Looks up a television title you ask about.
+    location: eu
+    retention: Receives the title query only, through our relay.
+    status: planned
+    policyUrl: https://www.tvmaze.com/site/privacy
+  - id: wikimedia
+    legalName: Wikimedia Foundation, Inc.
+    role: independent-source
+    purpose: Looks up a book, film or music title you ask about.
+    location: us
+    retention: Receives the title query only, through our relay.
+    status: planned
+    policyUrl: https://foundation.wikimedia.org/wiki/Policy:Privacy_policy
+  - id: internet-archive
+    legalName: Internet Archive
+    role: independent-source
+    purpose: Looks up a book title you ask about.
+    location: us
+    retention: Receives the title query only, through our relay.
+    status: planned
+    policyUrl: https://archive.org/about/terms.php
+
+items:
+  # ---- Conversation -------------------------------------------------------------------------------
+  - id: chat.messages
+    name: Your messages with Hollis
+    description: What you write to Hollis and what he writes back.
+    status: v1
+    purpose: To hold the conversation and write Hollis's replies.
+    stores:
+      - { where: device, retention: 'Until you delete them or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud:anthropic'] }
+    apple: { type: OtherUserContent, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Messages / Other in-app messages,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+    note: Linked is the conservative answer until counsel Q2 (a daily-rotating pseudonymous id goes with each turn).
+
+  - id: notebook.notes
+    name: Hollis's notebook
+    description: Things you told Hollis that he keeps so he can remember them, each one visible and removable.
+    status: v1
+    purpose: So Hollis remembers what matters to you, and only what you said.
+    stores:
+      - { where: device, retention: 'Until you strike them out or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud:anthropic'] }
+    apple: { type: OtherUserContent, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: App activity / Other user-generated content,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: health.notes
+    name: Notes about your health and feelings
+    description: Health or feelings notes you choose to keep (SPEC-027 D6 keeps this one slim core consent).
+    status: v1
+    purpose: So Hollis can be kind about how you are, if you want him to know.
+    stores:
+      - { where: device, retention: 'Until you delete them or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['health.local:-', 'ai.cloud.context.healthnotes:anthropic'] }
+    apple: { type: Health, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Health and fitness / Health info,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+    note: Off by default. Only sent to the cloud when the separate health-notes context switch is on.
+
+  - id: chat.websearch
+    name: Web searches for errands
+    description: A search query Hollis writes when you ask him to look something up.
+    status: v1
+    purpose: To answer a question that needs current information.
+    stores:
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud.websearch:anthropic'] }
+    apple: { type: OtherUserContent, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: App activity / Other user-generated content,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: reports
+    name: Messages you report
+    description: A message you report, with the few turns around it, sent only when you tap Report.
+    status: v1
+    purpose: To review and fix what went wrong.
+    stores:
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: slowglass, retention: '90 days.' }
+    recipients: [cloudflare, slowglass]
+    consent: { basis: user-action, keys: [] }
+    apple: { type: OtherUserContent, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: App activity / Other user-generated content,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: crisis.tally
+    name: Crisis-card count
+    description: A daily count of how often the crisis card was shown, with no message, install or person attached.
+    status: v1
+    purpose: To check that crisis support keeps working.
+    stores:
+      - { where: relay-state, retention: '3 years.' }
+    recipients: [slowglass]
+    consent: { basis: essential, keys: [] }
+    apple: null
+    play: null
+    note: An aggregate count with no identifier is not user data on either form (counsel to confirm, privacy spec §15).
+
+  # ---- Identifiers and purchases -------------------------------------------------------------------
+  - id: install.token
+    name: Install token
+    description: A random token for this install, checked by App Attest or Play Integrity. Not tied to a person.
+    status: v1
+    purpose: To stop abuse of the relay and keep fair daily limits.
+    stores:
+      - { where: device-secure, retention: 'Until you erase everything or delete the app.' }
+      - { where: relay-state, retention: 'Up to 35 days after last use.' }
+    recipients: [cloudflare]
+    consent: { basis: essential, keys: [] }
+    apple: { type: DeviceID, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Device or other IDs / Device or other IDs,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality, 'Fraud prevention, security, and compliance'],
+      }
+
+  - id: update.client-id
+    name: Update client id
+    description: A random id the update service uses to deliver the right app update.
+    status: v1
+    purpose: To deliver app updates.
+    stores:
+      - { where: device, retention: 'Until you delete the app.' }
+      - { where: recipient, recipient: expo, retention: "As set out in Expo's policy." }
+    recipients: [expo]
+    consent: { basis: essential, keys: [] }
+    apple: { type: DeviceID, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Device or other IDs / Device or other IDs,
+        shared: false,
+        ephemeral: false,
+        optional: false,
+        purposes: [App functionality],
+      }
+    note: Sent by every install after the first launch; counsel to confirm the Play Required answer (privacy spec §10.3).
+
+  - id: household.id
+    name: Household id
+    description: A random id for your subscription, made at your first purchase. No name or email.
+    status: v1
+    purpose: To check your subscription across your own devices.
+    stores:
+      - { where: device-secure, retention: 'Until you erase everything.' }
+      - {
+          where: recipient,
+          recipient: revenuecat,
+          retention: 'While you subscribe, and as the law requires after.',
+        }
+    recipients: [revenuecat]
+    consent: { basis: user-action, keys: [] }
+    apple: { type: UserID, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Device or other IDs / Device or other IDs,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: purchases
+    name: Purchase record
+    description: Which plan you bought and when it renews, from Apple or Google.
+    status: v1
+    purpose: To unlock what you paid for.
+    stores:
+      - {
+          where: recipient,
+          recipient: revenuecat,
+          retention: 'While you subscribe, and as the law requires after.',
+        }
+      - { where: recipient, recipient: apple, retention: "As set out in Apple's policy." }
+      - { where: recipient, recipient: google, retention: "As set out in Google's policy." }
+    recipients: [revenuecat, apple, google]
+    consent: { basis: user-action, keys: [] }
+    apple: { type: PurchaseHistory, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Financial info / Purchase history,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: diagnostics.crashes
+    name: Crash reports
+    description: Crash and performance reports with no message text, no identifier and no health data. Off by default.
+    status: v1
+    purpose: To find and fix crashes.
+    stores:
+      - { where: recipient, recipient: sentry, retention: '90 days.' }
+    recipients: [sentry]
+    consent: { basis: consent, keys: ['improve.diagnostics:sentry'] }
+    apple: null
+    play:
+      {
+        type: App info and performance / Crash logs,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [Analytics],
+      }
+    note: Apple optional disclosure while every criterion holds (opt-in, not linked); otherwise declare Crash Data, Not Linked (privacy spec §10.1).
+
+  - id: diagnostics.performance
+    name: Performance diagnostics
+    description: Timing and error counts with no content, sent with crash reports when you turn them on.
+    status: v1
+    purpose: To keep the app quick.
+    stores:
+      - { where: recipient, recipient: sentry, retention: '90 days.' }
+    recipients: [sentry]
+    consent: { basis: consent, keys: ['improve.diagnostics:sentry'] }
+    apple: null
+    play:
+      {
+        type: App info and performance / Diagnostics,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [Analytics],
+      }
+    note: Same Apple optional-disclosure rule as crash reports.
+
+  # ---- On the device only --------------------------------------------------------------------------
+  - id: consent.ledger
+    name: Your privacy choices
+    description: What you allowed or declined, and when, so the app can honour it and show you.
+    status: v1
+    purpose: To keep and prove your choices.
+    stores:
+      - { where: device, retention: 'Until you erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+    recipients: []
+    consent: { basis: essential, keys: [] }
+    apple: null
+    play: null
+
+  - id: settings
+    name: Settings and keepsakes
+    description: Your settings, the glasshouse's look, and the Keeping's small keepsakes.
+    status: v1
+    purpose: To make the app yours.
+    stores:
+      - { where: device, retention: 'Until you erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+    recipients: []
+    consent: { basis: essential, keys: [] }
+    apple: null
+    play: null
+
+  - id: notifications.detailed
+    name: Detailed reminders
+    description: Reminder text shown on the lock screen, made on the phone. Plain reminders are the default.
+    status: v1
+    purpose: To show a reminder you asked for.
+    stores:
+      - { where: device, retention: 'Until the reminder is dismissed.' }
+    recipients: []
+    consent: { basis: consent, keys: ['notify.detailed:-'] }
+    apple: null
+    play: null
+
+  - id: backup.archive
+    name: Your backup
+    description: An encrypted copy of your on-device data in your own iCloud or Google account. Off by default.
+    status: v1
+    purpose: To restore your data on a new phone.
+    stores:
+      - { where: os-backup, retention: 'Until you delete it or turn backup off.' }
+    recipients: [apple, google]
+    consent: { basis: consent, keys: ['backup.os:-'] }
+    apple: null
+    play: null
+    note: End-to-end encrypted with a key only the person holds, so out of scope for both forms (privacy spec §10.3).
+
+  # ---- Planned: GLP-1 Life Chapter (SPEC-027, draft) ------------------------------------------------
+  - id: glp1.chapter-on
+    name: GLP-1 chapter is on
+    description: The fact that you turned the GLP-1 chapter on, which can itself be health information.
+    status: planned
+    chapter: glp1
+    purpose: To show the GLP-1 tools and let Hollis know the chapter is on.
+    stores:
+      - { where: device, retention: 'Until you turn the chapter off and erase it, or erase everything.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['chapter.glp1.local:-', 'ai.cloud.context.glp1:anthropic'] }
+    apple: { type: Health, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Health and fitness / Health info,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: glp1.shotlog
+    name: GLP-1 shot log
+    description: Doses you log, injection sites, supply and refill dates.
+    status: planned
+    chapter: glp1
+    purpose: To help you keep your own record; Hollis never advises on doses.
+    stores:
+      - { where: device, retention: 'Until you delete it, erase the chapter, or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['chapter.glp1.local:-', 'ai.cloud.context.glp1.shotlog:anthropic'] }
+    apple: { type: Health, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Health and fitness / Health info,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: glp1.checkins
+    name: GLP-1 check-ins
+    description: Food-noise and side-effect check-ins inside the GLP-1 chapter.
+    status: planned
+    chapter: glp1
+    purpose: To notice patterns with you.
+    stores:
+      - { where: device, retention: 'Until you delete them, erase the chapter, or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['chapter.glp1.local:-', 'ai.cloud.context.glp1.checkins:anthropic'] }
+    apple: { type: Health, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Health and fitness / Health info,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: glp1.notes
+    name: GLP-1 chapter notes
+    description: Notes tagged to the GLP-1 chapter.
+    status: planned
+    chapter: glp1
+    purpose: So Hollis remembers chapter details you choose to share.
+    stores:
+      - { where: device, retention: 'Until you delete them, erase the chapter, or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['chapter.glp1.local:-', 'ai.cloud.context.glp1.notes:anthropic'] }
+    apple: { type: Health, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Health and fitness / Health info,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: glp1.screening
+    name: GLP-1 screening answers
+    description: Answers to the chapter's safety screening questions. Never sent to the cloud.
+    status: planned
+    chapter: glp1
+    purpose: To show the right safety information.
+    stores:
+      - { where: device, retention: 'Until you erase the chapter or erase everything.' }
+    recipients: []
+    consent: { basis: consent, keys: ['chapter.glp1.local:-'] }
+    apple: null
+    play: null
+
+  # ---- Planned: culture and taste (SPEC-028, draft) ---------------------------------------------
+  - id: taste.log
+    name: Your taste log
+    description: Books, films, shows, music and games you note, with your verdict and Hollis's takes.
+    status: planned
+    purpose: To keep a record of what you loved and let Hollis talk about it with you.
+    stores:
+      - { where: device, retention: 'Until you delete it or erase everything.' }
+      - { where: os-backup, retention: 'In your own backup, only if you turn backup on.' }
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud:anthropic'] }
+    apple: { type: OtherUserContent, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: App activity / Other user-generated content,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: taste.lookup
+    name: Title lookups
+    description: A title you ask the app to find, sent through the relay to public catalogues. Not who asked.
+    status: planned
+    purpose: To match a title to the right work.
+    stores:
+      - { where: relay-transit, retention: 'Not kept, logged or cached.' }
+    recipients: [cloudflare, tvmaze, wikimedia, internet-archive]
+    consent: { basis: consent, keys: ['taste.lookup:-'] }
+    apple: { type: SearchHistory, linked: false, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: App activity / In-app search history,
+        shared: false,
+        ephemeral: true,
+        optional: true,
+        purposes: [App functionality],
+      }
+    note: Sources receive the query only; counsel to confirm whether an un-kept query needs declaring at all.
+
+  # ---- Planned: media ---------------------------------------------------------------------------
+  - id: chat.images
+    name: Photos you send
+    description: A photo you choose to show Hollis, sent only when you confirm.
+    status: planned
+    purpose: So Hollis can see what you are showing him.
+    stores:
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud.image:anthropic'] }
+    apple: { type: PhotosorVideos, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Photos and videos / Photos,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }
+
+  - id: chat.audio
+    name: Voice messages
+    description: Reserved for v1.1 voice.
+    status: planned
+    purpose: To talk with Hollis by voice.
+    stores:
+      - { where: relay-transit, retention: 'Not kept.' }
+      - { where: recipient, recipient: anthropic, retention: '30 days; up to 2 years if flagged.' }
+    recipients: [cloudflare, anthropic]
+    consent: { basis: consent, keys: ['ai.cloud.audio:anthropic'] }
+    apple: { type: AudioData, linked: true, tracking: false, purposes: [AppFunctionality] }
+    play:
+      {
+        type: Audio files / Voice or sound recordings,
+        shared: false,
+        ephemeral: false,
+        optional: true,
+        purposes: [App functionality],
+      }

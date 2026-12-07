@@ -1,6 +1,11 @@
 /**
- * @slowglass/privacy: typed stub created by M0. Owner: W6.
- * Consent ledger logic, ConsentToken mint (the only minter), disclosure timer, policy/label generators.
- * The owning stream replaces this file; the package.json is O-owned (06 §11.3).
+ * @slowglass/privacy (W6). Privacy inventory v0 and the generators built on it: App Store privacy label,
+ * `NSPrivacyCollectedDataTypes`, Play Data safety answers and the policy recipient table (SPEC-029 §3.2).
+ * Consent ledger logic and the ConsentToken mint land here in a later slice.
  */
-export const STUB_OWNER = 'W6' as const;
+export * from './inventory/schema';
+export * from './inventory/store-types';
+export { inventoryProblems, validateInventory, INVENTORY_BOUNDARY } from './inventory/validate';
+export * from './labels/labels';
+export * from './labels/recipients';
+export { renderStoreAnswers } from './labels/render';
