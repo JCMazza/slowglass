@@ -61,7 +61,15 @@ function oklabToLinear([L, a, b]) {
 
 const inGamut = (rgb) => rgb.every((c) => c >= -1e-4 && c <= 1 + 1e-4);
 const toHex = (rgb) =>
-  '#' + rgb.map((c) => Math.round(Math.min(1, Math.max(0, toGamma(c))) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  '#' +
+  rgb
+    .map((c) =>
+      Math.round(Math.min(1, Math.max(0, toGamma(c))) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')
+    .toUpperCase();
 
 /** Shift lightness, scale chroma and pull hue toward a target angle; reduce chroma until in sRGB gamut. */
 function shift(hex, { dL, chroma, hueTarget, huePull }) {
@@ -80,7 +88,6 @@ function shift(hex, { dL, chroma, hueTarget, huePull }) {
   return toHex(oklabToLinear([L2, 0, 0]));
 }
 
-
 // ---------- checks ----------
 function check(p) {
   const errors = [];
@@ -96,7 +103,8 @@ function check(p) {
   const keySets = themes.map(([, t]) => Object.keys(t).sort().join('|'));
   if (new Set(keySets).size > 1) errors.push('themes do not define the same semantic keys');
   for (const [tn, t] of themes) {
-    for (const [k, ref] of Object.entries(t)) if (!pig[ref]) errors.push(`${tn}.${k} -> unknown pigment "${ref}"`);
+    for (const [k, ref] of Object.entries(t))
+      if (!pig[ref]) errors.push(`${tn}.${k} -> unknown pigment "${ref}"`);
   }
   for (const [tn, t] of themes) {
     for (const pair of p.contrastRules?.pairs ?? []) {
@@ -109,7 +117,10 @@ function check(p) {
       const ratio = contrast(fg, bg);
       const ok = ratio + 1e-9 >= pair.min;
       results.push({ theme: tn, ...pair, fgHex: fg, bgHex: bg, ratio, ok });
-      if (!ok) errors.push(`${tn}: ${pair.fg} ${fg} on ${pair.bg} ${bg} = ${ratio.toFixed(2)} < ${pair.min} (${pair.use})`);
+      if (!ok)
+        errors.push(
+          `${tn}: ${pair.fg} ${fg} on ${pair.bg} ${bg} = ${ratio.toFixed(2)} < ${pair.min} (${pair.use})`,
+        );
     }
   }
   const sw = p.scuteSwatches ?? [];
@@ -117,18 +128,26 @@ function check(p) {
   if (new Set(sw.map((s) => s.id)).size !== sw.length) errors.push('scuteSwatches: duplicate id');
   if (new Set(sw.map((s) => s.base)).size !== sw.length) errors.push('scuteSwatches: duplicate base colour');
   for (const s of sw) {
-    for (const k of ['base', 'light', 'shadow']) if (!HEX.test(s[k] ?? '')) errors.push(`scute ${s.id}.${k}: bad hex ${s[k]}`);
-    if (LIGHT && SHADOW && HEX.test(s.base ?? '') && (s.light !== shift(s.base, LIGHT) || s.shadow !== shift(s.base, SHADOW))) {
+    for (const k of ['base', 'light', 'shadow'])
+      if (!HEX.test(s[k] ?? '')) errors.push(`scute ${s.id}.${k}: bad hex ${s[k]}`);
+    if (
+      LIGHT &&
+      SHADOW &&
+      HEX.test(s.base ?? '') &&
+      (s.light !== shift(s.base, LIGHT) || s.shadow !== shift(s.base, SHADOW))
+    ) {
       errors.push(`scute ${s.id}: light/shadow are stale; run \`derive --write\``);
     }
   }
   const inks = p.rings?.inks ?? [];
   if (inks.length !== 8) errors.push(`rings.inks: expected 8, got ${inks.length}`);
-  for (const r of [...inks, p.rings?.quiet, p.rings?.rest]) if (!HEX.test(r?.hex ?? '')) errors.push(`ring colour bad hex ${r?.hex}`);
+  for (const r of [...inks, p.rings?.quiet, p.rings?.rest])
+    if (!HEX.test(r?.hex ?? '')) errors.push(`ring colour bad hex ${r?.hex}`);
   for (const [k, v] of Object.entries(p.atmosphere?.keys ?? {})) {
     if (!HEX.test(v.wash) || !(v.opacity >= 0 && v.opacity <= 1)) errors.push(`atmosphere.${k} invalid`);
   }
-  for (const k of ['dawn', 'day', 'dusk', 'lampNight']) if (!p.atmosphere?.keys?.[k]) errors.push(`atmosphere.keys.${k} missing`);
+  for (const k of ['dawn', 'day', 'dusk', 'lampNight'])
+    if (!p.atmosphere?.keys?.[k]) errors.push(`atmosphere.keys.${k} missing`);
   if (!HEX.test(p.art?.dryEdge ?? '')) errors.push(`art.dryEdge: bad hex ${p.art?.dryEdge}`);
   for (const k of p.art?.artPigments ?? []) if (!pig[k]) errors.push(`art.artPigments: unknown pigment ${k}`);
   return { errors, results };
@@ -144,14 +163,18 @@ function sheet(p, results) {
   const W = 1200;
   let y = 40;
   const text = (x, yy, s, size = 13, fill = '#1F2A24', extra = '') =>
-    out.push(`<text x="${x}" y="${yy}" font-family="Instrument Sans, Helvetica, sans-serif" font-size="${size}" fill="${fill}" ${extra}>${esc(s)}</text>`);
+    out.push(
+      `<text x="${x}" y="${yy}" font-family="Instrument Sans, Helvetica, sans-serif" font-size="${size}" fill="${fill}" ${extra}>${esc(s)}</text>`,
+    );
   text(40, y, `Slowglass palette ${p.version} — ${p.status}`, 18);
   y += 30;
   const pig = Object.entries(p.pigments);
   pig.forEach(([name, v], i) => {
     const x = 40 + (i % 8) * 140;
     const yy = y + Math.floor(i / 8) * 90;
-    out.push(`<rect x="${x}" y="${yy}" width="128" height="48" fill="${v.hex}" stroke="#BEC6B7" stroke-width="1"/>`);
+    out.push(
+      `<rect x="${x}" y="${yy}" width="128" height="48" fill="${v.hex}" stroke="#BEC6B7" stroke-width="1"/>`,
+    );
     text(x, yy + 64, name, 12);
     text(x, yy + 78, v.hex, 11, '#58625B');
   });
@@ -161,7 +184,9 @@ function sheet(p, results) {
   p.scuteSwatches.forEach((s, i) => {
     const x = 40 + (i % 8) * 140;
     const yy = y + Math.floor(i / 8) * 76;
-    ['shadow', 'base', 'light'].forEach((k, j) => out.push(`<rect x="${x + j * 42}" y="${yy}" width="42" height="40" fill="${s[k]}"/>`));
+    ['shadow', 'base', 'light'].forEach((k, j) =>
+      out.push(`<rect x="${x + j * 42}" y="${yy}" width="42" height="40" fill="${s[k]}"/>`),
+    );
     text(x, yy + 56, s.name, 12);
   });
   y += Math.ceil(p.scuteSwatches.length / 8) * 76 + 20;
@@ -171,7 +196,13 @@ function sheet(p, results) {
     y += 22;
     out.push(`<rect x="40" y="${y - 16}" width="220" height="20" fill="${r.bgHex}"/>`);
     text(48, y - 2, `${r.fg} on ${r.bg}`, 11, r.fgHex);
-    text(272, y - 2, `${r.theme}  ${r.ratio.toFixed(2)} : 1  (min ${r.min})  ${r.ok ? 'pass' : 'FAIL'}  ${r.use}`, 11, r.ok ? '#1F2A24' : '#8E3A24');
+    text(
+      272,
+      y - 2,
+      `${r.theme}  ${r.ratio.toFixed(2)} : 1  (min ${r.min})  ${r.ok ? 'pass' : 'FAIL'}  ${r.use}`,
+      11,
+      r.ok ? '#1F2A24' : '#8E3A24',
+    );
   }
   y += 40;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><rect width="100%" height="100%" fill="#F6F2E7"/>${out.join('')}</svg>\n`;
@@ -203,7 +234,8 @@ if (cmd === 'check' || cmd === 'sheet') {
     if (!worst.has(k) || r.ratio - r.min < worst.get(k).ratio - worst.get(k).min) worst.set(k, r);
   }
   console.log(`palette ${palette.version}: ${results.length} contrast checks, ${errors.length} error(s)`);
-  for (const [t, r] of worst) console.log(`  tightest in ${t}: ${r.fg} on ${r.bg} ${r.ratio.toFixed(2)} (min ${r.min})`);
+  for (const [t, r] of worst)
+    console.log(`  tightest in ${t}: ${r.fg} on ${r.bg} ${r.ratio.toFixed(2)} (min ${r.min})`);
   for (const e of errors) console.error(`  FAIL ${e}`);
   process.exit(errors.length ? 1 : 0);
 }

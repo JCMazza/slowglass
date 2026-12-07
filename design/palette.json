@@ -663,15 +663,6 @@
       "huePull": 0.18
     },
     "dryEdge": "#3A3128",
-    "artPigments": [
-      "verdigris",
-      "moss",
-      "amber",
-      "terracotta",
-      "fig",
-      "brass",
-      "chalk",
-      "ink"
-    ]
+    "artPigments": ["verdigris", "moss", "amber", "terracotta", "fig", "brass", "chalk", "ink"]
   }
 }

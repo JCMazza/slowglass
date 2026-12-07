@@ -20,7 +20,8 @@ export const line = (x1, y1, x2, y2) => `<path d="M${n(x1)} ${n(y1)}L${n(x2)} ${
 export const polyline = (pts) => `<path d="M${pts.map(pt).join('L')}"/>`;
 export const polygon = (pts) => `<path d="M${pts.map(pt).join('L')}Z"/>`;
 export const circle = (cx, cy, r) => `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}"/>`;
-export const ellipse = (cx, cy, rx, ry) => `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}"/>`;
+export const ellipse = (cx, cy, rx, ry) =>
+  `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}"/>`;
 export const rect = (x, y, w, h, r = 0) =>
   `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"${r ? ` rx="${n(r)}"` : ''}/>`;
 export const path = (d) => `<path d="${d}"/>`;
@@ -80,7 +81,8 @@ export function hatch(poly, angle = 45, spacing = 2.6, inset = 0.9) {
   return segs.length ? `<path d="${segs.map(([a, b]) => `M${pt(a)}L${pt(b)}`).join('')}"/>` : '';
 }
 
-const xml = (s) => String(s).replace(/[&<>"]/gu, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const xml = (s) =>
+  String(s).replace(/[&<>"]/gu, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** Wrap drawn elements in the shared root. */
 export function svg(name, title, body) {
