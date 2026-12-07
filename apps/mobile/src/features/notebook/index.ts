@@ -1,2 +1,2 @@
-/** Public API of the `notebook` feature. Typed stub created by M0; owner W4. Other code imports only this file. */
-export const FEATURE = 'notebook' as const;
+/** Public API of the `notebook` feature (owner W4; SPEC-030 Notebook read). Other code imports only this file. */
+export { NotebookScreen } from './ui/notebook-screen';
