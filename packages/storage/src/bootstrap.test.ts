@@ -90,7 +90,7 @@ describe('bootstrapDb', () => {
     expect(db.prepare("SELECT value FROM meta WHERE key = 'key_version'").get()).toEqual({ value: '1' });
   });
 
-  test('warm start reuses the key and applies nothing', async () => {
+  test('SG-STORE-011 warm start reuses the key and applies nothing', async () => {
     const db = new DatabaseSync(':memory:');
     const vault = fakeVault();
     await bootstrapDb({ vault, driver: fakeDriver(db) });
@@ -99,20 +99,20 @@ describe('bootstrapDb', () => {
     expect(vault.created).toBe(1);
   });
 
-  test('missing SQLCipher fails closed with CipherUnavailable and writes nothing', async () => {
+  test('SG-STORE-006 missing SQLCipher fails closed with CipherUnavailable and writes nothing', async () => {
     const db = new DatabaseSync(':memory:');
     const res = await bootstrapDb({ vault: fakeVault(), driver: fakeDriver(db, 'no-cipher') });
     expect(res.ok ? null : res.error.code).toBe('CipherUnavailable');
     expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 0 });
   });
 
-  test('wrong key surfaces WrongKeyOrCorrupt and never migrates or deletes', async () => {
+  test('SG-STORE-007 wrong key surfaces WrongKeyOrCorrupt and never migrates or deletes', async () => {
     const db = new DatabaseSync(':memory:');
     const res = await bootstrapDb({ vault: fakeVault(), driver: fakeDriver(db, 'wrong-key') });
     expect(res.ok ? null : res.error.code).toBe('WrongKeyOrCorrupt');
   });
 
-  test('a DB newer than this build (OTA rollback) is refused, not downgraded', async () => {
+  test('SG-STORE-012 a DB newer than this build (OTA rollback) is refused, not downgraded', async () => {
     const db = new DatabaseSync(':memory:');
     db.exec(`PRAGMA user_version = ${String(LATEST_SCHEMA_VERSION + 1)}`);
     const res = await bootstrapDb({ vault: fakeVault(), driver: fakeDriver(db) });
@@ -122,7 +122,7 @@ describe('bootstrapDb', () => {
     });
   });
 
-  test('a failing migration rolls back its own transaction and keeps earlier ones', async () => {
+  test('SG-STORE-009 a failing migration rolls back its own transaction and keeps earlier ones', async () => {
     const db = new DatabaseSync(':memory:');
     const broken: Migration = { version: 2, name: 'broken', statements: ['CREATE TABLE x (a)', 'NOT SQL'] };
     const res = await bootstrapDb({
@@ -135,7 +135,7 @@ describe('bootstrapDb', () => {
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'x'").get()).toBeUndefined();
   });
 
-  test('migrations are numbered 1..n without gaps', () => {
+  test('SG-STORE-010 migrations are numbered 1..n without gaps', () => {
     expect(migrationsAreContiguous(MIGRATIONS)).toBe(true);
     expect(migrationsAreContiguous([{ version: 2, name: 'gap', statements: [] }])).toBe(false);
   });

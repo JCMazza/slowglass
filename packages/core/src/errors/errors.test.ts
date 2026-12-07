@@ -60,21 +60,30 @@ const appErrorArb: fc.Arbitrary<AppError> = fc.oneof(
 const COPY: ReadonlySet<string> = new Set(ERROR_COPY_KEYS);
 
 describe('error taxonomy and policy', () => {
-  test.prop([appErrorArb])('every error maps to a key in the error-copy catalogue', (e) => {
-    expect(COPY.has(userMessageKey(e))).toBe(true);
-  });
+  test.prop([appErrorArb])(
+    'SG-CORE-007 SPEC-001/P3 every error maps to a key in the error-copy catalogue',
+    (e) => {
+      expect(COPY.has(userMessageKey(e))).toBe(true);
+    },
+  );
 
-  test.prop([appErrorArb])('errors are plain serializable values (kind/code survive JSON)', (e) => {
-    const back: unknown = JSON.parse(JSON.stringify(e));
-    expect(back).toMatchObject({ kind: e.kind });
-  });
-
-  test.prop([providerArb])('provider errors after the first token never retry the same model', (e) => {
-    if (e.afterFirstToken) expect(isRetryable(e)).toBe(false);
-  });
+  test.prop([appErrorArb])(
+    'SG-CORE-002 SG-CORE-003 SPEC-001/P4 errors are plain serializable values (kind/code survive JSON)',
+    (e) => {
+      const back: unknown = JSON.parse(JSON.stringify(e));
+      expect(back).toMatchObject({ kind: e.kind });
+    },
+  );
 
   test.prop([providerArb])(
-    'after the first token the copy says Hollis is continuing (never restarting)',
+    'SG-CORE-004 SPEC-001/P2 provider errors after the first token never retry the same model',
+    (e) => {
+      if (e.afterFirstToken) expect(isRetryable(e)).toBe(false);
+    },
+  );
+
+  test.prop([providerArb])(
+    'SG-CORE-008 after the first token the copy says Hollis is continuing (never restarting)',
     (e) => {
       expect(userMessageKey(e)).toBe(
         e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater',
@@ -83,7 +92,7 @@ describe('error taxonomy and policy', () => {
   );
 
   test.prop([fc.constantFrom(...CANCEL_REASONS)])(
-    'cancellation never retries, falls back, trips a breaker or shows copy',
+    'SG-CORE-006 cancellation never retries, falls back, trips a breaker or shows copy',
     (reason) => {
       const e: AppError = { kind: 'cancelled', reason };
       expect([isRetryable(e), isFallbackable(e), tripsBreaker(e)]).toEqual([false, false, false]);
@@ -99,11 +108,11 @@ describe('error taxonomy and policy', () => {
     expect(PROVIDER_POLICY.InvalidRequest).toMatchObject({ retrySameModel: 'never', fallback: false });
   });
 
-  test('PROVIDER_POLICY covers exactly the provider codes', () => {
+  test('SG-CORE-005 PROVIDER_POLICY covers exactly the provider codes', () => {
     expect(Object.keys(PROVIDER_POLICY).sort()).toEqual([...PROVIDER_CODES].sort());
   });
 
-  test('network retry rules: offline, timeout, 429 and 5xx only', () => {
+  test('SG-CORE-010 network retry rules: offline, timeout, 429 and 5xx only', () => {
     expect(isRetryable({ kind: 'network', code: 'HttpStatus', status: 429 })).toBe(true);
     expect(isRetryable({ kind: 'network', code: 'HttpStatus', status: 503 })).toBe(true);
     expect(isRetryable({ kind: 'network', code: 'HttpStatus', status: 400 })).toBe(false);
@@ -115,7 +124,7 @@ describe('error taxonomy and policy', () => {
     for (const k of ERROR_COPY_KEYS) expect(k).toMatch(/^errors\.[a-z]+\.[A-Za-z]+$|^errors\.none$/);
   });
 
-  test('Defect is thrown by invariant and assertNever, never returned', () => {
+  test('SG-CORE-009 Defect is thrown by invariant and assertNever, never returned', () => {
     expect(() => {
       invariant(false, 'broken');
     }).toThrow(Defect);

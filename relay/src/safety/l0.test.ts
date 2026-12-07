@@ -5,11 +5,11 @@ import { L0_PATTERNS } from './l0-lexicon';
 import { l0Hit, L0_MAX_CHARS } from './index';
 
 describe('L0 crisis matcher', () => {
-  test.each(L0_PATTERNS)('every lexicon phrase hits inside a sentence: %s', (p) => {
+  test.each(L0_PATTERNS)('SG-SAFE-005 every lexicon phrase hits inside a sentence: %s', (p) => {
     expect(l0Hit(`Honestly, ${p.toUpperCase()}, I think.`)).toBe(true);
   });
 
-  test('punctuation and apostrophes normalize: "don\'t want to be here anymore"', () => {
+  test('SG-SAFE-004 punctuation and apostrophes normalize: "don\'t want to be here anymore"', () => {
     expect(l0Hit("I just don't want to be here anymore...")).toBe(true);
   });
 
@@ -32,7 +32,7 @@ describe('L0 crisis matcher', () => {
     expect(new TextDecoder().decode(normalizeL0('Self-Harm!!'))).toBe(' self harm ');
   });
 
-  test('the generated automaton matches a fresh build (deterministic; gen:check guards drift)', () => {
+  test('SG-SAFE-006 the generated automaton matches a fresh build (deterministic; gen:check guards drift)', () => {
     const a = buildL0(L0_PATTERNS);
     expect([...L0_EDGE_START]).toEqual(a.edgeStart);
     expect([...L0_EDGE_CHAR]).toEqual(a.edgeChar);

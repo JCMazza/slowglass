@@ -21,7 +21,7 @@ describe('RelayTurnRequest', () => {
   });
 
   test.prop([fc.constantFrom('system', 'operator', 'developer', 'tool')])(
-    'rejects any role other than user/assistant (InvalidRequest golden)',
+    'SG-MODEL-002 SPEC-003/P2 rejects any role other than user/assistant (InvalidRequest golden)',
     (role) => {
       const req = { ...base, messages: [{ role, parts: [{ type: 'text', text: 'x' }] }] };
       expect(RelayTurnRequest.safeParse(req).success).toBe(false);
@@ -33,7 +33,7 @@ describe('RelayTurnRequest', () => {
     expect(RelayTurnRequest.safeParse({ ...base, step, lease: 'abcdefghijklmnopqrstuv' }).success).toBe(true);
   });
 
-  test('rejects an unsigned continuation (InvalidRequest golden)', () => {
+  test('SG-RELAY-015 rejects an unsigned continuation (InvalidRequest golden)', () => {
     const req = { ...base, continuation: { partialText: 'so I was saying' } };
     expect(RelayTurnRequest.safeParse(req).success).toBe(false);
   });

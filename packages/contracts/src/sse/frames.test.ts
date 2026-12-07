@@ -60,28 +60,31 @@ const frameArb = fc.oneof(
 );
 
 describe('SSE frame union', () => {
-  test.prop([frameArb])('valid frames round-trip through JSON', (frame) => {
+  test.prop([frameArb])('SG-RELAY-012 SPEC-005/P1 valid frames round-trip through JSON', (frame) => {
     const decoded = decodeFrame(JSON.parse(JSON.stringify(frame)));
     expect(decoded.kind).toBe('frame');
     if (decoded.kind === 'frame') expect(decoded.frame.type).toBe(frame.type);
   });
 
   test.prop([fc.stringMatching(/^[a-z_]{1,40}$/).filter((t) => !KNOWN.includes(t)), fc.jsonValue()])(
-    'unknown frame types are skipped, never fatal',
+    'SG-RELAY-011 SPEC-005/P2 unknown frame types are skipped, never fatal',
     (type, payload) => {
       expect(decodeFrame({ type, payload })).toEqual({ kind: 'unknown', type });
     },
   );
 
-  test.prop([fc.jsonValue()])('decodeFrame never throws on arbitrary JSON', (value) => {
-    expect(['frame', 'unknown', 'invalid']).toContain(decodeFrame(value).kind);
-  });
+  test.prop([fc.jsonValue()])(
+    'SG-RELAY-012 SPEC-005/P2 decodeFrame never throws on arbitrary JSON',
+    (value) => {
+      expect(['frame', 'unknown', 'invalid']).toContain(decodeFrame(value).kind);
+    },
+  );
 
   test('invalid known frames report paths, not values', () => {
     expect(decodeFrame({ type: 'delta', text: 42 })).toEqual({ kind: 'invalid', paths: ['text'] });
   });
 
-  test('meta must carry the lease and quota must carry the seq receipt', () => {
+  test('SG-RELAY-001 meta must carry the lease and quota must carry the seq receipt', () => {
     const meta = {
       type: 'meta',
       turnId: TURN_ID,
@@ -92,7 +95,7 @@ describe('SSE frame union', () => {
     expect(decodeFrame({ type: 'quota', receipt: 'abcdefghijklmnop' }).kind).toBe('invalid');
   });
 
-  test('error frames carry {kind, code} and never a message', () => {
+  test('SG-RELAY-010 error frames carry {kind, code} and never a message', () => {
     const frame = { type: 'error', kind: 'provider', code: 'Overloaded', afterFirstToken: false };
     expect(decodeFrame(frame).kind).toBe('frame');
     expect(decodeFrame({ ...frame, message: 'upstream echoed the prompt' }).kind).toBe('invalid');

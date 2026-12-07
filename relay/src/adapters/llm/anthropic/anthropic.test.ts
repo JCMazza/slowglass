@@ -158,7 +158,7 @@ describe('provider over the real SDK with an injected fetch (no network, no spen
     ).resolves.toEqual([]);
   });
 
-  test('one request only (maxRetries 0); 529 before the first byte → Overloaded with retry-after', async () => {
+  test('SG-MODEL-008 one request only (maxRetries 0); 529 before the first byte → Overloaded with retry-after', async () => {
     let calls = 0;
     const p = provider(() => {
       calls++;
@@ -182,7 +182,7 @@ describe('provider over the real SDK with an injected fetch (no network, no spen
     expect(evs.at(-1)).toMatchObject({ error: { code: 'QuotaExhausted' } });
   });
 
-  test('mid-stream 529 after the first token → StreamDropped (the relay continues it)', async () => {
+  test('SG-MODEL-006 mid-stream 529 after the first token → StreamDropped (the relay continues it)', async () => {
     const p = provider(() => sseResponse(GOLDEN_MIDSTREAM_529));
     const evs = await collect(p.stream(HAIKU.modelKey, textRequest(), liveCtx()));
     expect(evs.some((e) => e.type === 'text_delta')).toBe(true);
@@ -193,7 +193,7 @@ describe('provider over the real SDK with an injected fetch (no network, no spen
     });
   });
 
-  test('typed SDK classes map without string matching', () => {
+  test('SG-MODEL-007 typed SDK classes map without string matching', () => {
     const h = new Headers();
     expect(mapAnthropicError(new Anthropic.AuthenticationError(401, undefined, undefined, h)).code).toBe(
       'Auth',

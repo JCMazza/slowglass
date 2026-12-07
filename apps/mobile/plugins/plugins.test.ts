@@ -15,7 +15,7 @@ import { SENTRY_META } from './with-sentry-privacy';
 const includes = (xml: string) => [...xml.matchAll(/<include [^>]*path="([^"]+)"/g)].map((m) => m[1]);
 
 describe('Android backup rules', () => {
-  test('SG-BAK-004 cloud backup and device transfer include only files/backup/', () => {
+  test('SG-STORE-016 SG-BAK-004 cloud backup and device transfer include only files/backup/', () => {
     const xml = dataExtractionRulesXml();
     expect(includes(xml)).toEqual([BACKUP_DIR, BACKUP_DIR]);
     expect(xml).toMatch(/<include domain="file" path="backup\/"\/>/);
@@ -58,7 +58,7 @@ describe('iOS data protection', () => {
     '}',
   ].join('\n');
 
-  test('SG-BAK-002 excludes the SQLite folder from backup at launch, once', () => {
+  test('SG-STORE-015 SG-BAK-002 excludes the SQLite folder from backup at launch, once', () => {
     const once = insertAfterAnchor(appDelegate, /didFinishLaunchingWithOptions[^{]*\{\n/, EXCLUDE_DB_SWIFT);
     expect(once).toContain('values.isExcludedFromBackup = true');
     expect(once.indexOf('isExcludedFromBackup')).toBeLessThan(once.indexOf('ReactNativeDelegate()'));
@@ -71,7 +71,7 @@ describe('iOS data protection', () => {
     );
   });
 
-  test('file protection is class C (background work while locked)', () => {
+  test('SG-STORE-015 file protection is class C (background work while locked)', () => {
     expect(FILE_PROTECTION_CLASS_C).toBe('NSFileProtectionCompleteUntilFirstUserAuthentication');
   });
 });

@@ -21,25 +21,28 @@ const fnArb = fc.func(fc.integer());
 const toResult = fc.func(resultArb);
 
 describe('Result', () => {
-  test.prop([resultArb])('map(identity) is identity (functor law)', (r) => {
+  test.prop([resultArb])('SG-CORE-001 SPEC-001/P1 map(identity) is identity (functor law)', (r) => {
     expect(map(r, (x) => x)).toEqual(r);
   });
 
-  test.prop([resultArb, fnArb, fnArb])('map composes (functor law)', (r, f, g) => {
+  test.prop([resultArb, fnArb, fnArb])('SG-CORE-001 SPEC-001/P1 map composes (functor law)', (r, f, g) => {
     expect(map(map(r, f), g)).toEqual(map(r, (x) => g(f(x))));
   });
 
-  test.prop([fc.integer(), toResult])('andThen left identity (monad law)', (v, f) => {
+  test.prop([fc.integer(), toResult])('SG-CORE-001 SPEC-001/P1 andThen left identity (monad law)', (v, f) => {
     expect(andThen(ok(v), f)).toEqual(f(v));
   });
 
-  test.prop([resultArb])('andThen right identity (monad law)', (r) => {
+  test.prop([resultArb])('SG-CORE-001 SPEC-001/P1 andThen right identity (monad law)', (r) => {
     expect(andThen(r, (x) => ok(x))).toEqual(r);
   });
 
-  test.prop([resultArb, toResult, toResult])('andThen is associative (monad law)', (r, f, g) => {
-    expect(andThen(andThen(r, f), g)).toEqual(andThen(r, (x) => andThen(f(x), g)));
-  });
+  test.prop([resultArb, toResult, toResult])(
+    'SG-CORE-001 SPEC-001/P1 andThen is associative (monad law)',
+    (r, f, g) => {
+      expect(andThen(andThen(r, f), g)).toEqual(andThen(r, (x) => andThen(f(x), g)));
+    },
+  );
 
   test.prop([resultArb, fc.func(fc.string())])('mapErr leaves Ok untouched', (r, f) => {
     const out = mapErr(r, f);
@@ -58,7 +61,7 @@ describe('Result', () => {
     else expect(out).toEqual(ok(rs.map((r) => (r.ok ? r.value : 0))));
   });
 
-  test('fromThrowable maps throws to Err without rethrowing', () => {
+  test('SG-CORE-001 fromThrowable maps throws to Err without rethrowing', () => {
     const r = fromThrowable(
       () => {
         throw new Error('secret text');
@@ -74,7 +77,7 @@ describe('Result', () => {
     ).toEqual(ok(3));
   });
 
-  test('fromPromise maps rejections to Err', async () => {
+  test('SG-CORE-001 fromPromise maps rejections to Err', async () => {
     await expect(
       fromPromise(
         () => Promise.reject(new Error('boom')),

@@ -31,7 +31,7 @@ function fakeDb({ cipher = '4.6.1 community', wrongKey = false }: Behaviour = {}
 
 const DEK = new Uint8Array(32).fill(0xab);
 
-test('keys the connection with the raw hex key before anything else, then sets pragmas', async () => {
+test('SG-STORE-005 SPEC-009/P1 keys the connection with the raw hex key before anything else, then sets pragmas', async () => {
   const db = fakeDb();
   const res = await createExpoSqliteDriver('t.db').open(DEK);
   expect(res).toEqual({ ok: true, value: { cipherVersion: '4.6.1 community' } });
@@ -39,7 +39,7 @@ test('keys the connection with the raw hex key before anything else, then sets p
   expect(db.exec[1]).toContain('PRAGMA secure_delete = ON');
 });
 
-test('no SQLCipher (cipher_version empty) fails closed: CipherUnavailable, connection closed', async () => {
+test('SG-STORE-006 SPEC-009/P1 no SQLCipher (cipher_version empty) fails closed: CipherUnavailable, connection closed', async () => {
   const db = fakeDb({ cipher: null });
   const res = await createExpoSqliteDriver('t.db').open(DEK);
   expect(res.ok ? null : res.error.code).toBe('CipherUnavailable');
@@ -47,14 +47,14 @@ test('no SQLCipher (cipher_version empty) fails closed: CipherUnavailable, conne
   expect(db.runAsync).not.toHaveBeenCalled();
 });
 
-test('wrong key surfaces WrongKeyOrCorrupt and closes', async () => {
+test('SG-STORE-007 wrong key surfaces WrongKeyOrCorrupt and closes', async () => {
   const db = fakeDb({ wrongKey: true });
   const res = await createExpoSqliteDriver('t.db').open(DEK);
   expect(res.ok ? null : res.error.code).toBe('WrongKeyOrCorrupt');
   expect(db.closeAsync).toHaveBeenCalled();
 });
 
-test('a key of the wrong length is refused before reaching SQLite', async () => {
+test('SG-STORE-008 a key of the wrong length is refused before reaching SQLite', async () => {
   const db = fakeDb();
   const res = await createExpoSqliteDriver('t.db').open(new Uint8Array(16));
   expect(res.ok ? null : res.error.code).toBe('KeyInvalidated');

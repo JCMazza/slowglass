@@ -17,7 +17,7 @@ beforeEach(() => {
   jest.mocked(getRandomBytes).mockReturnValue(new Uint8Array(KEY_BYTES).fill(1));
 });
 
-test('creates a 32-byte DEK once, device-only, after-first-unlock, never biometric-bound', async () => {
+test('SG-STORE-001 creates a 32-byte DEK once, device-only, after-first-unlock, never biometric-bound', async () => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
   const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
   expect(res.ok && res.value.length).toBe(KEY_BYTES);
@@ -27,21 +27,21 @@ test('creates a 32-byte DEK once, device-only, after-first-unlock, never biometr
   });
 });
 
-test('returns the stored key without creating a new one', async () => {
+test('SG-STORE-002 returns the stored key without creating a new one', async () => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue('ff'.repeat(KEY_BYTES));
   const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
   expect(res.ok && res.value[0]).toBe(0xff);
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 
-test('a malformed stored value is KeyInvalidated, never silently replaced', async () => {
+test('SG-STORE-003 a malformed stored value is KeyInvalidated, never silently replaced', async () => {
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue('not-hex');
   const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
   expect(res.ok ? null : res.error.code).toBe('KeyInvalidated');
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
 });
 
-test('a locked keychain maps to DeviceLocked', async () => {
+test('SG-STORE-004 a locked keychain maps to DeviceLocked', async () => {
   jest.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('User interaction is not allowed.'));
   const res = await createSecureStoreKeyVault().get('db.dek');
   expect(res.ok ? null : res.error.code).toBe('DeviceLocked');

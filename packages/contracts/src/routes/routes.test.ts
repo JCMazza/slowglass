@@ -15,7 +15,7 @@ const chatRoutes = ROUTE_IDS.filter((r) => r.startsWith('chat.'));
 const spec = (r: RouteName): RouteSpec => ROUTES[r];
 
 describe('route table', () => {
-  test('every chat.* route has a non-empty chain in every mode', () => {
+  test('SG-MODEL-012 SPEC-003/P3 every chat.* route has a non-empty chain in every mode', () => {
     for (const r of chatRoutes) for (const m of MODES) expect(effectiveChain(r, m).length).toBeGreaterThan(0);
   });
 
@@ -50,7 +50,7 @@ describe('route table', () => {
     }
   });
 
-  test('every chain entry has a locality, and v1 chains are relay-only', () => {
+  test('SG-MODEL-011 every chain entry has a locality, and v1 chains are relay-only', () => {
     for (const r of ROUTE_IDS) for (const e of spec(r).chain) expect(e.locality).toBe('relay');
   });
 

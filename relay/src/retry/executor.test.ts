@@ -75,7 +75,7 @@ function harness(chain: readonly ChainLink[], opts: { goneAfter?: number } = {})
 }
 
 describe('runStep (chain executor)', () => {
-  test('GOLDEN: mid-stream 529 → seamless continuation on the next entry, new meta, no replace', async () => {
+  test('SG-RELAY-003 SPEC-005/P3 GOLDEN: mid-stream 529 → seamless continuation on the next entry, new meta, no replace', async () => {
     const first = scripted(GOLDEN_MIDSTREAM_529_PROVIDER);
     const second = scripted(finishOn(SONNET, 'putting out a new frond.'));
     const h = harness([
@@ -91,7 +91,7 @@ describe('runStep (chain executor)', () => {
     });
   });
 
-  test('a fallbackable error before the first token moves on without a continuation', async () => {
+  test('SG-RELAY-005 a fallbackable error before the first token moves on without a continuation', async () => {
     const second = scripted(finishOn(SONNET, 'Hello.'));
     const h = harness([
       { model: HAIKU, provider: scripted(overloadedBeforeToken).provider },
@@ -102,7 +102,7 @@ describe('runStep (chain executor)', () => {
     expect(h.frames.map((f) => f.type)).toEqual(['meta', 'meta', 'delta', 'usage', 'quota', 'done']);
   });
 
-  test('chain exhausted after the first token → StreamDropped with partialChars and contSig', async () => {
+  test('SG-RELAY-004 chain exhausted after the first token → StreamDropped with partialChars and contSig', async () => {
     const h = harness([{ model: HAIKU, provider: scripted(GOLDEN_MIDSTREAM_529_PROVIDER).provider }]);
     await h.run();
     expect(h.frames.at(-1)).toEqual({
@@ -116,7 +116,7 @@ describe('runStep (chain executor)', () => {
     expect(checkSseInvariants(h.frames, { continuedAfterError: true })).toEqual([]);
   });
 
-  test('an empty chain still ends with exactly one terminal frame', async () => {
+  test('SG-RELAY-002 SPEC-005/P3 an empty chain still ends with exactly one terminal frame', async () => {
     const h = harness([]);
     await h.run();
     expect(h.frames).toEqual([
@@ -124,7 +124,7 @@ describe('runStep (chain executor)', () => {
     ]);
   });
 
-  test('client gone → upstream aborted, nothing more written', async () => {
+  test('SG-RELAY-006 client gone → upstream aborted, nothing more written', async () => {
     const h = harness([{ model: HAIKU, provider: scripted(finishOn(HAIKU, 'Hi.')).provider }], {
       goneAfter: 1,
     });

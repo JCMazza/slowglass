@@ -38,13 +38,13 @@ const req: ModelRequest = {
 const fixture = createFixtureProvider([textTranscript('greet', '[greet]', ['Good ', 'morning.'])]);
 
 describe('conformance kit', () => {
-  test('the fixture provider passes the M0 kit', async () => {
+  test('SG-MODEL-014 SPEC-003/P1 the fixture provider passes the M0 kit', async () => {
     await expect(
       runModelProviderConformance(fixture, FIXTURE_MODEL_KEY, { reqs: { text: req }, makeCtx: ctx }),
     ).resolves.toEqual([]);
   });
 
-  test('a provider that 400s on forced tool choice, or leaks events after the terminal, is caught', async () => {
+  test('SG-MODEL-005 a provider that 400s on forced tool choice, or leaks events after the terminal, is caught', async () => {
     const bad: ModelProvider = {
       ...fixture,
       stream: (model, r, c) => ({
@@ -93,7 +93,7 @@ describe('conformance kit', () => {
     );
   });
 
-  test('golden: forced tool choice on a provider that lacks it maps deterministically to auto', () => {
+  test('SG-MODEL-004 golden: forced tool choice on a provider that lacks it maps deterministically to auto', () => {
     expect(FIXTURE_CAPS.tools && FIXTURE_CAPS.tools.forcedChoice).toBe(false);
     expect(mapToolChoice('required', FIXTURE_CAPS)).toEqual({
       toolChoice: 'auto',

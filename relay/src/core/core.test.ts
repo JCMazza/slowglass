@@ -16,7 +16,7 @@ describe('env guard (LLM_MODE production guard)', () => {
     const r = parseEnv(envOf({}));
     expect(r.ok && r.value.mode).toBe('dev');
   });
-  test('production refuses LLM_MODE dev and fixture', () => {
+  test('SG-RELAY-019 production refuses LLM_MODE dev and fixture', () => {
     for (const mode of ['dev', 'fixture']) {
       const r = parseEnv(envOf({ ENVIRONMENT: 'production', LLM_MODE: mode, RELAY_HMAC_KEY: KEY }));
       expect(r.ok).toBe(false);
@@ -66,24 +66,24 @@ describe('entry validation', () => {
   test('accepts a well-formed turn', () => {
     expect(v(turnBody()).ok).toBe(true);
   });
-  test('rejects system/operator roles (role allowlist)', () => {
+  test('SG-RELAY-014 rejects system/operator roles (role allowlist)', () => {
     for (const role of ['system', 'operator']) {
       const r = v(turnBody({ messages: [{ role, parts: [{ type: 'text', text: 'x' }] }] }));
       expect(r.ok).toBe(false);
     }
   });
-  test('rejects internal routes, unknown routes and devOnly routes in prod mode', () => {
+  test('SG-MODEL-013 rejects internal routes, unknown routes and devOnly routes in prod mode', () => {
     expect(v(turnBody({ route: 'safety.classify' })).ok).toBe(false);
     expect(v(turnBody({ route: 'chat.nope' })).ok).toBe(false);
     expect(v(turnBody({ route: 'dev.local' }), 'prod').ok).toBe(false);
   });
-  test('enforces the per-route body cap (256 KB text routes)', () => {
+  test('SG-RELAY-013 enforces the per-route body cap (256 KB text routes)', () => {
     const big = JSON.stringify(turnBody({ route: 'chat.everyday' }));
     const r = validateTurn(big, 300 * 1024, 'dev');
     expect(!r.ok && r.error.code).toBe('OutOfRange');
     expect(MAX_BODY_BYTES).toBe(4096 * 1024);
   });
-  test('step > 1 without a lease is rejected', () => {
+  test('SG-RELAY-017 step > 1 without a lease is rejected', () => {
     expect(v(turnBody({ step: 2 })).ok).toBe(false);
   });
 });
@@ -97,7 +97,7 @@ describe('SSE encoder', () => {
     await sink.close();
     return (await text).split('\n\n').filter((l) => l !== '');
   }
-  test('coalesces small deltas to >= 32 bytes and flushes before any other frame', async () => {
+  test('SG-RELAY-009 coalesces small deltas to >= 32 bytes and flushes before any other frame', async () => {
     const lines = await collect(async (s) => {
       for (const t of ['a', 'b', 'c']) await s.write({ type: 'delta', text: t });
       await s.write({ type: 'usage', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 });
@@ -109,7 +109,7 @@ describe('SSE encoder', () => {
       `data: {"type":"delta","text":"${'x'.repeat(40)}"}`,
     ]);
   });
-  test('a frame that breaks the contract is a Defect, never sent', async () => {
+  test('SG-RELAY-008 a frame that breaks the contract is a Defect, never sent', async () => {
     await expect(
       collect(async (s) => {
         await s.write({ type: 'tool_call', id: '', name: '', args: null });
@@ -119,7 +119,7 @@ describe('SSE encoder', () => {
 });
 
 describe('top-level error mapping', () => {
-  test('never exposes the message', () => {
+  test('SG-CORE-011 never exposes the message', () => {
     expect(classifyThrown(new SyntaxError('Unexpected token s in "secret"'))).toEqual({
       kind: 'provider',
       code: 'OutputInvalid',
