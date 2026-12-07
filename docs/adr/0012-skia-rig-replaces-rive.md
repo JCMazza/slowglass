@@ -33,3 +33,4 @@ Chosen option 3.
 
 - A bench `BENCH-RIG-FRAME` (W1) and the dev Rig Lab screen.
 - **Spike 5 (DEFERRED, not failed):** 150-vertex mesh + 20-part atlas + scute shader at 60 fps on a low-end Android phone and an iPhone. It needs physical devices, which are deferred under zero spend. The pre-freeze fallback if it fails later: fewer vertices and a baked shell texture per palette.
+- **Emulator smoke (indication only, 2026-12-07):** a rig-shaped Skia scene driven by one Reanimated frame callback held 58.6 fps average on the API 35 emulator (`docs/spikes/M0-spikes.md` §5). It shows the stack works on RN 0.88 / Fabric; it is not the spike 5 result.

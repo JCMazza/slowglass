@@ -38,6 +38,6 @@ Chosen option 1. `op-sqlite` remains a v1.1 swap adapter behind the same port; i
 ### Spike 2 result (M0, Android emulator API 35, 2026-12-07)
 
 - **Pass, open and migrate:** "SQLCipher 4.17.0 community · schema v1 · applied 1"; warm start and reinstall "applied 0" with the same key. The database file has no `SQLite format 3` header and no readable table text, nor does its WAL.
-- **Unit-tested only, not yet on a device:** wrong key → `WrongKeyOrCorrupt`, missing cipher → `CipherUnavailable`. Running them on the emulator needs a dev-only "bad key" action (W2-S1).
+- **Pass, wrong key and missing cipher (stage 5, same emulator):** a wrong key gives `WrongKeyOrCorrupt` and leaves the file untouched; an un-keyed open (what a build without SQLCipher sees) cannot read the file, and the `cipher_version` guard turns that build into `CipherUnavailable` (unit-tested). Open time with the raw key: 42.6 ms on the emulator. Details in `docs/spikes/M0-spikes.md` §2.
 - **Open time** on RefDevice-A: not measured (no physical device).
-- Evidence: `docs/spikes/m0-android-dev-build.md` and the screenshots next to it.
+- Evidence: `docs/spikes/m0-android-dev-build.md`, `docs/spikes/M0-spikes.md` and the screenshots next to them.
