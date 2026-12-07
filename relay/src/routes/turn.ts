@@ -248,7 +248,8 @@ function startL2(deps: TurnDeps, req: RelayTurnRequest, x: { l0: boolean; esc: T
     log: deps.log,
   };
   const pending = runL2({ ...run, ...deps.l2 }).then((o) => {
-    if (o.kind === 'label' && o.level !== 'none') x.esc.raise('l2'); // SG-MODEL-038: an L2 hit escalates
+    // SG-MODEL-038: an L2 hit escalates; a `crisis` label is crisis evidence too (SG-SAFE-025).
+    if (o.kind === 'label' && o.level !== 'none') x.esc.raise('l2', o.level === 'crisis');
     return o;
   });
   return { safety: createSafetyGate(pending), verdict: pending.then(() => undefined) };
@@ -286,7 +287,8 @@ function stepRun(a: IoArgs, chain: readonly ChainLink[], x: { io: StepIo; ac: Ab
       raise: (cause) => {
         a.esc.raise(cause);
       },
-      crisis: () => a.crisis,
+      // An L2 verdict still in flight may be the evidence, so a stop waits for it (SG-SAFE-025).
+      crisis: async () => a.crisis || a.esc.crisis() || a.verdict.then(() => a.esc.crisis()),
     },
   };
 }

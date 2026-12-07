@@ -8,16 +8,16 @@
  * - a fallbackable error moves to the next entry; after the first token the relay keeps what it emitted
  *   and continues on the next entry inside the same response with a signed continuation: a new `meta`
  *   frame names the new model and there is NO `replace` (SG-RELAY-003);
- * - a refusal before any text on a non-sensitive route escalates the step to the sensitive chain inside the
- *   same response (SG-MODEL-039);
+ * - a refusal before any text was sent on a non-sensitive route escalates the step to the sensitive chain
+ *   inside the same response, dropping any text the refusing model wrote that was still held (SG-MODEL-039);
  * - if nothing is left: `error{StreamDropped, partialChars, contSig}` after text, the typed error before.
  * The executor never throws: a failed write (client gone) aborts the upstream and ends quietly.
  */
 import { isFallbackable, nextAdmitted, retryDelayMs, tripsBreaker } from '@slowglass/core';
 import type { ModelRequest, ModelStreamError, SlidingBreaker } from '@slowglass/core';
-import { streamAttempt } from './attempt';
+import { finishRefusal, streamAttempt } from './attempt';
 import type { ChainLink } from './chain';
-import { finishStep, newStep, writeAll, type Acc, type Outcome, type Step, type StepRun } from './step';
+import { newStep, restartScreen, writeAll, type Acc, type Outcome, type Step, type StepRun } from './step';
 
 export type { Escalator, StepIo, StepPolicy, StepRun } from './step';
 
@@ -35,18 +35,44 @@ function record(breaker: SlidingBreaker, out: Outcome, now: number): void {
   else breaker.recordSuccess();
 }
 
+/**
+ * The half-open probe slot `Walk.next()` may have claimed for a link. It is freed unless a verdict was
+ * recorded: a client gone at `meta`, or a `meta` or provider that throws, would otherwise leave the
+ * breaker half-open with its one slot taken, and the model skipped for the isolate's life (SG-MODEL-046).
+ */
+function probeSlot(breaker: SlidingBreaker) {
+  const slot = { held: true };
+  return {
+    settle: (): void => {
+      slot.held = false;
+    },
+    claim: (): void => {
+      slot.held = true;
+    },
+    release: (): void => {
+      if (slot.held) breaker.abandon();
+    },
+  };
+}
+
+interface LinkTry {
+  readonly link: ChainLink;
+  readonly req: ModelRequest;
+  readonly breaker: SlidingBreaker;
+  readonly slot: ReturnType<typeof probeSlot>;
+}
+
 /** The link's `meta`, then attempts with same-entry retries. @complexity O(attempts · stream) */
-async function tryLink(s: Step, link: ChainLink, req: ModelRequest): Promise<Outcome> {
+async function attempts(s: Step, { link, req, breaker, slot }: LinkTry): Promise<Outcome> {
   const { run, acc } = s;
   const { policy } = run;
   const gone = await writeAll(run, await run.io.meta(link));
   if (gone !== null) return gone;
-  const breaker = policy.breakers.get(link.model.modelKey);
-  const started = policy.nowMs();
   for (let attempt = 0; ; attempt++) {
     const before = acc.emitted.length;
     const out = await streamAttempt(s, link, req);
     record(breaker, out, policy.nowMs());
+    slot.settle();
     if (out.kind !== 'failed') return out;
     const x = {
       attempt,
@@ -56,7 +82,8 @@ async function tryLink(s: Step, link: ChainLink, req: ModelRequest): Promise<Out
     };
     const delay = retryDelayMs(out.error, x);
     if (delay === null || out.error.kind !== 'provider') return out;
-    if (policy.nowMs() - started + delay > policy.deadlineMs) return out;
+    // The deadline runs from the start of the step, not of this link (SG-MODEL-033).
+    if (policy.nowMs() - s.startedMs + delay > policy.deadlineMs) return out;
     run.log.info('provider.retry', {
       providerId: out.error.providerId,
       modelKey: link.model.modelKey,
@@ -66,7 +93,15 @@ async function tryLink(s: Step, link: ChainLink, req: ModelRequest): Promise<Out
     acc.retrySpentMs += delay;
     await policy.sleep(delay);
     if (!breaker.allow(policy.nowMs())) return out;
+    slot.claim();
   }
+}
+
+/** One chain entry; whatever way it ends, a probe slot without a verdict is freed. */
+async function tryLink(s: Step, link: ChainLink, req: ModelRequest): Promise<Outcome> {
+  const breaker = s.run.policy.breakers.get(link.model.modelKey);
+  const slot = probeSlot(breaker);
+  return attempts(s, { link, req, breaker, slot }).finally(slot.release);
 }
 
 async function withContinuation(run: StepRun, acc: Acc, base: ModelRequest): Promise<ModelRequest> {
@@ -127,11 +162,16 @@ class Walk {
     return link;
   }
 
-  /** After a refusal before any text: move to the sensitive chain once (SG-MODEL-039). */
+  /**
+   * After a refusal before any text was sent: move to the sensitive chain once (SG-MODEL-039). What the
+   * refusing model wrote and the screen still held is dropped with its scan state, so the sensitive entry
+   * starts clean and none of the refusal is glued onto its reply.
+   */
   escalate(): boolean {
     if (this.escalated) return false;
     const esc = this.#s.run.escalator.onRefusal();
     if (esc === null) return false;
+    restartScreen(this.#s);
     this.chain = esc.chain;
     this.base = esc.request;
     this.req = esc.request;
@@ -164,7 +204,8 @@ export async function runStep(run: StepRun): Promise<void> {
     }
     if (out.kind === 'refused') {
       if (w.escalate()) continue;
-      await finishStep(s, 'refusal');
+      // Nowhere to escalate: the person still gets the words the model wrote before it refused.
+      if ((await finishRefusal(s)).kind === 'gone') run.abort();
       return;
     }
     if (!(await w.failed(link, out.error))) break;

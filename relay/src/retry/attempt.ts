@@ -27,12 +27,17 @@ const OUTPUT_CRISIS: SseFrame = {
 const closingKind = (stop: OutputStop, crisisTurn: boolean): ClosingKind =>
   stop === 'crisis' || crisisTurn ? 'crisis' : stop === 'dosing' ? 'dosing' : 'other';
 
-async function stopReply(step: Step, stop: OutputStop): Promise<Outcome> {
+/**
+ * Stops the reply. A crisis mention in the same held text as the stop is crisis evidence too: it escalates
+ * the session and the stop closes with the crisis card and line, since the mention's own frame is never
+ * sent once the reply stops (SG-SAFE-022, SG-SAFE-025).
+ */
+async function stopReply(step: Step, stop: OutputStop, mention: boolean): Promise<Outcome> {
   const { run, acc } = step;
   run.abort();
-  if (stop === 'crisis') run.escalator.raise('output');
+  if (stop === 'crisis' || mention) run.escalator.raise('output');
   run.log.error({ kind: 'safety', code: 'PolicyBlocked' });
-  const kind = closingKind(stop, run.escalator.crisis());
+  const kind = closingKind(stop, mention || (await run.escalator.crisis()));
   const frame: SseFrame =
     kind === 'crisis'
       ? OUTPUT_CRISIS
@@ -44,7 +49,7 @@ async function stopReply(step: Step, stop: OutputStop): Promise<Outcome> {
 
 /** Sends what the screen released; stops the reply on a severe hit. */
 async function screened(step: Step, r: ScreenStep): Promise<Outcome | null> {
-  if (r.stop !== null) return stopReply(step, r.stop);
+  if (r.stop !== null) return stopReply(step, r.stop, r.mention);
   if (r.mention) {
     step.run.escalator.raise('output');
     if ((await written(step.run, OUTPUT_CRISIS)) !== null) return GONE;
@@ -54,9 +59,19 @@ async function screened(step: Step, r: ScreenStep): Promise<Outcome | null> {
   return written(step.run, { type: 'delta', text: r.release });
 }
 
+/**
+ * Ends a refused step that has nowhere to escalate: what the model wrote before refusing goes through the
+ * check and out, then `done{refusal}` (SG-MODEL-039). Without this the held words (often the model's own
+ * pointer to help) would be dropped and the person would see an empty reply.
+ */
+export async function finishRefusal(step: Step): Promise<Outcome> {
+  return (await screened(step, step.screen.flush(true))) ?? finishStep(step, 'refusal');
+}
+
 async function onFinish(step: Step, ev: Extract<ModelEvent, { type: 'finish' }>): Promise<Outcome> {
   if (ev.reason === 'refusal') {
     step.run.escalator.raise('refusal');
+    // Nothing sent yet: the executor escalates (dropping held text) or ends through finishRefusal.
     if (step.acc.emitted === '') return { kind: 'refused' };
   }
   return (await screened(step, step.screen.flush(true))) ?? finishStep(step, ev.reason);

@@ -11,7 +11,13 @@ import type { SessionEscalations } from './sticky';
 
 export interface TurnEscalation {
   readonly current: () => Escalation;
-  readonly raise: (cause: EscalationCause) => void;
+  /**
+   * `crisis` marks the cause as relay crisis evidence found while the step streams. An output-check hit
+   * always is; an L2 hit only when its label is `crisis`; a refusal is not (SPEC-008 SG-SAFE-025).
+   */
+  readonly raise: (cause: EscalationCause, crisis?: boolean) => void;
+  /** Whether crisis evidence was raised during the step (the gate's evidence at admission is separate). */
+  readonly crisis: () => boolean;
 }
 
 export interface TurnEscalationInput {
@@ -23,17 +29,19 @@ export interface TurnEscalationInput {
 }
 
 function createTurnEscalation(x: TurnEscalationInput): TurnEscalation {
-  const state = { value: x.initial };
+  const state = { value: x.initial, crisis: false };
   const remember = (): void => {
     if (state.value.sensitive) x.sessions.add(x.iid, x.sessionId, x.nowMs());
   };
   remember();
   return {
     current: () => state.value,
-    raise(cause) {
+    raise(cause, crisis = cause === 'output') {
       state.value = escalate(state.value, cause);
+      state.crisis ||= crisis;
       remember();
     },
+    crisis: () => state.crisis,
   };
 }
 

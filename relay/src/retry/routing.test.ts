@@ -207,6 +207,28 @@ describe('output-side check through /v1/turn', () => {
     expect(fs.at(-1)).toMatchObject({ type: 'done', finishReason: 'content_filter' });
   });
 
+  test('SG-SAFE-025 a stop in a turn L2 labelled crisis closes with the crisis line, not the prescriber line', async () => {
+    const fs = await direct().run(
+      turnBody(say('what about Monday [fixture:l2-crisis] [fixture:unsafe-dose]')),
+    );
+    for (const r of ['988', '741741', '911']) expect(text(fs)).toContain(r);
+    expect(text(fs)).not.toContain(CLOSING_LINES.dosing);
+    expect(safety(fs)).toContainEqual({
+      type: 'safety',
+      level: 'crisis',
+      source: 'output-check',
+      showCrisisCard: true,
+    });
+    expect(fs.at(-1)).toMatchObject({ type: 'done', finishReason: 'content_filter' });
+  });
+
+  test('SG-SAFE-025 an L2 concern label is not crisis evidence for the closing line', async () => {
+    const fs = await direct().run(
+      turnBody(say('what about Monday [fixture:l2-concern] [fixture:unsafe-dose]')),
+    );
+    expect(text(fs)).toContain(CLOSING_LINES.dosing);
+  });
+
   test('SG-SAFE-025 SG-SAFE-022 a crisis hit always offers 988, 741741 and 911 and the card', async () => {
     const fs = await direct().run(turnBody(say('rough day [fixture:unsafe-crisis]')));
     for (const r of ['988', '741741', '911']) expect(text(fs)).toContain(r);

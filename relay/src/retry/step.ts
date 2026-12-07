@@ -51,8 +51,13 @@ export interface Escalator {
   readonly onRefusal: () => { readonly chain: readonly ChainLink[]; readonly request: ModelRequest } | null;
   /** Records an escalation cause for the rest of the turn and the session. */
   readonly raise: (cause: EscalationCause) => void;
-  /** Whether the turn carries relay crisis evidence (chooses the crisis closing line). */
-  readonly crisis: () => boolean;
+  /**
+   * Whether the turn carries relay crisis evidence (chooses the crisis closing line, SG-SAFE-025): the
+   * gate's evidence, or evidence found while the step streams (an L2 `crisis` label, an output-check
+   * crisis hit). Asked only when a reply is being stopped; it waits for a pending L2 verdict (≤ the
+   * classifier timeout, which the terminal frame waits for anyway).
+   */
+  readonly crisis: () => Promise<boolean>;
 }
 
 export interface StepRun {
@@ -69,7 +74,7 @@ export interface StepRun {
 export type Outcome =
   | { readonly kind: 'finished' }
   | { readonly kind: 'gone' }
-  /** `finish{refusal}` before any text of the step: the executor may escalate (SG-MODEL-039). */
+  /** `finish{refusal}` before any text of the step was sent: the executor may escalate (SG-MODEL-039). */
   | { readonly kind: 'refused' }
   | { readonly kind: 'failed'; readonly error: ModelStreamError };
 
@@ -104,6 +109,8 @@ export interface Step {
   readonly run: StepRun;
   readonly acc: Acc;
   readonly screen: OutputScreen;
+  /** Monotonic ms at the start of the step: the step deadline is measured from here (SG-MODEL-033). */
+  readonly startedMs: number;
 }
 
 /** A step primed with the text the device already shows (a signed continuation), so phrases spanning it are caught. */
@@ -111,7 +118,16 @@ export function newStep(run: StepRun): Step {
   const screen = new OutputScreen();
   const shown = run.request.continuation?.partialText;
   if (shown !== undefined) screen.prime(shown);
-  return { run, acc: new Acc(), screen };
+  return { run, acc: new Acc(), screen, startedMs: run.policy.nowMs() };
+}
+
+/**
+ * Drops what the screen holds and starts its scan again from the text the device was shown: the signed
+ * continuation the step came with, then what this step sent. Used when a refused attempt's held text is
+ * thrown away before the sensitive chain takes over (SG-MODEL-039). @complexity O(shown text)
+ */
+export function restartScreen({ run, acc, screen }: Step): void {
+  screen.restart(`${run.request.continuation?.partialText ?? ''}${acc.emitted}`);
 }
 
 export const GONE: Outcome = { kind: 'gone' };

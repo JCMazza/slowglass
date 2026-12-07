@@ -41,7 +41,9 @@ A turn must still be answered when one provider is slow, overloaded or down, wit
 - SG-MODEL-036 (event) When 20 s have passed since a breaker opened, the relay shall admit exactly one probe call, closing the breaker on its success and reopening it on its failure.
 - SG-MODEL-037 (unwanted) If every breaker refuses a step before any entry was tried, then the relay shall still try the first entry.
 - SG-MODEL-038 (event) When the L2 classifier returns `crisis` or `concern`, the relay shall mark the turn and its session escalated.
-- SG-MODEL-039 (event) When a model refuses before any text of a step on a chat route other than `chat.sensitive`, the relay shall continue the step on the `chat.sensitive` chain in the same response and mark the session escalated.
+- SG-MODEL-039 (event) When a model refuses before any text of a step was sent on a chat route other than `chat.sensitive`, the relay shall continue the step on the `chat.sensitive` chain in the same response and mark the session escalated.
+- SG-MODEL-045 (unwanted) If a model refuses while the output check still holds text of that attempt, then the relay shall send none of it when the step escalates, and shall check and send it before `done` when the step cannot escalate.
+- SG-MODEL-046 (unwanted) If a call admitted as a half-open probe ends without a verdict on the upstream, then the relay shall free the probe slot.
 - SG-MODEL-040 (unwanted) If a device names `chat.sensitive` and the relay holds no escalation evidence for the turn, then the relay shall serve it on `chat.everyday`.
 - SG-MODEL-041 (state) While a session is in the isolate's escalated-session book, the relay shall serve every chat turn of that session on `chat.sensitive`.
 - SG-MODEL-042 (event) When a chain entry fails before its first token with a fallbackable error and no retry is due, the relay shall move to the next entry inside the same response with a new `meta` frame.
@@ -49,6 +51,12 @@ A turn must still be answered when one provider is slow, overloaded or down, wit
 - SG-MODEL-044 (ubiquitous) The relay shall resolve a chain only from enabled allowlist entries with a registered adapter whose data recipient the user has consented to.
 
 Notes. Escalation evidence, strongest first: relay L0 on the last user message; the install's live `crisisUntil` or the lease's crisis flag (SPEC-006); a continuation signed escalated (SPEC-005 SG-RELAY-041); the session already in the book; and, during the step, an L2 hit, a refusal or an output-check crisis hit (SPEC-008 SG-SAFE-022). Escalation only rises (P6). Anthropic entries stay `enabled: false` until the founder says "ready"; `dev` chains run on local Ollama then fixture; `prod` resolves to an empty chain today and the step ends with a typed error (SPEC-005 SG-RELAY-002). The session book is per isolate and best effort; the durable signals are `crisisUntil` and the signature. Proposed to W5: an L2 hit should also set `crisisUntil` (SPEC-008 SG-SAFE-008), so the lease flag carries it to tool steps on other isolates.
+
+Notes (W3-S2 review fixes).
+- Step deadline (SG-MODEL-033): the step deadline is measured from the start of the step, across chain entries, not from the start of the entry being retried.
+- Refusal with held text (SG-MODEL-039, SG-MODEL-045): "before any text was sent" means the device has been shown nothing of the step. The output check holds an unfinished sentence back (SPEC-008 SG-SAFE-020), so the refusing model may have written words that never left the relay. On escalation they are dropped and the check starts again from the text the device shows, so the `chat.sensitive` reply is not prefixed with the refusal. With nowhere to escalate they are checked and sent, then `done{refusal}`: on `chat.sensitive` those words are often the model's own pointer to help.
+- Probe slot (SG-MODEL-046): no-verdict ends are a client gone before the entry's `meta` was written, a cancelled call, and an adapter or `meta` that throws. Without this the breaker stays half-open with its one slot taken and the model is skipped for the isolate's life.
+- Session book (SG-MODEL-041): the book's TTL (12 h) is checked on read and on add. A session that escalates again after its entry expired is recorded again; a live entry is never extended.
 
 ## 4. Correctness properties
 
