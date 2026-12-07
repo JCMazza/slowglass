@@ -214,6 +214,8 @@ if (checkOnly) {
   }
   const extra = existsSync(OUT) ? readdirSync(OUT).filter((n) => n.endsWith('.svg') && !seen.has(n.slice(0, -4))) : [];
   for (const n of extra) { failures++; console.error(`ORPHAN svg/${n}`); }
+  const mp = join(here, 'manifest.json');
+  if (!existsSync(mp) || readFileSync(mp, 'utf8') !== manifest) { failures++; console.error('STALE manifest.json (run build.mjs)'); }
 } else {
   mkdirSync(OUT, { recursive: true });
   for (const f of files) writeFileSync(join(OUT, `${f.name}.svg`), f.text);

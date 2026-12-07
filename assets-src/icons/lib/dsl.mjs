@@ -80,11 +80,13 @@ export function hatch(poly, angle = 45, spacing = 2.6, inset = 0.9) {
   return segs.length ? `<path d="${segs.map(([a, b]) => `M${pt(a)}L${pt(b)}`).join('')}"/>` : '';
 }
 
+const xml = (s) => String(s).replace(/[&<>"]/gu, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
 /** Wrap drawn elements in the shared root. */
 export function svg(name, title, body) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${GRID} ${GRID}" width="${GRID}" height="${GRID}" ` +
     `fill="none" stroke="currentColor" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round" ` +
-    `data-icon="${name}"><title>${title}</title>${body.filter(Boolean).join('')}</svg>\n`
+    `data-icon="${xml(name)}"><title>${xml(title)}</title>${body.filter(Boolean).join('')}</svg>\n`
   );
 }
