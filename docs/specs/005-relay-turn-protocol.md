@@ -53,7 +53,7 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 - SG-RELAY-016 (unwanted) If the same `(clientTurnId, step 1)` arrives twice, then the relay shall not run the model a second time.
 - SG-RELAY-017 (unwanted) If a step after the first arrives without a valid lease, then the relay shall reject it.
 - SG-RELAY-018 (event) When a step after the first carries a valid lease, the relay shall serve it without a Durable Object call.
-- SG-RELAY-019 (unwanted) If the Worker runs in production with `LLM_MODE` other than `prod` or without the HMAC secret, then the relay shall refuse every request with `{kind, code}` and no stream.
+- SG-RELAY-019 (unwanted) If the Worker runs without `ENVIRONMENT` set, or in production with `LLM_MODE` other than `prod` or without the HMAC secret, then the relay shall refuse every request with `{kind, code}` and no stream.
 
 ## 4. Correctness properties
 
