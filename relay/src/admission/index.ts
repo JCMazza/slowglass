@@ -3,9 +3,17 @@
  * `admitStep` gates every /v1/turn step; token helpers serve /v1/register, /v1/refresh (W5-S1b) and the
  * dev path; lease helpers sign and check per-step leases.
  */
-export { admitStep, type AdmissionDeps, type StepGrant, type StepInput } from './admit';
+export {
+  admitInstall,
+  admitStep,
+  type AdmissionDeps,
+  type GateInput,
+  type StepGrant,
+  type StepInput,
+} from './admit';
 export {
   checkLease,
+  createSpentLeases,
   LEASE_TTL_MS,
   LeasePayload,
   mintLease,
@@ -13,6 +21,7 @@ export {
   mintReceipt,
   ReceiptPayload,
   type LeaseGrant,
+  type SpentLeases,
 } from './lease/index';
 export {
   INSTALL_TOKEN_HEADER,
@@ -21,7 +30,10 @@ export {
   InstallTokenPayload,
   mintDevInstallToken,
   mintInstallToken,
+  readInstallToken,
   relayAudience,
+  TOKEN_EXPIRED,
   verifyInstallToken,
+  type ReadInstall,
   type VerifiedInstall,
 } from './token/index';

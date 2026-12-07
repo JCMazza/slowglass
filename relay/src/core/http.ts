@@ -25,6 +25,8 @@ function statusFor(e: Exclude<AppError, { kind: 'cancelled' }>): number {
     case 'validation':
       return e.code === 'OutOfRange' && e.paths.includes('body') ? 413 : 400;
     case 'provider':
+      // 409: this (turnId, step) cannot go on; the device restarts the turn once (SPEC-005 SG-RELAY-031/032).
+      if (e.code === 'DuplicateTurn' || e.code === 'LeaseExpired') return 409;
       return e.code === 'InvalidRequest' ? 400 : 503;
     case 'consent':
       return 403;
@@ -32,6 +34,8 @@ function statusFor(e: Exclude<AppError, { kind: 'cancelled' }>): number {
     case 'safety':
       return 409;
     case 'network':
+      // The install token did not prove the caller (SPEC-006 SG-LIMIT-017/018); the device keys on the code.
+      return e.code === 'AttestationFailed' || e.code === 'TokenExpired' ? 401 : 503;
     case 'storage':
     case 'platform':
       return 503;

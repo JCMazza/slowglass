@@ -2,17 +2,20 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, test } from 'vitest';
 import { InstallId } from '@slowglass/contracts';
-import { parseEnv, type Env, type RelayConfig } from '../../core/env';
-import { mintToken } from '../../core/tokens';
-import { checkLease, mintLease, mintReceipt } from '../lease/index';
+import { DEV_HMAC_KEY, parseEnv, type Env, type RelayConfig } from '../../core/env';
+import { mintToken, verifyToken } from '../../core/tokens';
+import { checkLease, mintLease, mintReceipt, ReceiptPayload } from '../lease/index';
 import {
   INSTALL_TOKEN_TTL_MS,
+  InstallTokenPayload,
   mintDevInstallToken,
   mintInstallToken,
-  PUBLIC_DEV_HMAC_KEY,
+  readInstallToken,
   relayAudience,
   verifyInstallToken,
 } from './index';
+
+const PUBLIC_DEV_HMAC_KEY = DEV_HMAC_KEY;
 
 const NOW = 1_765_000_000_000;
 const SECRET = 'test-only-relay-hmac-key-0123456789abcdef';
@@ -37,6 +40,22 @@ describe('install token', () => {
     expect(await verifyInstallToken(dev, bearer(t), NOW + 999)).toMatchObject({ ok: true });
     const r = await verifyInstallToken(dev, bearer(t), NOW + 1_000);
     expect(r).toMatchObject({ ok: false, error: { kind: 'network', code: 'TokenExpired' } });
+  });
+
+  test('SG-LIMIT-024 readInstallToken reports a genuine expired token as expired, and a forged one never', async () => {
+    const t = await mintInstallToken(dev, { iid: IID, tier: 'free', nowMs: NOW, ttlMs: 1_000 });
+    expect(await readInstallToken(dev, bearer(t), NOW + 999)).toMatchObject({
+      ok: true,
+      value: { iid: IID, expired: false },
+    });
+    expect(await readInstallToken(dev, bearer(t), NOW + 10 * INSTALL_TOKEN_TTL_MS)).toMatchObject({
+      ok: true,
+      value: { iid: IID, tier: 'free', expired: true },
+    });
+    const flipped = `${t.slice(0, 5)}${t[5] === 'A' ? 'B' : 'A'}${t.slice(6)}`;
+    const wrongAud = await mintInstallToken(prod, { iid: IID, tier: 'free', nowMs: NOW, ttlMs: 1_000 });
+    for (const bad of [null, bearer(flipped), bearer(wrongAud)])
+      expect(await readInstallToken(dev, bad, NOW + 10 * INSTALL_TOKEN_TTL_MS)).toMatchObject(notAttested);
   });
 
   test('SG-LIMIT-017 a token for another audience is refused, even with the same key', async () => {
@@ -92,20 +111,31 @@ describe('install token', () => {
       actual: 0,
       ts: NOW,
     });
-    // Even a payload shaped exactly like an install token, signed with the relay key itself, is refused.
-    const shaped = await mintToken(SECRET, 'lease', {
+    // Even a payload shaped exactly like an install token, signed with the relay key under the lease or
+    // receipt domain, is refused: the `install` domain tag is part of the MAC.
+    const payload = {
       v: 1,
       aud: relayAudience(dev),
       iid: IID,
       tier: 'member',
       iat: NOW,
       exp: NOW + 60_000,
-    });
-    for (const t of [lease, receipt, shaped])
+    };
+    const shaped = [await mintToken(SECRET, 'lease', payload), await mintToken(SECRET, 'receipt', payload)];
+    for (const t of [lease, receipt, ...shaped])
       expect(await verifyInstallToken(dev, bearer(t), NOW)).toMatchObject(notAttested);
+    // The reverse: an install token is neither a lease nor a receipt, even before the payload is parsed.
     const install = await mintInstallToken(dev, { iid: IID, tier: 'probation', nowMs: NOW });
     const asLease = await checkLease(SECRET, install, { turnId: 't', sessionId: 's', step: 2, nowMs: NOW });
     expect(asLease.ok).toBe(false);
+    for (const domain of ['lease', 'receipt', 'cont'] as const)
+      expect((await verifyToken({ secret: SECRET, domain }, install, InstallTokenPayload)).ok).toBe(false);
+    expect((await verifyToken({ secret: SECRET, domain: 'receipt' }, install, ReceiptPayload)).ok).toBe(
+      false,
+    );
+    expect((await verifyToken({ secret: SECRET, domain: 'install' }, install, InstallTokenPayload)).ok).toBe(
+      true,
+    );
   });
 
   test('SG-LIMIT-020 the public dev key is honoured only when ENVIRONMENT is dev', async () => {
@@ -119,7 +149,7 @@ describe('install token', () => {
     }
   });
 
-  test('SG-LIMIT-020 the duplicated dev key matches the one parseEnv falls back to', () => {
+  test('SG-LIMIT-020 the dev key the gate refuses outside dev is the one parseEnv falls back to in dev', () => {
     const base = env as unknown as Env;
     const noSecret: Env = {
       ENVIRONMENT: 'dev',

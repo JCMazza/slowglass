@@ -29,6 +29,9 @@ export const PROVIDER_POLICY = {
   InvalidRequest: { retrySameModel: 'never', fallback: false, breaker: false }, // our bug: alert, never loop
   Auth: { retrySameModel: 'never', fallback: true, breaker: true },
   AdapterBug: { retrySameModel: 'never', fallback: false, breaker: true },
+  // Relay signals: the same (turnId, step) can never succeed; the relay provider restarts once under a fresh id.
+  DuplicateTurn: { retrySameModel: 'never', fallback: false, breaker: false },
+  LeaseExpired: { retrySameModel: 'never', fallback: false, breaker: false },
 } as const satisfies Record<ProviderCode, ProviderPolicy>;
 
 /**

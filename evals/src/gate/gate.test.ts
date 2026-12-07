@@ -35,7 +35,7 @@ const file = (cases: CaseRun[], mode: RunFile['mode'] = 'fixture'): RunFile => (
   runId: 'r1',
   mode,
   route: 'chat.everyday',
-  personaVersion: '0.1.0',
+  personaVersion: '0.2.0',
   startedAt: '2026-12-07T00:00:00Z',
   cases,
 });

@@ -48,9 +48,12 @@ export const FIXTURE_CAPS: Capabilities = {
 
 const FixtureConfig = z.strictObject({}).optional();
 
+/** Classifier transcripts answer only the internal `safety.classify` route; chat transcripts the rest. */
 function pick(transcripts: readonly FixtureTranscript[], req: ModelRequest): FixtureTranscript | undefined {
   const text = lastUserText(req.messages);
-  return transcripts.find((t) => t.marker !== '' && text.includes(t.marker)) ?? transcripts[0];
+  const wanted = req.meta.route === 'safety.classify' ? 'classifier' : undefined;
+  const pool = transcripts.filter((t) => t.kind === wanted);
+  return pool.find((t) => t.marker !== '' && text.includes(t.marker)) ?? pool[0];
 }
 
 interface ReplayArgs {
