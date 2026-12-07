@@ -179,7 +179,8 @@ n/a: primitives hold local UI state only (pressed, open, typed text).
 - [x] Spacing, radii, elevation, motion tokens with reduced variants [SG-UI-005..008, P3]
 - [x] Fonts (OFL, static) and the type scale [SG-UI-011..013]
 - [x] Ten primitives with RNTL accessibility tests [SG-UI-014..023, P2, P4]
-- [x] Dev gallery in both themes; emulator screenshots [SG-UI-024, A3, A4]
+- [x] Dev gallery in both themes [SG-UI-024]
+- [ ] Emulator screenshots at 200% text and with Reduce Motion (the emulator crashed in W1-S1; steps in `docs/design/review/rig-spike.md`) [A3, A4 device half]
 
 ### Wave 2
 - [ ] Latin subsetting of the fonts (fontTools `pyftsubset`) and the outlined-stroke icon variant at ≤ 16 pt (05 §3.8)

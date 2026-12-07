@@ -14,3 +14,7 @@ jest.mock('@shopify/react-native-skia', () => {
     };
   return { Canvas: host('canvas'), Group: host('group'), Path: host('path') };
 });
+
+// On a cold Jest cache (as in CI) the first render in a suite also pays for transforming React Native's
+// Animated and Modal, which took 10-20 s on the dev machine and broke the 5 s default. Real hangs still fail.
+jest.setTimeout(30_000);
