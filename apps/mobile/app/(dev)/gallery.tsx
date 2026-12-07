@@ -3,6 +3,7 @@
  * (cipher version proves SQLCipher is linked), registered model providers and the runtime.
  */
 import { useState } from 'react';
+import { Link } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useDbStatus, useDeps, type DbState } from '../../src/shared/lib/index';
 import { BRASS, CrisisLine, FoggedGlass, INK, INK_SOFT, PAPER } from '../../src/shared/ui/index';
@@ -60,6 +61,9 @@ export default function Gallery() {
         value={`${Platform.OS} ${String(Platform.Version)} · Fabric ${String(newArch)}`}
         testID="gallery-runtime"
       />
+      <Link href="/spikes" style={styles.link} testID="open-dev-spikes">
+        M0 spikes
+      </Link>
       <Text style={styles.section}>FoggedGlass</Text>
       <View style={styles.frame}>
         <FoggedGlass onRetry={() => undefined} testID="gallery-fogged" />
@@ -91,4 +95,5 @@ const styles = StyleSheet.create({
   frame: { borderColor: BRASS, borderRadius: 8, borderWidth: 1, height: 320, overflow: 'hidden' },
   button: { borderColor: INK, borderRadius: 20, borderWidth: 1, marginTop: 24, padding: 12 },
   buttonText: { color: INK, textAlign: 'center' },
+  link: { color: INK, fontSize: 16, marginBottom: 8, textDecorationLine: 'underline' },
 });

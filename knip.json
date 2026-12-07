@@ -23,7 +23,6 @@
       "project": ["app/**/*.tsx", "src/**/*.{ts,tsx}", "plugins/**/*.ts", "__tests__/**/*.tsx"],
       "ignoreDependencies": [
         "@expo/app-integrity",
-        "@shopify/react-native-skia",
         "expo-age-range",
         "expo-file-system",
         "expo-font",
@@ -31,8 +30,6 @@
         "expo-print",
         "expo-sharing",
         "expo-widgets",
-        "react-native-blob-util",
-        "react-native-executorch",
         "react-native-executorch-expo-resource-fetcher",
         "react-native-purchases"
       ]

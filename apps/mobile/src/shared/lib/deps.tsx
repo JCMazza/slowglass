@@ -6,6 +6,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { invariant, type AsyncResult, type Clock, type Logger, type StorageError } from '@slowglass/core';
 import type { DbReady } from '@slowglass/storage';
+import type { DevSpikes } from './dev-spikes';
 
 export interface AppDeps {
   readonly clock: Clock;
@@ -14,6 +15,8 @@ export interface AppDeps {
   readonly openDb: () => AsyncResult<DbReady, StorageError>;
   /** Provider kinds registered in the generated adapters manifest (dev gallery shows them). */
   readonly modelProviderKinds: readonly string[];
+  /** M0 spike probes (docs/spikes/M0-spikes.md); null in release builds. */
+  readonly devSpikes: DevSpikes | null;
 }
 
 const DepsContext = createContext<AppDeps | null>(null);

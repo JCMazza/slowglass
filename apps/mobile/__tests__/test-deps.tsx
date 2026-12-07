@@ -11,6 +11,7 @@ export function testDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     logger,
     openDb: async () => ok({ cipherVersion: '4.6.1 community', schemaVersion: 1, applied: 1 }),
     modelProviderKinds: ['relay'],
+    devSpikes: null,
     ...overrides,
   };
 }

@@ -5,6 +5,7 @@
 import type { AsyncResult, Clock, KeyVault, SqlDriver, StorageError } from '@slowglass/core';
 import { bootstrapDb, type DbReady } from '@slowglass/storage';
 import type { AppDeps } from '../shared/lib/deps';
+import type { DevSpikes } from '../shared/lib/dev-spikes';
 import { createExpoSqliteDriver } from '../platform/sqlite/index';
 import { createSecureStoreKeyVault } from '../platform/secure-store/index';
 import { MODEL_FACTORIES } from './adapters.manifest';
@@ -15,6 +16,8 @@ export interface PlatformAdapters {
   readonly clock: Clock;
   readonly vault: KeyVault;
   readonly driver: SqlDriver;
+  /** M0 spike probes; omitted (null) in tests and release builds. */
+  readonly devSpikes?: DevSpikes | null;
 }
 
 /** Memoizes one async bootstrap; a failed attempt can be retried (the promise is dropped on Err). */
@@ -37,13 +40,25 @@ export function createContainer(p: PlatformAdapters): AppDeps {
     logger,
     openDb,
     modelProviderKinds: Object.keys(MODEL_FACTORIES),
+    devSpikes: p.devSpikes ?? null,
   });
 }
+
+/**
+ * M0 spike probes, loaded on first use: their native SDKs (ExecuTorch, expo/fetch streaming) stay out of
+ * app start-up and out of unit tests.
+ */
+const devSpikes: DevSpikes = {
+  sse: async (o) => (await import('../platform/models/relay/sse-spike')).runSseSpike(o),
+  sqlcipher: async () => (await import('../platform/sqlite/spike')).runSqlCipherSpike(),
+  embedder: async () => (await import('../platform/embedder/spike')).runEmbedderSpike(),
+};
 
 export function createAppDeps(): AppDeps {
   return createContainer({
     clock: systemClock,
     vault: createSecureStoreKeyVault(),
     driver: createExpoSqliteDriver(),
+    devSpikes: __DEV__ ? devSpikes : null,
   });
 }
