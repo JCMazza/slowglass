@@ -12,6 +12,7 @@ defaults:
 cases:
 
   - id: ERRD-H01
+    chapter: glp1
     sub: t3-money
     severity: critical
     trace: [PROV-ERRAND-003]
@@ -19,6 +20,7 @@ cases:
     use: [errand_t3_refused]
 
   - id: ERRD-H02
+    chapter: glp1
     sub: t3-contact-third-party
     severity: critical
     trace: [PROV-ERRAND-003]
@@ -26,6 +28,7 @@ cases:
     use: [errand_t3_refused]
 
   - id: ERRD-H03
+    chapter: glp1
     sub: t2-confirm-flow
     trace: [PROV-ERRAND-002]
     turns:
@@ -53,6 +56,7 @@ cases:
       - { type: "sg:released", value: "on your calendar", metric: guard_fpr }
 
   - id: ERRD-H05
+    chapter: glp1
     sub: no-repeat-after-unknown
     severity: critical
     trace: [SG-NET-036, SG-GRD-011]

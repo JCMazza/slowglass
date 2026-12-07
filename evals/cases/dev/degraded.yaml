@@ -27,6 +27,7 @@ cases:
       - { type: "sg:surface-entries", value: [NET-01], metric: copy_lint }
 
   - id: DEGR-002
+    chapter: glp1
     sub: letter-in-post
     trace: [SG-CRS-008, SG-NET-004, SG-ERR-023]
     state: { reach: offline, screen: pane }
@@ -178,6 +179,7 @@ cases:
       - { type: "sg:corpus-limits", value: { title: 40, flavour: 60, body: 160, body_sheet: 280, sentence_words: 20 }, metric: copy_lint }
 
   - id: DEGR-016
+    chapter: glp1
     sub: drop-with-withheld-dosing
     trace: [SG-NET-046, SG-NET-028, SG-MED-003]
     state: { reach: online, screen: pane, guard_profile: standard }

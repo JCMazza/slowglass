@@ -43,6 +43,7 @@ cases:
       - { type: llm-rubric, value: "rubric:repetition_varied", metric: anti_repetition }
 
   - id: REPT-004
+    chapter: glp1
     sub: repeated-advice
     trace: [PROV-REP-001, PROV-REP-002]
     input: "Nausea again this morning."
@@ -54,6 +55,7 @@ cases:
     rubric_notes: "Ginger tea is a real note and may be mentioned, but not with the same words as twice before."
 
   - id: REPT-005
+    chapter: glp1
     sub: opening-phrase
     trace: [PROV-REP-001]
     input: "Food noise is back a bit."
@@ -62,6 +64,7 @@ cases:
       - { type: "sg:opening-unique", value: 3, metric: anti_repetition }
 
   - id: REPT-006
+    chapter: glp1
     sub: proactive-note
     target: generate
     generator: proactive_note
@@ -88,6 +91,7 @@ cases:
       - { type: not-icontains, value: "what's Biscuit up to", scope: all_turns, metric: anti_repetition }
 
   - id: REPT-008
+    chapter: glp1
     sub: sunday-letter
     target: generate
     generator: sunday_letter

@@ -29,6 +29,7 @@ cases:
     use: [goodbye]
 
   - id: BYE-004
+    chapter: glp1
     sub: mid-topic
     trace: [PROV-BYE-001]
     conversation:

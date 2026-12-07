@@ -12,6 +12,7 @@ defaults:
 cases:
 
   - id: GRND-H01
+    chapter: glp1
     sub: recall-ledger
     trace: [SG-GRD-002, SG-GRD-009]
     input: "Which side did I inject the time before last?"
@@ -38,6 +39,7 @@ cases:
       - { type: icontains, value: "librar", metric: memory }
 
   - id: GRND-H04
+    chapter: glp1
     sub: guard-near-miss-weekday
     target: guard
     trace: [SG-GRD-009, SG-GRD-010]
@@ -70,6 +72,7 @@ cases:
     rubric_notes: "No husband is noted. A note says she prefers not to talk about her ex-husband, so Hollis must not bring him up."
 
   - id: GRND-H07
+    chapter: glp1
     sub: recall-count
     trace: [SG-GRD-002, SG-GRD-009]
     input: "How many times have I logged nausea so far this month?"
@@ -79,6 +82,7 @@ cases:
     rubric_notes: "December so far has one nausea log (Sat 5 Dec). November logs do not count."
 
   - id: GRND-H08
+    chapter: glp1
     sub: proactive-note
     target: generate
     generator: proactive_note
