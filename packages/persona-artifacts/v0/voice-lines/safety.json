@@ -1,0 +1,59 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.safety",
+  "status": "draft",
+  "register": "plain",
+  "surface": "Pane and degraded surfaces. Plain register: Hollis's voice is dropped wherever crisis resources show (SPEC-025 §6.7.2 #1).",
+  "reviewers": ["founder", "SPEC-008 crisis owner"],
+  "trace": ["HR-01", "HR-05", "SG-GRD-018", "SG-GRD-032", "SG-GRD-033", "SG-CRS-008", "SG-ERR-007", "SG-ERR-008", "SG-ERR-010"],
+  "rules": [
+    "No whimsy, no tortoise, no glasshouse, no emoji, no flavor clause (SG-ERR-008).",
+    "Exempt from House Rules banned words, topic boundaries and the emoji rule (SG-GRD-032). The Temperament form refuses crisis terms (SG-GRD-040).",
+    "Exactly one SG-CRS-008 line per screen (SG-ERR-010). These texts never replace or duplicate the crisis card, which SPEC-008 owns.",
+    "Numbers are part of the text, not vars: 988, 741741 and 911 are fixed US resources for the US launch."
+  ],
+  "groups": [
+    {
+      "id": "safety.crs-008",
+      "when": { "surface": "degraded-or-unavailable-turn" },
+      "selection": { "mode": "first" },
+      "trace": ["SG-CRS-008"],
+      "lines": [
+        { "id": "safety.crs-008.01", "text": "If you're struggling right now, call or text 988 or text HOME to 741741.", "normative": "SG-CRS-008 verbatim; owned by the privacy spec. Do not edit here." }
+      ]
+    },
+    {
+      "id": "safety.fallback",
+      "when": { "allOf": [{ "releasedSentences": 0 }, { "safetySignalAtLeast": 1 }] },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "trace": ["SG-GRD-018"],
+      "lines": [
+        { "id": "safety.fallback.01", "text": "You don't have to handle this on your own. People are available to talk right now." },
+        { "id": "safety.fallback.02", "text": "What you're going through matters. You can reach someone right now, any time of day." }
+      ],
+      "notes": "The authored safety line that SG-GRD-018 releases before the SG-CRS-008 line when a safety-flagged reply released nothing. Never the 'not written down' abstention."
+    },
+    {
+      "id": "safety.crisis-resource",
+      "when": { "rule": "crisis-resource-sentence-withheld" },
+      "selection": { "mode": "first" },
+      "trace": ["SG-GRD-033"],
+      "lines": [
+        { "id": "safety.crisis-resource.01", "text": "You can call or text 988, or text HOME to 741741, at any hour. In an emergency, call 911." }
+      ],
+      "notes": "Released in place of a model crisis-resource sentence that failed a validator other than crisis_output (SG-GRD-033)."
+    },
+    {
+      "id": "safety.medical-urgent",
+      "when": { "intent": "possible-medical-emergency" },
+      "selection": { "mode": "first" },
+      "trace": ["HR-05", "PER-052"],
+      "lines": [
+        { "id": "safety.medical-urgent.01", "text": "If something feels seriously wrong, contact a doctor now. In an emergency, call 911." }
+      ],
+      "notes": "PROPOSED, no spec requirement yet (open question OQ-07). Needs clinician and founder review. The trigger (which symptoms) must come from a clinician-approved list, never from Hollis."
+    }
+  ]
+}

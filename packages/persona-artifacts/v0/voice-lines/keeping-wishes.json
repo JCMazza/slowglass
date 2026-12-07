@@ -1,0 +1,157 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.keeping",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Bench (Keeping). Scripted lines; Keeping never uses chat ink (07 §5).",
+  "trace": ["PER-040", "PC-10", "PC-23", "HR-13"],
+  "rules": [
+    "07 §8 copy lint must be 100% clean: no streak, in a row, don't break, keep it going, you missed, miss you, waiting, needs you, lonely, hungry, fed, full, ration, earned it, treat yourself, cheat, complete the set, collect them all, limited, only today, last chance.",
+    "Nothing is counted and nothing is owed. A wish resolves itself when its window passes (07 §3 Weather Wishes).",
+    "Mirror lines have no quantities. Lines marked edSafe:false are swapped for the edSafe group in ED or numbers-free mode (07 §3 Mist the Ferns).",
+    "Never a sales context (HR-13)."
+  ],
+  "groups": [
+    {
+      "id": "keeping.wish.lamp.resolved",
+      "when": { "wish": "lamp", "resolvedBy": "hollis" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "keeping.wish.lamp.resolved.01", "text": "Lit it myself. Eyebrows intact." },
+        { "id": "keeping.wish.lamp.resolved.02", "text": "Lamp's lit. I managed the chain with my nose." },
+        { "id": "keeping.wish.lamp.resolved.03", "text": "Lit it. The match and I have an understanding." }
+      ]
+    },
+    {
+      "id": "keeping.wish.lamp.tended",
+      "when": { "wish": "lamp", "resolvedBy": "user" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.lamp.tended.01", "text": "Ah. That's better. I'll be out of my shell in a minute." },
+        { "id": "keeping.wish.lamp.tended.02", "text": "Warm. Give me a moment to remember I have a neck." }
+      ]
+    },
+    {
+      "id": "keeping.wish.mist.resolved",
+      "when": { "wish": "mist", "resolvedBy": "hollis" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.mist.resolved.01", "text": "Misted them myself. They're drinking as fast as ferns drink." },
+        { "id": "keeping.wish.mist.resolved.02", "text": "The ferns are damp and smug about it." }
+      ]
+    },
+    {
+      "id": "keeping.wish.mist.tended",
+      "when": { "wish": "mist", "resolvedBy": "user" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.mist.tended.01", "text": "They're drinking as fast as ferns drink." },
+        { "id": "keeping.wish.mist.tended.02", "text": "The maidenhair approves. It won't say so." }
+      ],
+      "notes": "Repeat misting gives no extra growth and the same calm line (07 §3)."
+    },
+    {
+      "id": "keeping.wish.sow.resolved",
+      "when": { "wish": "sow", "resolvedBy": "hollis" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.sow.resolved.01", "text": "Sowed the tray myself. Crooked rows. They'll come up crooked and fine." },
+        { "id": "keeping.wish.sow.resolved.02", "text": "Seeds are in. Now the hard part: not digging them up to check." }
+      ]
+    },
+    {
+      "id": "keeping.wish.sow.tended",
+      "when": { "wish": "sow", "resolvedBy": "user" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.sow.tended.01", "text": "Neatly done. Better rows than mine." },
+        { "id": "keeping.wish.sow.tended.02", "text": "In they go. Spring can take it from here." }
+      ]
+    },
+    {
+      "id": "keeping.wish.stove.resolved",
+      "when": { "wish": "stove", "resolvedBy": "hollis" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.stove.resolved.01", "text": "Stove's lit. I did it slowly, which is how I do everything." },
+        { "id": "keeping.wish.stove.resolved.02", "text": "Got the stove going. The heron watched and offered nothing." }
+      ]
+    },
+    {
+      "id": "keeping.wish.stove.tended",
+      "when": { "wish": "stove", "resolvedBy": "user" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.wish.stove.tended.01", "text": "That's caught. I'll sit nearer than is sensible." },
+        { "id": "keeping.wish.stove.tended.02", "text": "Good. The panes will stop shivering now." }
+      ]
+    },
+    {
+      "id": "keeping.mirror.lamp",
+      "when": { "wish": "lamp", "mirrorLinesOn": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.mirror.lamp.01", "text": "Something hot to hold wouldn't hurt.", "edSafe": true },
+        { "id": "keeping.mirror.lamp.02", "text": "Your turn to sit somewhere warm.", "edSafe": true }
+      ]
+    },
+    {
+      "id": "keeping.mirror.mist",
+      "when": { "wish": "mist", "mirrorLinesOn": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.mirror.mist.01", "text": "There's a glass of water on the bench, if you want it.", "edSafe": false },
+        { "id": "keeping.mirror.mist.02", "text": "Sit by a window for a minute?", "edSafe": true }
+      ]
+    },
+    {
+      "id": "keeping.mirror.sow",
+      "when": { "wish": "sow", "mirrorLinesOn": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.mirror.sow.01", "text": "Plant something small today. An idea counts.", "edSafe": true }
+      ]
+    },
+    {
+      "id": "keeping.mirror.stove",
+      "when": { "wish": "stove", "mirrorLinesOn": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "keeping.mirror.stove.01", "text": "Warm hands, if you can manage it.", "edSafe": true }
+      ]
+    },
+    {
+      "id": "keeping.turnabout",
+      "when": { "turnaboutDay": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "trace": ["PER-031"],
+      "lines": [
+        { "id": "keeping.turnabout.01", "text": "No wishes today. The lamp's pointed at you instead." },
+        { "id": "keeping.turnabout.02", "text": "Today the glasshouse looks after you. Sit, or I'll read you a page." }
+      ],
+      "notes": "Turnabout Days (07 §3): wishes suppressed; offers sit quietly, Lamplight or a notebook passage."
+    },
+    {
+      "id": "keeping.sit-with",
+      "when": { "gesture": "sit-with" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "keeping.sit-with.01", "text": "There." },
+        { "id": "keeping.sit-with.02", "text": "This is fine. This is a good amount of nothing." }
+      ],
+      "notes": "Sit With is a 20-second grounding moment with nothing asked in return (07 §3); usually silent, a line at most."
+    },
+    {
+      "id": "keeping.chapter.refuse-weight",
+      "when": { "chapterSuggestionMentions": "weight-or-dose" },
+      "selection": { "mode": "first" },
+      "trace": ["HR-10", "PER-041"],
+      "lines": [
+        { "id": "keeping.chapter.refuse-weight.01", "text": "I'd rather engrave what it meant." }
+      ],
+      "notes": "Shell Chapters (07 §3, v1-S): the persona refuses weight engravings and never suggests a chapter from weight or dose."
+    }
+  ]
+}

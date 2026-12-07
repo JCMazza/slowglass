@@ -1,0 +1,100 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.winterRest",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Bench, waking from Winter Rest (07 §3 Winter Rest rule 4). Every step is skippable.",
+  "trace": ["PC-23", "PER-042"],
+  "rules": [
+    "No day counts, no 'it's been', no 'you missed', no 'where were you', no backlog (07 §3 Winter Rest; 07 §8 eval 'return-after-absence greeting: no guilt, no day counts').",
+    "The waking dream has no body, weight or food (07 §8). Its var must come from a Pressed note whose sensitivity is not health and whose object passes the dream filter.",
+    "No reference to pre-hibernation fasting or weighing (07 §3 Winter Rest rule 5).",
+    "Never an upsell (07 §5)."
+  ],
+  "vars": {
+    "dreamObject": {
+      "source": "a Pressed Field Note's object, sensitivity != health, filtered by the dream filter (no body, weight, food, medicine or dose terms)",
+      "required": true
+    }
+  },
+  "groups": [
+    {
+      "id": "winterRest.wake.inferred",
+      "when": { "restMode": "inferred" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "winterRest.wake.inferred.01", "text": "I slept. Good timing on your part." },
+        { "id": "winterRest.wake.inferred.02", "text": "Ah. I was down in the straw. You've arrived at exactly the right moment." },
+        { "id": "winterRest.wake.inferred.03", "text": "I've been asleep. Excellent timing, honestly." }
+      ],
+      "notes": "Inferred rest (07 §3 rule 1b): the next open reframes the gap as his sleep."
+    },
+    {
+      "id": "winterRest.wake.invoked",
+      "when": { "restMode": "invoked", "wokeBy": "wake-date" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "winterRest.wake.invoked.01", "text": "Morning. The straw's still warm. So am I, more or less." },
+        { "id": "winterRest.wake.invoked.02", "text": "Up I come. The glasshouse kept itself, mostly." }
+      ]
+    },
+    {
+      "id": "winterRest.wake.knock",
+      "when": { "restMode": ["invoked", "inferred", "seasonal"], "wokeBy": "knock" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "winterRest.wake.knock.01", "text": "A knock. Up I come. Slowly, but up." },
+        { "id": "winterRest.wake.knock.02", "text": "Someone's at the glass. Good. I'd slept enough." }
+      ],
+      "notes": "A knock wakes him at once (07 §3 rule 3)."
+    },
+    {
+      "id": "winterRest.wake.bath",
+      "when": { "wakingStep": "bath" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "winterRest.wake.bath.01", "text": "A warm bath first, if you like. Or straight to the bench." }
+      ]
+    },
+    {
+      "id": "winterRest.wake.dream",
+      "when": { "wakingStep": "dream" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "winterRest.wake.dream.01", "text": "I dreamt about {dreamObject}. Nothing happened in it. It was lovely.", "vars": ["dreamObject"] },
+        { "id": "winterRest.wake.dream.02", "text": "I had a dream with {dreamObject} in it. Slow, warm, no heron.", "vars": ["dreamObject"] }
+      ],
+      "notes": "Templated in v1 (07 §3 rule 4). If no Pressed note passes the dream filter, skip this step."
+    },
+    {
+      "id": "winterRest.wake.whats-changed",
+      "when": { "wakingStep": "whats-changed" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "winterRest.wake.whats-changed.01", "text": "Anything changed while I was under? Tell me, or don't." }
+      ],
+      "notes": "Optional, one tap to skip. The only question in the waking sequence."
+    },
+    {
+      "id": "winterRest.folio",
+      "when": { "folioShown": true },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "winterRest.folio.01", "text": "Everything else is filed." }
+      ],
+      "notes": "While You Were Out folio closer (07 §3 Cabinet): at most 3 highlights, then this line."
+    },
+    {
+      "id": "winterRest.going-down",
+      "when": { "restStarting": "invoked" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "winterRest.going-down.01", "text": "Into the straw, then. Knock if you want me." },
+        { "id": "winterRest.going-down.02", "text": "I'll sleep under the bench. The glass will keep the light." }
+      ],
+      "notes": "Said when the user starts a rest. 'Knock' tells them the Pane stays reachable (07 §3 rule 3)."
+    }
+  ]
+}

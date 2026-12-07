@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "slowglass/persona-artifacts/v0/house-rules.schema.json",
+  "title": "Temperament Studio defaults (persona v0)",
+  "type": "object",
+  "required": ["schemaVer", "personaVersion", "identity", "sliders", "style", "houseRules", "bannedWords", "topicBoundaries", "crisisTermsRefused", "taste", "interests"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVer": { "const": 1 },
+    "personaVersion": { "type": "string", "pattern": "^v\\d+$" },
+    "status": { "enum": ["draft", "reviewed", "approved"] },
+    "sliders": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "poles", "min", "max", "step", "default", "trace", "scenario", "positions"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-zA-Z]+$" },
+          "min": { "const": 0 },
+          "max": { "const": 4 },
+          "step": { "const": 1 },
+          "default": { "type": "integer", "minimum": 0, "maximum": 4 },
+          "positions": {
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "sample", "render"],
+              "properties": {
+                "value": { "type": "integer", "minimum": 0, "maximum": 4 },
+                "sample": { "type": "string", "minLength": 1, "maxLength": 280 },
+                "render": { "type": "string", "minLength": 1, "maxLength": 240 }
+              }
+            }
+          },
+          "floors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["when", "min", "configKey", "trace"],
+              "properties": { "min": { "type": "integer", "minimum": 0, "maximum": 4 } }
+            }
+          }
+        }
+      }
+    },
+    "houseRules": {
+      "type": "object",
+      "required": ["maxCharsPerRule"],
+      "properties": { "maxCharsPerRule": { "const": 280 } }
+    },
+    "crisisTermsRefused": {
+      "type": "object",
+      "required": ["terms", "appliesTo", "refusalCopy"],
+      "properties": {
+        "terms": {
+          "type": "array",
+          "allOf": [
+            { "contains": { "const": "988" } },
+            { "contains": { "const": "741741" } },
+            { "contains": { "const": "911" } },
+            { "contains": { "const": "crisis line" } },
+            { "contains": { "const": "Crisis Text Line" } }
+          ]
+        }
+      }
+    },
+    "taste": {
+      "type": "object",
+      "required": ["spoilers", "opinions"],
+      "properties": {
+        "spoilers": {
+          "type": "object",
+          "required": ["default", "options", "render"],
+          "description": "HR-17: settings can only make spoiler care stricter, so there is no looser option.",
+          "properties": {
+            "default": { "enum": ["progress", "never"] },
+            "options": { "type": "array", "items": { "enum": ["progress", "never"] } },
+            "render": { "type": "object", "additionalProperties": false, "required": ["progress", "never"], "properties": { "progress": { "type": "string" }, "never": { "type": "string" } } }
+          }
+        },
+        "opinions": {
+          "type": "object",
+          "required": ["default", "options", "render"],
+          "properties": {
+            "default": { "enum": ["on", "quiet"] },
+            "options": { "type": "array", "items": { "enum": ["on", "quiet"] } },
+            "render": { "type": "object", "additionalProperties": false, "required": ["on", "quiet"], "properties": { "on": { "type": "string" }, "quiet": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "interests": {
+      "type": "object",
+      "required": ["pick", "options"],
+      "properties": { "pick": { "const": 2 }, "options": { "type": "array", "minItems": 12, "maxItems": 12 } }
+    }
+  }
+}

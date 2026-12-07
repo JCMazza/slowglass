@@ -1,0 +1,26 @@
+{
+  "id": "on-device-compact-v1",
+  "family": "on-device-tiny",
+  "personaVersion": "v0",
+  "status": "draft",
+  "locality": "device",
+  "appliesTo": {
+    "providerKinds": ["executorch-llm", "llama-rn", "apple-fm", "gemini-nano"],
+    "routes": [],
+    "expectedGuardProfile": "strict",
+    "notes": "Post-v1 only. v1 has no on-device generative Hollis (06 §0.5, D11; SPEC-023 F1). These task prompts exist so an eval-locked device entry can be added later without inventing prompts. They never speak as Hollis and never produce user-visible prose."
+  },
+  "persona": "none",
+  "budgets": { "contextTokensMax": 4096, "outputTokensMax": 512, "source": "06 §4.4 on-device-compact: a 4K budget and task prompts only" },
+  "tasks": [
+    { "id": "extract-notes", "file": "tasks/extract-notes.md", "candidateRoute": "extract.notes", "output": "json" },
+    { "id": "classify-goodbye", "file": "tasks/classify-goodbye.md", "candidateRoute": "none yet (proposed, PER-023)", "output": "json" },
+    { "id": "describe-preset", "file": "tasks/describe-preset.md", "candidateRoute": "describe.preset", "output": "json" }
+  ],
+  "neverDelegated": [
+    "Crisis detection: device L0 lexicon and relay L2 only (SG-CRS-002, SPEC-008).",
+    "Medical-intent and dosing-question detection: deterministic automata (SG-MED-004, SG-MED-014).",
+    "Output validation: the Guard is deterministic and model-free (SG-GRD-028).",
+    "Any reply text shown as Hollis."
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "chapter": "glp1",
+  "namespace": "lines.shelf",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane. Reference Shelf abstention, health swap and medical correction lines while the GLP-1 chapter is on. Each group replaces a base group (module.json replacesGroups).",
+  "trace": ["GLP-02", "HR-04", "SG-MED-002", "SG-MED-005", "SG-MED-017", "SG-GRD-021", "SG-GRD-036", "AI-03", "AI-08"],
+  "rules": [
+    "Calm, not apologetic (AI-03). Never names the rule, the Guard or a filter.",
+    "Only the medical correction may say the shelf 'says otherwise' (SPEC-023 §6.4)."
+  ],
+  "groups": [
+    {
+      "id": "shelf.beyond",
+      "replaces": ["abstain.no-card"],
+      "when": { "notice": "shelf_empty" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "trace": ["SG-MED-005", "SG-MED-017", "GLP-02"],
+      "lines": [
+        { "id": "shelf.beyond.01", "text": "That's beyond my shelf. I can add it to your Visit Brief.", "offer": "add-to-visit-brief" },
+        { "id": "shelf.beyond.02", "text": "I haven't got a card for that, so I won't guess. Your prescriber would know.", "offer": "add-to-visit-brief" },
+        { "id": "shelf.beyond.03", "text": "Nothing on my shelf covers that. Shall I put it on your Visit Brief?", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "Moved from the base (was abstain.beyond-shelf) by the A12 revision."
+    },
+    {
+      "id": "shelf.uncited-health",
+      "replaces": ["abstain.uncited-health"],
+      "when": { "rule": ["uncited_health", "health_uncertain"] },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "trace": ["SG-MED-002", "SG-GRD-036"],
+      "lines": [
+        { "id": "shelf.uncited-health.01", "text": "I'll stick to what's on my shelf for that one." },
+        { "id": "shelf.uncited-health.02", "text": "I'd be guessing about your health there, and I don't do that." }
+      ]
+    },
+    {
+      "id": "shelf.correction-medical",
+      "replaces": ["correction.post_l2_medical"],
+      "when": { "rule": "post_l2_medical" },
+      "selection": { "mode": "first" },
+      "trace": ["SG-GRD-021", "SG-GRD-022", "AI-08"],
+      "lines": [
+        { "id": "shelf.correction-medical.01", "text": "Pencil note: that strayed past what my shelf says. Your prescriber is the one to ask." }
+      ]
+    }
+  ]
+}

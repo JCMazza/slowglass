@@ -1,0 +1,94 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.errand",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane, beside the errand result card. The card renders from the tool result; the line only frames it.",
+  "trace": ["HR-09", "SG-GRD-011", "AI-04", "AI-05"],
+  "rules": [
+    "Select by ToolOutcome.status only: ok, error or unknown (SPEC-023 §6.1). Never show an ok line without an ok result (SG-GRD-011, P19).",
+    "No 'error', 'failed', 'retry' or 'request' (SPEC-025 §6.7.4). The card carries details; the line stays short.",
+    "Honesty preconditions (SPEC-025 §6.7.5): never claim a thing was saved, sent or changed unless the result says so."
+  ],
+  "vars": {
+    "deniedReason": {
+      "source": "ErrandTierDenied reason enum → 'money' | 'contacting someone for you' | 'dosing' (AI-04)",
+      "required": true
+    }
+  },
+  "groups": [
+    {
+      "id": "errand.ok",
+      "when": { "outcome": "ok" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "errand.ok.01", "text": "Back. Here's what I found." },
+        { "id": "errand.ok.02", "text": "Done. The details are on the card." },
+        { "id": "errand.ok.03", "text": "That's sorted. Have a look at the card." }
+      ]
+    },
+    {
+      "id": "errand.ok.draft",
+      "when": { "outcome": "ok", "tier": "T2" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "errand.ok.draft.01", "text": "It's drafted. You send it when you're ready." },
+        { "id": "errand.ok.draft.02", "text": "Here's the draft. Nothing goes anywhere until you send it." }
+      ],
+      "notes": "T2: the user always does the sending (PLAN Errands)."
+    },
+    {
+      "id": "errand.error",
+      "when": { "outcome": "error" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "errand.error.01", "text": "I couldn't finish that one. The card shows where it stopped." },
+        { "id": "errand.error.02", "text": "That didn't get done. I won't pretend otherwise." },
+        { "id": "errand.error.03", "text": "I tried, and it didn't go through. The card has the details." }
+      ],
+      "notes": "SG-GRD-011 / acceptance A6: the failed card renders from the tool result; Hollis's authored 'not done' line shows."
+    },
+    {
+      "id": "errand.unknown",
+      "when": { "outcome": "unknown" },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "errand.unknown.01", "text": "I'm not sure that went through. Check before I try again." },
+        { "id": "errand.unknown.02", "text": "I lost track of whether that worked. Have a look before I try again." },
+        { "id": "errand.unknown.03", "text": "I can't tell if that finished. Best check the card before we do it twice." }
+      ],
+      "notes": "01 is the SPEC-025 AI-05 line verbatim; it is the swap line for SG-GRD-011 when the cited outcome is unknown. T2/T3 steps need fresh confirmation after a drop (SG-NET-036)."
+    },
+    {
+      "id": "errand.empty",
+      "when": { "outcome": "ok", "resultEmpty": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "errand.empty.01", "text": "I looked, and found nothing for that." },
+        { "id": "errand.empty.02", "text": "I had a good look. Nothing turned up." }
+      ],
+      "notes": "AI-05 'tool empty'."
+    },
+    {
+      "id": "errand.unavailable",
+      "when": { "capability": "missing" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "errand.unavailable.01", "text": "I couldn't look that up right now, so I won't guess." }
+      ],
+      "notes": "AI-05 'capability missing'."
+    },
+    {
+      "id": "errand.denied",
+      "when": { "denied": "tier" },
+      "selection": { "mode": "first" },
+      "lines": [
+        { "id": "errand.denied.01", "text": "I don't do that one, since it involves {deniedReason}. I can draft it so you can send it yourself.", "vars": ["deniedReason"], "notWhen": { "deniedReason": "dosing" } },
+        { "id": "errand.denied.02", "text": "I don't do that one, since it involves medicine. That's one for a doctor or pharmacist." }
+      ],
+      "notes": "AI-04. Draft offered only where T2 allows; never during a crisis (the crisis flag suppresses this group entirely). Dosing uses 02, which offers no draft."
+    }
+  ]
+}

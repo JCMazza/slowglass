@@ -1,0 +1,54 @@
+{
+  "id": "local-small-v1",
+  "family": "local-small",
+  "personaVersion": "v0",
+  "status": "draft",
+  "locality": "relay",
+  "appliesTo": {
+    "providerKinds": ["ollama", "openai-compat"],
+    "parameterRange": "7B–9B instruct models (dev default: Ollama; smoke-tested on a 4B model only)",
+    "routes": ["chat.everyday"],
+    "expectedGuardProfile": "strict",
+    "notes": "Dev and nightly-eval use only (PLAN A3, SPEC-023 §15 CI tiers). Every new (route, model) pair starts strict (SPEC-023 §10). Specialises 06 §4.4 'openai-compat-generic' for small models; naming is open question OQ-04."
+  },
+  "system": {
+    "segments": [{ "file": "system.md", "stability": "frozen" }],
+    "joiner": "\n\n",
+    "examples": {
+      "file": "examples.jsonl",
+      "into": "{{examples}}",
+      "renderEach": "EXAMPLE\nCONTEXT: {context}\nLETTER: {letter}\nREPLY: {reply}",
+      "separator": "\n\n",
+      "validateReplyAgainst": "StrictReply (contracts/guard, SPEC-023 §6.1)",
+      "chapterExamples": "each active chapter's profiles/local-small-v1/examples.jsonl, appended in chapter-id order"
+    },
+    "chapters": {
+      "contract": "chapters/README.md (PROPOSED; SPEC-027 decides)",
+      "rulesInto": "{{chapterRules}}",
+      "emptyRule": "with no chapter on, the build drops the {{chapterRules}} line and the blank line after it"
+    }
+  },
+  "turn": { "file": "turn.md", "position": "new-user-message" },
+  "operatorNotes": { "file": "../claude-v1/operator-notes.md", "notes": "Same note texts; rendered as a system message before the turn." },
+  "output": {
+    "mode": "schema",
+    "schema": "StrictReply",
+    "ollama": { "endpoint": "/api/chat", "format": "StrictReply JSON Schema", "stream": false, "think": false },
+    "fallbackMode": "markers",
+    "notes": "Ollama /api/chat accepts a JSON schema in `format` (SPEC-023 §10, [V docs.ollama.com/api/chat]). The v0 smoke test used think:false with a thinking-capable 4B model; all 16 replies were schema-valid JSON (see CHANGELOG)."
+  },
+  "prefill": false,
+  "sampling": { "temperature": 0.3 },
+  "budgets": {
+    "systemTokensMax": 2600,
+    "turnTokensMax": 2000,
+    "maxContextItems": 12,
+    "notes": "Shorter than claude-v1 on purpose: small models follow fewer, blunter rules better. Raised from 1600 for the culture rules and examples: the rendered base prompt is about 8,600 characters, roughly 2,100-2,400 tokens, before any chapter. Each chapter adds its rules and examples on top. UNVERIFIED until counted per tokenizer; trim examples if a 7-9B model loses rules."
+  },
+  "strictProfileBehaviour": [
+    "Whole reply held until finish (SG-GRD-006).",
+    "Memory only through slots and verbatim note objects; other memory free text withheld (strict_free_text).",
+    "Health only as verbatim card claims with their source line (SG-MED-008); the app appends the source line.",
+    "T0/T1 tools only (SPEC-023 §10)."
+  ]
+}
