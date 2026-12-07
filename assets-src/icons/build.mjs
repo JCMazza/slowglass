@@ -22,7 +22,37 @@ const NAME = /^[a-z]+(?:-[a-z]+)*$/u;
 // ---------- geometry bounds from SVG markup ----------
 const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/giu;
 
-/** Endpoints of every path segment (absolute + relative commands). Curves use endpoints and control points. */
+/**
+ * Points on an elliptical arc (SVG 1.1 F.6.5 endpoint-to-centre conversion), sampled so the lint sees the bulge
+ * of the arc and not just its endpoints. O(steps).
+ */
+function arcPoints(x1, y1, rxIn, ryIn, phiDeg, large, sweep, x2, y2, steps = 32) {
+  let rx = Math.abs(rxIn), ry = Math.abs(ryIn);
+  if (rx === 0 || ry === 0 || (x1 === x2 && y1 === y2)) return [];
+  const phi = (phiDeg * Math.PI) / 180;
+  const cos = Math.cos(phi), sin = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const xp = cos * dx + sin * dy, yp = -sin * dx + cos * dy;
+  const lambda = (xp * xp) / (rx * rx) + (yp * yp) / (ry * ry);
+  if (lambda > 1) { rx *= Math.sqrt(lambda); ry *= Math.sqrt(lambda); }
+  const num = rx * rx * ry * ry - rx * rx * yp * yp - ry * ry * xp * xp;
+  const den = rx * rx * yp * yp + ry * ry * xp * xp;
+  const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den));
+  const cxp = (k * rx * yp) / ry, cyp = (-k * ry * xp) / rx;
+  const cx = cos * cxp - sin * cyp + (x1 + x2) / 2, cy = sin * cxp + cos * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const t1 = ang(1, 0, (xp - cxp) / rx, (yp - cyp) / ry);
+  let dt = ang((xp - cxp) / rx, (yp - cyp) / ry, (-xp - cxp) / rx, (-yp - cyp) / ry);
+  if (!sweep && dt > 0) dt -= 2 * Math.PI;
+  else if (sweep && dt < 0) dt += 2 * Math.PI;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = t1 + (dt * i) / steps;
+    const ex = rx * Math.cos(t), ey = ry * Math.sin(t);
+    return [cos * ex - sin * ey + cx, sin * ex + cos * ey + cy];
+  });
+}
+
+/** Endpoints of every path segment (absolute + relative commands). Curves use endpoints and control points; arcs are sampled. */
 function pathPoints(d) {
   const pts = [];
   const tokens = d.match(/[MLHVCSQTAZmlhvcsqtaz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gu) ?? [];
@@ -38,7 +68,11 @@ function pathPoints(d) {
     const bx = rel ? x : 0, by = rel ? y : 0;
     if (up === 'H') x = bx + a[0];
     else if (up === 'V') y = by + a[0];
-    else if (up === 'A') { x = bx + a[5]; y = by + a[6]; }
+    else if (up === 'A') {
+      const ex = bx + a[5], ey = by + a[6];
+      pts.push(...arcPoints(x, y, a[0], a[1], a[2], a[3] !== 0, a[4] !== 0, ex, ey));
+      x = ex; y = ey;
+    }
     else {
       for (let k = 0; k + 1 < a.length - 2; k += 2) pts.push([bx + a[k], by + a[k + 1]]);
       x = bx + a[a.length - 2]; y = by + a[a.length - 1];
