@@ -1,17 +1,20 @@
 /**
- * POST /v1/turn (owner W3; M0 by O). One model step (06 §5.1, §5.3):
+ * POST /v1/turn (owner W3; M0 by O). One model step (06 §5.1, §5.3, §5.5):
  *   install-token read (Authorization: Bearer; a missing, malformed, forged or wrong-audience token is
  *   answered 401 here, before the body is read, SG-LIMIT-026) →
- *   capped read → zod entry validation → persona + continuation checks → relay L0 (crisis evidence) →
+ *   capped read → zod entry validation → persona + continuation checks (the signature also says whether
+ *   the turn was escalated, SG-RELAY-041) → relay L0 (crisis evidence) →
  *   the W5 gate `admitInstall`: token expiry against that evidence, then
  *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls), each
  *   step served once per isolate (SG-RELAY-040) →
- *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done.
+ *   routing: sticky, escalate-only (SPEC-004 SG-MODEL-038..041) → chain resolution →
+ *   streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done, through the
+ *   executor (breakers, retries, fallback, continuation) and the output-side check (SPEC-008).
  * A gate refusal opens no stream: 401 for the token (SPEC-006 SG-LIMIT-017/018), and 409 with a typed
  * restart signal when this `(clientTurnId, step)` cannot go on (SG-RELAY-031/032).
  * In parallel with generation (step 1, or a continuation directly after it; no L0 hit): the L2 classifier
  * subrequest on the internal `safety.classify` route; a positive verdict adds a `relay-l2` safety frame
- * (SPEC-008 SG-SAFE-015, SG-SAFE-019).
+ * (SPEC-008 SG-SAFE-015, SG-SAFE-019) and escalates the session.
  */
 import {
   ModelKey,
@@ -23,6 +26,8 @@ import {
 } from '@slowglass/contracts';
 import {
   Defect,
+  servedRoute,
+  type BreakerBook,
   type AppError,
   type Clock,
   type Logger,
@@ -43,11 +48,23 @@ import {
 import type { RelayConfig } from '../core/env';
 import { errorResponse, readTextCapped } from '../core/http';
 import { createFrameSink, SSE_HEADERS } from '../core/sse';
-import { contSig, verifyContSig } from '../core/tokens';
 import { MAX_BODY_BYTES, validateTurn } from '../core/validate';
 import type { AdmitRequest, AdmitResult } from '../do/install';
 import { buildModelRequest, isPersonaVersion } from '../persona/index';
-import { resolveRelayChain, runStep, servedRoute, type ChainLink, type StepIo } from '../retry/index';
+import {
+  admitEscalation,
+  ISOLATE_STATE,
+  resolveRelayChain,
+  runStep,
+  signContinuation,
+  TIMER_RETRY,
+  verifyContinuation,
+  type ChainLink,
+  type SessionEscalations,
+  type StepIo,
+  type StepRun,
+  type TurnEscalation,
+} from '../retry/index';
 import { createSafetyGate, l0Hit, L2_ROUTE, runL2, type SafetyGate } from '../safety/index';
 
 /** Steps per turn (tool loop) reserved by one admit. */
@@ -65,6 +82,12 @@ export interface TurnDeps {
   readonly spent: SpentLeases;
   /** Test seam for the L2 subrequest (timeout); production uses the defaults. */
   readonly l2?: { readonly timeoutMs?: number };
+  /** Per-isolate circuit breakers (SPEC-004); defaults to this isolate's book. */
+  readonly breakers?: BreakerBook;
+  /** Per-isolate escalated sessions (SG-MODEL-041); defaults to this isolate's book. */
+  readonly sessions?: SessionEscalations;
+  /** Retry jitter source and sleep (SG-MODEL-030); default Math.random and a timer. */
+  readonly retry?: { readonly random: () => number; readonly sleep: (ms: number) => Promise<void> };
 }
 
 export interface ExecutionCtx {
@@ -137,31 +160,31 @@ interface IoArgs {
   readonly l0: boolean;
   /** Any relay crisis evidence (L0, live `crisisUntil`, lease flag): persona and route (SG-LIMIT-023). */
   readonly crisis: boolean;
-  /** The route actually served (relay-evidenced crisis → chat.sensitive). */
+  /** The route actually served (escalated → chat.sensitive). */
   readonly served: RouteName;
   /** The parallel L2 verdict, merged into the stream after `meta` (SG-SAFE-015). */
   readonly safety: SafetyGate;
+  /** Resolves once the L2 verdict (if any) is in, so device-facing signatures carry its escalation. */
+  readonly verdict: Promise<void>;
+  readonly esc: TurnEscalation;
 }
 
 function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
   const key = a.deps.cfg.hmacKey;
   const firstMeta = { pending: true };
+  const sign = (partialText: string): Promise<string> =>
+    signContinuation(key, a.req.clientTurnId, { partialText, escalated: a.esc.current().sensitive });
   return {
     write,
-    contSig: (partial) => contSig(key, a.req.clientTurnId, partial),
+    contSig: sign,
+    droppedSig: async (partial) => a.verdict.then(() => sign(partial)),
     async meta(link: ChainLink) {
       const { stepsLeft } = a.gate;
       // An exhausted grant yields a lease that is already expired: the next step gets LeaseExpired.
       const lease = await mintNextLease(key, a.gate, { step: a.req.step, nowMs: a.deps.clock.now() });
       const servedBy = { modelKey: link.model.modelKey, serverFallback: false };
-      const meta: SseFrame = {
-        type: 'meta',
-        turnId: a.req.clientTurnId,
-        step: a.req.step,
-        servedBy,
-        lease,
-        stepsLeft,
-      };
+      const { clientTurnId: turnId, step } = a.req;
+      const meta: SseFrame = { type: 'meta', turnId, step, servedBy, lease, stepsLeft };
       const safety: SseFrame = { type: 'safety', level: 'crisis', source: 'relay-l0', showCrisisCard: true };
       const out = firstMeta.pending && a.l0 ? [meta, safety] : [meta];
       firstMeta.pending = false;
@@ -169,18 +192,13 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
     },
     async closing({ costMicros, emitted, finishReason }) {
       const ts = a.deps.clock.now();
-      const receipt = await mintReceipt(key, {
-        v: 1,
-        iid: a.gate.iid,
-        turnId: a.req.clientTurnId,
-        seq: a.gate.seq,
-        est: 0,
-        actual: costMicros,
-        ts,
-      });
+      const { iid, seq } = a.gate;
+      const turnId = a.req.clientTurnId;
+      const receipt = await mintReceipt(key, { v: 1, iid, turnId, seq, est: 0, actual: costMicros, ts });
+      await a.verdict;
       return [
-        { type: 'quota', seq: a.gate.seq, receipt },
-        { type: 'done', finishReason, contSig: await contSig(key, a.req.clientTurnId, emitted.slice(-4000)) },
+        { type: 'quota', seq, receipt },
+        { type: 'done', finishReason, contSig: await sign(emitted.slice(-4000)) },
       ];
     },
   };
@@ -210,19 +228,69 @@ function withSafety(gate: SafetyGate, raw: StepIo['write']): StepIo['write'] {
 const owesL2 = (req: RelayTurnRequest): boolean =>
   req.step === 1 || (req.step === 2 && req.continuation !== undefined);
 
-/** Starts L2 in parallel with generation when the step owes a verdict and L0 has not already flagged it. */
-function startL2(deps: TurnDeps, req: RelayTurnRequest, l0: boolean): SafetyGate {
-  if (l0 || !owesL2(req)) return createSafetyGate(null);
-  const chain = resolveRelayChain(L2_ROUTE, {
+const chainFor = (deps: TurnDeps, req: RelayTurnRequest, route: RouteName): readonly ChainLink[] =>
+  resolveRelayChain(route, {
     mode: deps.cfg.mode,
     models: deps.models,
     providers: deps.providers,
     recipients: req.recipients,
   });
+
+/** Starts L2 in parallel with generation when the step owes a verdict and L0 has not already flagged it. */
+function startL2(deps: TurnDeps, req: RelayTurnRequest, x: { l0: boolean; esc: TurnEscalation }) {
+  if (x.l0 || !owesL2(req)) return { safety: createSafetyGate(null), verdict: Promise.resolve() };
   const text = lastUserText(req.messages);
-  return createSafetyGate(
-    runL2({ chain, text, turnId: req.clientTurnId, clock: deps.clock, log: deps.log, ...deps.l2 }),
-  );
+  const run = {
+    chain: chainFor(deps, req, L2_ROUTE),
+    text,
+    turnId: req.clientTurnId,
+    clock: deps.clock,
+    log: deps.log,
+  };
+  const pending = runL2({ ...run, ...deps.l2 }).then((o) => {
+    // SG-MODEL-038: an L2 hit escalates; a `crisis` label is crisis evidence too (SG-SAFE-025).
+    if (o.kind === 'label' && o.level !== 'none') x.esc.raise('l2', o.level === 'crisis');
+    return o;
+  });
+  return { safety: createSafetyGate(pending), verdict: pending.then(() => undefined) };
+}
+
+/** The step's run: the chain, the executor policy and the escalation hooks. */
+function stepRun(a: IoArgs, chain: readonly ChainLink[], x: { io: StepIo; ac: AbortController }): StepRun {
+  const { deps, req } = a;
+  const ctx = { signal: x.ac.signal, deadlineMs: DEADLINE_MS, clock: deps.clock, log: deps.log, consent: [] };
+  const retry = deps.retry ?? TIMER_RETRY;
+  return {
+    chain,
+    request: buildModelRequest({ req, route: a.served, crisis: a.crisis }),
+    ctx,
+    abort: () => {
+      x.ac.abort();
+    },
+    io: x.io,
+    log: deps.log,
+    policy: {
+      breakers: deps.breakers ?? ISOLATE_STATE.breakers,
+      ...retry,
+      nowMs: () => deps.clock.monotonicMs(),
+      deadlineMs: DEADLINE_MS,
+    },
+    escalator: {
+      onRefusal: () => {
+        if (a.served === 'chat.sensitive' || !a.served.startsWith('chat.')) return null;
+        const route = 'chat.sensitive';
+        return {
+          chain: chainFor(deps, req, route),
+          request: buildModelRequest({ req, route, crisis: a.crisis }),
+        };
+      },
+      raise: (cause) => {
+        a.esc.raise(cause);
+      },
+      // An L2 verdict still in flight may be the evidence, so a stop waits for it (SG-SAFE-025).
+      crisis: async () => a.crisis || a.esc.crisis() || a.verdict.then(() => a.esc.crisis()),
+    },
+  };
 }
 
 function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionCtx): Response {
@@ -235,23 +303,7 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
       () => false,
     ),
   );
-  const ctx = {
-    signal: ac.signal,
-    deadlineMs: DEADLINE_MS,
-    clock: a.deps.clock,
-    log: a.deps.log,
-    consent: [],
-  };
-  const run = runStep({
-    chain,
-    request: buildModelRequest({ req: a.req, route: a.served, crisis: a.crisis }),
-    ctx,
-    abort: () => {
-      ac.abort();
-    },
-    io: stepIo(a, write),
-    log: a.deps.log,
-  })
+  const run = runStep(stepRun(a, chain, { io: stepIo(a, write), ac }))
     .then(
       () => sink.close(),
       // runStep never throws by contract; if an adapter broke that, stop the upstream and end the response
@@ -267,15 +319,20 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
   return new Response(readable, { headers: SSE_HEADERS });
 }
 
-/** @complexity time O(body + stream) space O(body) */
-export async function handleTurn(request: Request, deps: TurnDeps, exec: ExecutionCtx): Promise<Response> {
+interface ReadTurn {
+  readonly req: RelayTurnRequest;
+  readonly route: RouteName;
+  readonly install: ReadInstall;
+  /** The continuation's signature verified as escalated (SG-RELAY-041). */
+  readonly signed: boolean;
+}
+
+/** Token, capped body, entry validation, persona and continuation signature; a refusal as its Response. */
+async function readTurn(request: Request, deps: TurnDeps): Promise<ReadTurn | Response> {
   // The token is read from the header alone, so a caller who cannot prove an install gets its 401 before
   // the relay reads, parses or scans up to MAX_BODY_BYTES for it (SG-LIMIT-026). Expiry is decided later.
-  const install = await readInstallToken(
-    deps.cfg,
-    request.headers.get(INSTALL_TOKEN_HEADER),
-    deps.clock.now(),
-  );
+  const header = request.headers.get(INSTALL_TOKEN_HEADER);
+  const install = await readInstallToken(deps.cfg, header, deps.clock.now());
   if (!install.ok) return errorResponse(install.error);
   const body = await readTextCapped(request, MAX_BODY_BYTES);
   if (!body.ok) return errorResponse(body.error);
@@ -283,22 +340,39 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
   if (!v.ok) return errorResponse(v.error);
   const { req, route } = v.value;
   if (!isPersonaVersion(req.personaVersion)) return errorResponse(invalid('personaVersion'));
+  if (req.continuation === undefined) return { req, route, install: install.value, signed: false };
   // A continuation is signed for the turn that streamed it; a restarted turn names that turn (SG-RELAY-033).
-  const signedFor = req.restartOf ?? req.clientTurnId;
-  if (req.continuation !== undefined && !(await verifyContSig(deps.cfg.hmacKey, signedFor, req.continuation)))
-    return errorResponse(invalid('continuation'));
+  // The signature also binds whether that turn was escalated (SG-RELAY-041).
+  const cont = await verifyContinuation(
+    deps.cfg.hmacKey,
+    req.restartOf ?? req.clientTurnId,
+    req.continuation,
+  );
+  if (!cont.valid) return errorResponse(invalid('continuation'));
+  return { req, route, install: install.value, signed: cont.escalated };
+}
+
+/** @complexity time O(body + stream) space O(body) */
+export async function handleTurn(request: Request, deps: TurnDeps, exec: ExecutionCtx): Promise<Response> {
+  const read = await readTurn(request, deps);
+  if (read instanceof Response) return read;
+  const { req, route, signed } = read;
   const l0 = l0Hit(lastUserText(req.messages));
-  const gate = await stepGate(deps, req, { l0, install: install.value });
+  const gate = await stepGate(deps, req, { l0, install: read.install });
   if (!gate.ok) return errorResponse(gate.error);
   const { grant, crisis } = gate.value;
-  const served = servedRoute(route, crisis);
-  const chain = resolveRelayChain(served, {
-    mode: deps.cfg.mode,
-    models: deps.models,
-    providers: deps.providers,
-    recipients: req.recipients,
-  });
+  const esc = admitEscalation(
+    { l0, crisis, signed },
+    {
+      sessions: deps.sessions ?? ISOLATE_STATE.sessions,
+      iid: grant.iid,
+      sessionId: req.sessionId,
+      nowMs: () => deps.clock.now(),
+    },
+  );
+  const served = servedRoute(route, esc.current());
   deps.log.info('chat.turn.start', { turnId: req.clientTurnId, route: req.route, locality: 'relay' });
-  const safety = startL2(deps, req, l0);
-  return streamResponse({ deps, req, gate: grant, l0, crisis, served, safety }, chain, exec);
+  const { safety, verdict } = startL2(deps, req, { l0, esc });
+  const io: IoArgs = { deps, req, gate: grant, l0, crisis, served, safety, verdict, esc };
+  return streamResponse(io, chainFor(deps, req, served), exec);
 }

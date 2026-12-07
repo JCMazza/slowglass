@@ -33,8 +33,9 @@ void test('SG-GPF-109 the judge must be on loopback even with the paid flag', ()
   assert.equal(preflight({ ...free, judgeUrl: 'https://api.example.com', allowPaid: true }).ok, false);
 });
 
-void test('SG-GPF-108 only the fixture and the local Ollama model count as free', () => {
+void test('SG-GPF-108 only the fixture models and the local Ollama model count as free', () => {
   assert.ok(checkServed('fixture', false).ok);
+  assert.ok(checkServed('fixture-alt', false).ok);
   assert.ok(checkServed('ollama-local', false).ok);
   assert.equal(checkServed('claude-haiku', false).ok, false);
   assert.ok(checkServed('claude-haiku', true).ok);

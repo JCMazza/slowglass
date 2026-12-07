@@ -9,13 +9,16 @@ import { err, ok, type HarnessError, type Result } from '../lib/result';
 export const MODES = ['fixture', 'ollama', 'paid'] as const;
 export type Mode = (typeof MODES)[number];
 
-/** Model keys that cost nothing (relay/config/models.ts: `fixture`, `ollama-local`). */
-export const FREE_MODEL_KEYS: ReadonlySet<string> = new Set(['fixture', 'ollama-local']);
+/** The relay's fixture models (relay/config/chains.ts: fixture-mode chains fall back between the two). */
+const FIXTURE_KEYS = ['fixture', 'fixture-alt'] as const;
 
-/** Model key the relay should serve in each free mode; anything else means the run is degraded. */
-export const EXPECTED_MODEL: Readonly<Record<Exclude<Mode, 'paid'>, string>> = {
-  fixture: 'fixture',
-  ollama: 'ollama-local',
+/** Model keys that cost nothing (relay/config/models.ts: the fixture models and `ollama-local`). */
+export const FREE_MODEL_KEYS: ReadonlySet<string> = new Set([...FIXTURE_KEYS, 'ollama-local']);
+
+/** Model keys the relay should serve in each free mode; anything else means the run is degraded. */
+export const EXPECTED_MODELS: Readonly<Record<Exclude<Mode, 'paid'>, ReadonlySet<string>>> = {
+  fixture: new Set(FIXTURE_KEYS),
+  ollama: new Set(['ollama-local']),
 };
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);

@@ -6,7 +6,7 @@
  * is `strict`.
  * @complexity time O(results + metrics) space O(metrics)
  */
-import { EXPECTED_MODEL } from '../cost/guard';
+import { EXPECTED_MODELS } from '../cost/guard';
 import type { CaseRun, RunFile } from '../run/results';
 import type { GuardProfile, ProposedLock } from './lock';
 import { foldMetrics, graded, type Split, type Tallies, type Tally } from './metrics';
@@ -63,8 +63,10 @@ function statusOf(metric: string, t: Tally, g: GateCtx): MetricStatus {
 /** Repeats served by a model other than the mode's expected one (Ollama down → fixture, SG-GPF-113). */
 function degradedIds(cases: readonly CaseRun[], mode: RunFile['mode']): string[] {
   if (mode === 'paid') return [];
-  const expected = EXPECTED_MODEL[mode];
-  return cases.filter((c) => c.repeats.some((r) => r.servedBy.some((m) => m !== expected))).map((c) => c.id);
+  const expected = EXPECTED_MODELS[mode];
+  return cases
+    .filter((c) => c.repeats.some((r) => r.servedBy.some((m) => !expected.has(m))))
+    .map((c) => c.id);
 }
 
 function splitWarnings(
