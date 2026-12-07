@@ -12,7 +12,8 @@ onlyBuiltDependencies:
   - lefthook
   - workerd
   # Downloads its prebuilt ExecuTorch .so/.xcframework from the project's GitHub release (sha256-checked);
-  # backends are limited by the "react-native-executorch" block in apps/mobile/package.json.
+  # backends are limited by the "react-native-executorch" block in the ROOT package.json (pnpm runs the
+  # script from the workspace root, so a block in apps/mobile/package.json is never read).
   - react-native-executorch
 # Install scripts we deliberately skip: Sentry's CLI binary (source-map upload is not configured until
 # telemetry ships) and the Parcel watcher prebuild (optional; Metro falls back to its own watcher).
@@ -26,6 +27,11 @@ catalog:
   vitest: ^5.1.2
   '@fast-check/vitest': ^0.6.1
   '@types/node': ^24.0.0
+
+# Windows MAX_PATH: store folder names are capped at 40 characters (pnpm's Windows default is 60). Android
+# codegen writes C++ into each library (<lib>/android/build/generated/source/codegen/jni/react/renderer/...),
+# and the NDK's ninja refuses any path over 260 characters (react-native-blob-util hit 271 at 60).
+virtualStoreDirMaxLength: 40
 
 # Hidden hoisting (node_modules/.pnpm/node_modules) minus jsdom's types: TypeScript would otherwise find
 # @types/jsdom from vitest's optional-types.d.ts and pull lib.dom into the relay's workerd-only typecheck

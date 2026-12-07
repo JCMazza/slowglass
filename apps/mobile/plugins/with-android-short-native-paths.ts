@@ -7,10 +7,16 @@
  * 260-character limit. The NDK's bundled ninja then cannot stat it, treats build.ninja as dirty forever and
  * fails with "manifest 'build.ninja' still dirty after 100 tries" (seen on expo-sqlite, M0). Staging under
  * apps/mobile/android/.cxx/<module> keeps those paths ~60 characters shorter without hoisting node_modules.
+ *
+ * Objects compiled from sources outside the CMake source tree embed the source's absolute path
+ * (CMakeFiles/<t>.dir/C_/Users/.../node_modules/.pnpm/...), which still passes 260 characters (seen on eight
+ * modules). CMAKE_OBJECT_PATH_MAX makes CMake hash the long part of those object paths; Windows hosts only.
  */
 import { withProjectBuildGradle, type ConfigPlugin } from 'expo/config-plugins';
 
 const MARKER = '// @slowglass short-native-paths';
+/** Under Windows' 260 (MAX_PATH includes the terminator), with room for ninja's temp suffixes. */
+const OBJECT_PATH_MAX = 240;
 
 export const SHORT_CXX_GRADLE = `
 ${MARKER}
@@ -19,6 +25,7 @@ if (System.getProperty('os.name').toLowerCase().contains('windows')) {
   subprojects { sub ->
     sub.plugins.withId('com.android.library') {
       sub.android.externalNativeBuild.cmake.buildStagingDirectory = new File(rootProject.projectDir, ".cxx/\${sub.name}")
+      sub.android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=${OBJECT_PATH_MAX}')
     }
   }
 }

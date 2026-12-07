@@ -84,5 +84,6 @@ test('Windows-only short CMake staging is appended once and gated on the OS', ()
   const once = appendShortCxx('apply plugin: "expo-root-project"');
   expect(once).toContain("System.getProperty('os.name').toLowerCase().contains('windows')");
   expect(once).toContain('buildStagingDirectory');
+  expect(once).toContain("arguments('-DCMAKE_OBJECT_PATH_MAX=240')");
   expect(appendShortCxx(once)).toBe(once);
 });
