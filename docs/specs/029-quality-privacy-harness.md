@@ -186,7 +186,10 @@ Offline tooling, no device budget. Wall clock is dominated by the model: about 5
 - [x] Nightly workflow (fixture mode)
 
 ### Wave 2 (needs O or other streams)
+- [ ] `scripts/spec-trace.ts` reads every path matched by `evals/**/*`, including directories, and fails
+  with EISDIR as soon as `evals/` has a subdirectory (this slice, and PR #5's `evals/cases/`). Filter to files.
 - [ ] `evals` workspace entry; switch to `@slowglass/core` and contracts frame decoding
+- [ ] Serve `apps/web/public` from the relay's static assets (wrangler `assets` wiring, `_headers` merge)
 - [ ] Guard, surface, gate and copy targets once W3/W4 land; `store-check.ts` cross-check with relay config
 
 ## 16. Open questions and UNVERIFIED items
