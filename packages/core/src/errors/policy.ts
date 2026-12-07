@@ -4,7 +4,8 @@
  */
 import type { AppError, ProviderCode } from './taxonomy';
 import { assertNever } from './taxonomy';
-import type { ErrorCopyKey } from './copy-keys';
+import { resolveCatalogueId, type CopyContext } from './catalogue';
+import type { CopyDecision } from './catalogue-ids';
 
 export type ProviderPolicy = Readonly<{
   retrySameModel: 'never' | 'once-before-first-byte';
@@ -70,29 +71,11 @@ export function tripsBreaker(e: AppError): boolean {
 }
 
 /**
- * i18n key in Hollis's voice. Raw messages never reach the UI. After the first token the shown text is
- * kept and Hollis "finishes his thought" (never "restarting").
+ * Thin wrapper (SPEC-025 §6.1): the error-copy catalogue decides; raw messages never reach the UI.
+ * After the first token the shown text is kept and Hollis picks his place back up (CHAT-02), never
+ * "restarting".
  * @complexity time O(1) space O(1)
  */
-export function userMessageKey(e: AppError): ErrorCopyKey {
-  switch (e.kind) {
-    case 'provider':
-      return e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater';
-    case 'network':
-      return e.code === 'Offline' ? 'errors.network.offline' : 'errors.network.flaky';
-    case 'storage':
-      return `errors.storage.${e.code}`;
-    case 'consent':
-      return 'errors.consent.needed';
-    case 'domain':
-      return `errors.domain.${e.code}`;
-    case 'validation':
-    case 'platform':
-    case 'safety':
-      return `errors.${e.kind}.generic`;
-    case 'cancelled':
-      return 'errors.none';
-    default:
-      return assertNever(e);
-  }
+export function userMessageKey(e: AppError, ctx: CopyContext): CopyDecision {
+  return resolveCatalogueId(e, ctx);
 }

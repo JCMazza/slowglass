@@ -15,6 +15,7 @@ export type * from './entitlements';
 export type * from './clock';
 export type * from './idgen';
 export type * from './live-query';
-export type * from './guardrails';
+export type * from './guard';
+export type * from './connectivity';
 export * from './logger';
 export type * from './abort';

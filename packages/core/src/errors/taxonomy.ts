@@ -60,7 +60,13 @@ export const CONSENT_CODES = [
   'DisclosureChanged',
   'AgeNotConfirmed',
 ] as const;
-export const SAFETY_CODES = ['PolicyBlocked', 'InjectionSuspected', 'ErrandTierDenied'] as const;
+/** MemoryWriteRejected (SPEC-023): the memory-write gate refused a note candidate; silent, counters only. */
+export const SAFETY_CODES = [
+  'PolicyBlocked',
+  'InjectionSuspected',
+  'ErrandTierDenied',
+  'MemoryWriteRejected',
+] as const;
 export const DOMAIN_CODES = [
   'NoteNotFound',
   'NoteImmutable',
@@ -88,6 +94,8 @@ export const BOUNDARIES = [
   'native',
   'env',
   'worker-request',
+  /** SPEC-023: a signed content bundle (Reference Shelf, persona lines) failed verification. */
+  'content-bundle',
 ] as const;
 
 export type ValidationCode = (typeof VALIDATION_CODES)[number];

@@ -9,7 +9,7 @@ systems: [core, relay, lint config]
 areas: [CORE]
 adrs: [ADR-0007]
 flags: []
-contracts: [packages/core/src/result.ts, packages/core/src/errors/taxonomy.ts, packages/core/src/errors/policy.ts, packages/core/src/errors/copy-keys.ts]
+contracts: [packages/core/src/result.ts, packages/core/src/errors/taxonomy.ts, packages/core/src/errors/policy.ts, packages/core/src/errors/catalogue.ts]
 supersedes: null
 date: 2026-12-07
 ---
@@ -19,7 +19,7 @@ date: 2026-12-07
 <!-- LITE SPEC (SPEC-PROCESS §14, M0): requirements, properties, error table and budget rows only.
      Design, placement, privacy and tasks sections are completed before the spec is marked verified.
      Already implemented in M0 (packages/core v0); this spec records what the code must keep doing.
-     Pending amendments: SPEC-025 replaces the copy keys with the CatalogueId error catalogue (ERR area). -->
+     Amended in M0 stage 5: the copy keys are replaced by SPEC-025's CatalogueId catalogue (ERR area). -->
 
 ## 1. Problem
 
@@ -40,8 +40,8 @@ Failures in Slowglass are ordinary (offline, locked phone, overloaded model, mis
 - SG-CORE-004 (unwanted) If a provider error arrives after the first token, then the core shall report it as not retryable on the same model.
 - SG-CORE-005 (ubiquitous) The core shall take retry, fallback and breaker behaviour for each provider code from the single `PROVIDER_POLICY` table, which covers exactly the provider codes.
 - SG-CORE-006 (event) When an operation is cancelled, the core shall report the failure as not retryable, not fallbackable, not a breaker failure and with no user copy.
-- SG-CORE-007 (ubiquitous) The core shall map every `AppError` to a key in the error-copy catalogue and never to a raw message or code.
-- SG-CORE-008 (event) When a provider error arrives after the first token, the core shall map it to the `errors.provider.continuing` copy key.
+- SG-CORE-007 (ubiquitous) The core shall map every `AppError` to one entry of the SPEC-025 error-copy catalogue or to silence, and never to a raw message or code.
+- SG-CORE-008 (event) When a transient provider error arrives after the first token, the core shall show no copy while a fallback remains and the CHAT-02 or CHAT-03 entry once the chain is spent, never copy that restarts the reply.
 - SG-CORE-009 (unwanted) If an invariant is broken or a switch meets an impossible value, then the core shall throw a `Defect` instead of returning a value.
 - SG-CORE-010 (ubiquitous) The core shall treat a network error as retryable only for Offline, Timeout, HTTP 429 and HTTP 5xx.
 - SG-CORE-011 (ubiquitous) The relay shall map any exception that reaches its top-level handler to `{kind, code}` without exposing the exception message.
@@ -53,7 +53,7 @@ Failures in Slowglass are ordinary (offline, locked phone, overloaded model, mis
 |---|---|---|---|---|
 | SPEC-001/P1 | invariant | `map` and `andThen` obey the functor and monad laws for all results | SG-CORE-001 | `packages/core/src/result.test.ts` |
 | SPEC-001/P2 | invariant | ∀ provider error e: `e.afterFirstToken ⇒ ¬isRetryable(e)` | SG-CORE-004 | `packages/core/src/errors/errors.test.ts` |
-| SPEC-001/P3 | invariant | ∀ AppError e: `userMessageKey(e) ∈ ERROR_COPY_KEYS` | SG-CORE-007 | `packages/core/src/errors/errors.test.ts` |
+| SPEC-001/P3 | invariant | ∀ AppError e, ∀ ctx: `userMessageKey(e, ctx) ∈ CatalogueId ∪ {'SILENT'}` | SG-CORE-007 | `packages/core/src/errors/errors.test.ts` |
 | SPEC-001/P4 | round-trip | ∀ AppError e: `JSON.parse(JSON.stringify(e))` keeps `kind` and `code` | SG-CORE-003 | `packages/core/src/errors/errors.test.ts` |
 
 ## 5. Errors

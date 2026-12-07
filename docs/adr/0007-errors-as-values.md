@@ -21,7 +21,7 @@ Chosen option 3.
 - `packages/core/src/result.ts`: `ok`, `err`, `map`, `mapErr`, `andThen`, `all`, `fromPromise`, `fromThrowable`, in early-return style.
 - `AppError` kinds: `validation | storage | network | provider | platform | consent | safety | domain | cancelled`, each with a closed list of codes. `ProviderCode` includes `StreamDropped`.
 - Bugs are a thrown `Defect` and are never returned as values.
-- `isRetryable`, `PROVIDER_POLICY` and `userMessageKey` are each one exhaustive switch, checked with `assertNever` and `switch-exhaustiveness-check`. After the first token, provider errors map to `errors.provider.continuing` (C2).
+- `isRetryable`, `PROVIDER_POLICY` and `userMessageKey` are each one exhaustive switch, checked with `assertNever` and `switch-exhaustiveness-check`. After the first token, a transient provider error is silent while a fallback remains and maps to CHAT-02 ("picking it back up") once the chain is spent (C2). `userMessageKey(e, ctx)` is a thin wrapper over SPEC-025's `resolveCatalogueId`.
 - `try/catch`, `JSON.parse` and enums are banned outside boundary files (adapters, platform, composition, route layouts, Worker entry points). The relay has exactly one top-level try/catch that maps any throw to `{kind, code}` and never logs `.message`.
 - SPEC-025 extends the user-visible side with the error-copy catalogue (`CatalogueId`, `ERROR_COPY`), proposed to O.
 

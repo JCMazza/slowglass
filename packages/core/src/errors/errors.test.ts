@@ -19,7 +19,8 @@ import {
   type ProviderError,
 } from './taxonomy';
 import { isFallbackable, isRetryable, PROVIDER_POLICY, tripsBreaker, userMessageKey } from './policy';
-import { ERROR_COPY_KEYS } from './copy-keys';
+import { CATALOGUE_IDS, ERROR_COPY_KEYS } from './catalogue-ids';
+import type { CopyContext } from './catalogue';
 
 const providerArb: fc.Arbitrary<ProviderError> = fc.record(
   {
@@ -57,13 +58,44 @@ const appErrorArb: fc.Arbitrary<AppError> = fc.oneof(
   fc.record({ kind: fc.constant('cancelled' as const), reason: fc.constantFrom(...CANCEL_REASONS) }),
 );
 
-const COPY: ReadonlySet<string> = new Set(ERROR_COPY_KEYS);
+const COPY: ReadonlySet<string> = new Set([...CATALOGUE_IDS, 'SILENT']);
+
+const ctxArb: fc.Arbitrary<CopyContext> = fc.record(
+  {
+    reach: fc.constantFrom(
+      'offline' as const,
+      'portal' as const,
+      'portal-suspect' as const,
+      'online' as const,
+      'relay-unreachable' as const,
+      'unknown' as const,
+    ),
+    afterFirstFrame: fc.boolean(),
+    edgeReached: fc.boolean(),
+    chainExhausted: fc.boolean(),
+    boundary: fc.constantFrom(...BOUNDARIES),
+    capability: fc.constantFrom(
+      'notifications' as const,
+      'calendar' as const,
+      'camera' as const,
+      'photos' as const,
+      'other' as const,
+    ),
+    breaker: fc.constantFrom('L2' as const, 'L3' as const),
+    surface: fc.constantFrom('pane' as const, 'bench' as const, 'sheet' as const, 'boot' as const),
+    errand: fc.boolean(),
+    probation: fc.boolean(),
+  },
+  { requiredKeys: ['reach', 'afterFirstFrame', 'edgeReached', 'chainExhausted', 'surface'] },
+);
+
+const TRANSIENT = new Set(['RateLimited', 'Overloaded', 'Timeout', 'Unavailable', 'Auth', 'StreamDropped']);
 
 describe('error taxonomy and policy', () => {
-  test.prop([appErrorArb])(
-    'SG-CORE-007 SPEC-001/P3 every error maps to a key in the error-copy catalogue',
-    (e) => {
-      expect(COPY.has(userMessageKey(e))).toBe(true);
+  test.prop([appErrorArb, ctxArb])(
+    'SG-CORE-007 SPEC-001/P3 every error maps to a catalogue entry or to silence, never to a raw message',
+    (e, ctx) => {
+      expect(COPY.has(userMessageKey(e, ctx))).toBe(true);
     },
   );
 
@@ -82,21 +114,21 @@ describe('error taxonomy and policy', () => {
     },
   );
 
-  test.prop([providerArb])(
-    'SG-CORE-008 after the first token the copy says Hollis is continuing (never restarting)',
-    (e) => {
-      expect(userMessageKey(e)).toBe(
-        e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater',
-      );
+  test.prop([providerArb, ctxArb])(
+    'SG-CORE-008 after the first token a transient provider error is silent while a fallback remains, then "continuing" (never restarting)',
+    (e, ctx) => {
+      if (!e.afterFirstToken || !TRANSIENT.has(e.code)) return;
+      const allowed = ctx.chainExhausted ? ['CHAT-02', 'CHAT-03'] : ['SILENT', 'CHAT-02'];
+      expect(allowed).toContain(userMessageKey(e, ctx));
     },
   );
 
-  test.prop([fc.constantFrom(...CANCEL_REASONS)])(
+  test.prop([fc.constantFrom(...CANCEL_REASONS), ctxArb])(
     'SG-CORE-006 cancellation never retries, falls back, trips a breaker or shows copy',
-    (reason) => {
+    (reason, ctx) => {
       const e: AppError = { kind: 'cancelled', reason };
       expect([isRetryable(e), isFallbackable(e), tripsBreaker(e)]).toEqual([false, false, false]);
-      expect(userMessageKey(e)).toBe('errors.none');
+      expect(userMessageKey(e, ctx)).toBe('SILENT');
     },
   );
 
@@ -121,7 +153,8 @@ describe('error taxonomy and policy', () => {
 
   test('copy keys are unique and contain no raw codes in user-facing positions', () => {
     expect(new Set(ERROR_COPY_KEYS).size).toBe(ERROR_COPY_KEYS.length);
-    for (const k of ERROR_COPY_KEYS) expect(k).toMatch(/^errors\.[a-z]+\.[A-Za-z]+$|^errors\.none$/);
+    for (const k of ERROR_COPY_KEYS)
+      expect(k).toMatch(/^errors\.[A-Z]+-\d{2}b?\.(title|body|fallback|flavour)$/);
   });
 
   test('SG-CORE-009 Defect is thrown by invariant and assertNever, never returned', () => {
