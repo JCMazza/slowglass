@@ -6,7 +6,10 @@
  * Usage: tsx scripts/spec-trace.ts [--strict]
  * @complexity time O(total bytes scanned): one regex pass per file
  */
-import { glob, read } from './lib/repo';
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { glob, read, ROOT } from './lib/repo';
 import { loadSpec, PROP_ID, REQ_ID, specFiles, statusOf } from './lib/specs';
 
 const EVIDENCE = ['**/*.test.ts', '**/*.test.tsx', '**/*.bench.ts', 'evals/**/*', '.maestro/**/*'];
@@ -30,7 +33,10 @@ function main(): void {
     for (const m of s.body.matchAll(PROP_ID)) declaredProps.set(m[0], s.path);
   }
   const statusByPath = new Map(specs.map((s) => [s.path, statusOf(s)]));
-  const evidence = glob(EVIDENCE).filter((p) => !p.includes('node_modules/'));
+  // `evals/**/*` also matches folders, and session worktrees under .claude/ are other branches' code.
+  const evidence = glob(EVIDENCE, ['.claude/']).filter(
+    (p) => !p.includes('node_modules/') && statSync(join(ROOT, p)).isFile(),
+  );
   const cited = collect(evidence, REQ_ID);
   const citedProps = collect(evidence, PROP_ID);
 
