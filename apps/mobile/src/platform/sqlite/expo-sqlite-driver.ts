@@ -96,6 +96,14 @@ async function keyAndVerify(db: SQLiteDatabase, dek: Uint8Array): AsyncResult<st
   return pragmas.ok ? ok(version) : pragmas;
 }
 
+/** Best-effort close on a path that already reports a more useful error. */
+async function closeQuietly(handle: SQLiteDatabase): Promise<void> {
+  await fromPromise(
+    () => handle.closeAsync(),
+    () => null,
+  );
+}
+
 export function createExpoSqliteDriver(name: string = DB_NAME): SqlDriver {
   let db: SQLiteDatabase | null = null;
   const notOpen = (): StorageError => ({ kind: 'storage', code: 'NotFound', table: 'connection' });
@@ -113,6 +121,10 @@ export function createExpoSqliteDriver(name: string = DB_NAME): SqlDriver {
 
   return {
     async open(dek) {
+      // Re-open (a retried bootstrap): release the previous connection instead of leaking it.
+      const prev = db;
+      db = null;
+      if (prev !== null) await closeQuietly(prev);
       const opened = await fromPromise(
         () => openDatabaseAsync(name),
         (c) => mapSqliteError(c, 'WrongKeyOrCorrupt'),
@@ -120,10 +132,7 @@ export function createExpoSqliteDriver(name: string = DB_NAME): SqlDriver {
       if (!opened.ok) return opened;
       const verified = await keyAndVerify(opened.value, dek);
       if (!verified.ok) {
-        await fromPromise(
-          () => opened.value.closeAsync(),
-          () => null,
-        );
+        await closeQuietly(opened.value);
         return verified;
       }
       db = opened.value;
@@ -139,7 +148,11 @@ export function createExpoSqliteDriver(name: string = DB_NAME): SqlDriver {
       if (!begun.ok) return begun;
       const result = await work(tx);
       const end = await exec(result.ok ? 'COMMIT' : 'ROLLBACK');
-      return end.ok ? result : end;
+      if (end.ok) return result;
+      // A failed COMMIT leaves the transaction open on this single connection: roll it back so the next
+      // BEGIN IMMEDIATE does not fail with "cannot start a transaction within a transaction".
+      if (result.ok) await exec('ROLLBACK');
+      return end;
     },
     async close() {
       if (db === null) return ok(undefined);

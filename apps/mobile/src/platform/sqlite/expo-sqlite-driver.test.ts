@@ -74,3 +74,28 @@ test('transaction commits on Ok and rolls back on Err', async () => {
   await driver.transaction(async () => ({ ok: false, error: { kind: 'storage', code: 'Constraint' } }));
   expect(db.exec.slice(2)).toEqual(['BEGIN IMMEDIATE', 'COMMIT', 'BEGIN IMMEDIATE', 'ROLLBACK']);
 });
+
+test('a failed COMMIT is rolled back so the connection is usable again', async () => {
+  const db = fakeDb();
+  const driver = createExpoSqliteDriver('t.db');
+  await driver.open(DEK);
+  db.execAsync.mockImplementationOnce(async (sql: string) => {
+    db.exec.push(sql);
+  });
+  db.execAsync.mockImplementationOnce(async (sql: string) => {
+    db.exec.push(sql);
+    throw new Error('SQLITE_BUSY: database is locked');
+  });
+  const res = await driver.transaction(async (tx) => tx.run('INSERT 1'));
+  expect(res.ok ? null : res.error.code).toBe('Busy');
+  expect(db.exec.slice(2)).toEqual(['BEGIN IMMEDIATE', 'COMMIT', 'ROLLBACK']);
+});
+
+test('re-opening closes the previous connection', async () => {
+  const first = fakeDb();
+  const driver = createExpoSqliteDriver('t.db');
+  await driver.open(DEK);
+  fakeDb();
+  await driver.open(DEK);
+  expect(first.closeAsync).toHaveBeenCalledTimes(1);
+});
