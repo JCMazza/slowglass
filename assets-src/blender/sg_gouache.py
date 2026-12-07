@@ -41,6 +41,9 @@ PARTS_ROOT = "SG_Parts"
 RIG_NAME = "SG_Rig"
 SCUTE_PROP = "sg_scute"  # custom property on each scute object: 1..13
 ID_STEP = 16  # ID map: red = scute index * 16 / 255; 0 = not a scute (rim, seams)
+SCUTE_COUNT = 13
+# Object types that draw pixels. Lights and cameras stay on while a part renders alone.
+GEOMETRY_TYPES = {"MESH", "CURVE", "CURVES", "SURFACE", "META", "FONT", "GPENCIL", "GREASEPENCIL", "POINTCLOUD", "VOLUME"}
 
 # Part ids in back-to-front order. Must match docs/design/SPEC-021-hollis-rig/design.md §2. The shell is one part:
 # its colour comes from the tone map + ID map at runtime (rim and seams are ID 0). Accessories render from their own
@@ -519,8 +522,9 @@ def ensure_part_collections(scene):
         scene.collection.children.link(root)
     for pid in PARTS:
         name = f"part.{pid}"
-        if bpy.data.collections.get(name) is None:
-            root.children.link(bpy.data.collections.new(name))
+        col = bpy.data.collections.get(name) or bpy.data.collections.new(name)
+        if col.name not in root.children:
+            root.children.link(col)
     return root
 
 
@@ -586,26 +590,31 @@ def project(scene, cam, co):
 
 
 def render_parts(out_dir, camera_name="CAM_34"):
-    """Render each part collection alone (others hidden, not held out) and write parts.json with bone pivots."""
+    """Render each part collection alone and write parts.json with bone pivots.
+
+    Every other geometry object in the scene (other parts, props, anything outside SG_Parts) is hidden from render,
+    not held out, so a part PNG holds only that part. Parts go in PARTS order, so `z` is the rig layer order.
+    """
     scene = bpy.context.scene
     cam = bpy.data.objects[camera_name]
     scene.camera = cam
     os.makedirs(out_dir, exist_ok=True)
-    parts = [c for c in bpy.data.collections[PARTS_ROOT].children]
-    saved = {c.name: c.hide_render for c in parts}
+    geometry = [o for o in scene.objects if o.type in GEOMETRY_TYPES]
+    saved = {o.name: o.hide_render for o in geometry}
     written = []
     try:
-        for z, col in enumerate(parts):
-            if not col.all_objects:
+        for z, pid in enumerate(PARTS):
+            col = bpy.data.collections.get(f"part.{pid}")
+            if col is None or not col.all_objects:
                 continue
-            for c in parts:
-                c.hide_render = c is not col
-            pid = col.name.split(".", 1)[1]
+            members = set(col.all_objects)
+            for o in geometry:
+                o.hide_render = saved[o.name] or o not in members
             render_to(os.path.join(out_dir, f"{pid}.png"))
             written.append({"id": pid, "file": f"{pid}.png", "z": z})
     finally:
-        for c in parts:
-            c.hide_render = saved[c.name]
+        for o in geometry:
+            o.hide_render = saved[o.name]
     pivots = {}
     rig = bpy.data.objects.get(RIG_NAME)
     if rig and rig.type == "ARMATURE":
@@ -628,12 +637,22 @@ def render_idmap(out_dir):
     if not scutes:
         log("render_idmap: no objects carry the sg_scute property; nothing rendered")
         return
+    def index_of(o):
+        v = o[SCUTE_PROP]
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer()
+        return int(v) if ok and 1 <= int(v) <= SCUTE_COUNT else None
+
+    bad = [o.name for o in scutes if index_of(o) is None]
+    if bad:
+        raise ValueError(f"render_idmap: {SCUTE_PROP} must be 1..{SCUTE_COUNT} on {bad}")
     os.makedirs(out_dir, exist_ok=True)
     saved_filter = scene.render.filter_size
+    saved_dither = scene.render.dither_intensity
     saved_mats = {o.name: [s.material for s in o.material_slots] for o in scutes}
-    hidden = [o for o in scene.objects if o.type == "MESH" and o not in scutes and not o.hide_render]
+    hidden = [o for o in scene.objects if o.type in GEOMETRY_TYPES and o not in scutes and not o.hide_render]
     try:
         scene.render.filter_size = 0.0
+        scene.render.dither_intensity = 0.0  # dither noise would break the exact ID values
         for o in hidden:
             o.hide_render = True
         for o in scutes:
@@ -652,6 +671,7 @@ def render_idmap(out_dir):
         render_to(os.path.join(out_dir, "shell_idmap.png"))
     finally:
         scene.render.filter_size = saved_filter
+        scene.render.dither_intensity = saved_dither
         for o in hidden:
             o.hide_render = False
         for o in scutes:
@@ -669,7 +689,10 @@ def parse(argv):
         if a in ("--library", "--scene", "--test-props"):
             opts[a[2:]] = True
         elif a in ("--render-test", "--render-parts", "--render-idmap", "--palette", "--save"):
-            opts[a[2:]] = next(it)
+            val = next(it, None)
+            if val is None or val.startswith("--"):
+                raise SystemExit(f"{a} needs a value")
+            opts[a[2:]] = val
         else:
             raise SystemExit(f"unknown flag {a}")
     if not any(k in opts for k in ("library", "scene", "test-props", "render-test", "render-parts", "render-idmap")):
