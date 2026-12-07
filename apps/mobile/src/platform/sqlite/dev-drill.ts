@@ -22,7 +22,7 @@ import type { SpikeReport } from '../../shared/lib/dev-spikes';
 import { createDbFiles, databaseDirectoryUri } from './db-files';
 import { createExpoSqliteDriver } from './expo-sqlite-driver';
 
-export const DRILL_DB = 'drill.db';
+const DRILL_DB = 'drill.db';
 
 /** Injected by the caller (composition root, dev only): sqlite may not import secure-store (boundaries). */
 export interface StorageDrillDeps {
@@ -46,7 +46,7 @@ interface Step {
   readonly pass: (r: Outcome) => boolean;
 }
 
-export function describeOutcome(r: Outcome): string {
+function describeOutcome(r: Outcome): string {
   if (!r.ok) {
     const span = r.error.from === undefined ? '' : ` ${String(r.error.from)}→${String(r.error.to)}`;
     return `${r.error.code}${span}`;

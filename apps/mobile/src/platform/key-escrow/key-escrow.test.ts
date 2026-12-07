@@ -40,7 +40,7 @@ test('SG-BACKUP-001 round trip: store, retrieve, destroy the backup key in the b
   expect(await escrow.retrieve()).toEqual({ ok: true, value: null });
 });
 
-test('SG-BACKUP-002 never stores when escrow is not end-to-end encrypted', async () => {
+test('SG-BACKUP-002 SPEC-016/P1 never stores when escrow is not end-to-end encrypted', async () => {
   const { native } = fakeNative(false);
   const res = await createKeyEscrow(native, 'android').store(BK);
   expect(res.ok ? null : res.error).toMatchObject({ kind: 'platform', code: 'NotSupported' });
