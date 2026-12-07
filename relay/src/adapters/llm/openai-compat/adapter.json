@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../tooling/adapter.schema.json",
+  "providerKind": "openai-compat",
+  "port": "model",
+  "runtime": "relay",
+  "sdkPackages": ["openai"],
+  "owner": "W3",
+  "description": "Other hosted OpenAI-compatible APIs, Workers AI, vLLM; host quirks live in caps + a quirks table."
+}

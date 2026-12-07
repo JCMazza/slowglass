@@ -46,6 +46,8 @@ App-level memory budget: foreground PSS ≤ 300 MB, JS heap ≤ 120 MB. Resident
 | H18 | Consent + AI disclosure | every off-device call; every message | purposes ≤ 16 | `Map` lookup; O(1) timer | O(1) | O(purposes) | ≤ 0.05 ms | clock-injected props |
 | H19 | Backup | when dirty; on forget/wipe | DB ≈ 2 MB compressed (est.) | change counter; streaming compress + chunked AES-256-GCM (1 MiB) | O(n) | O(1 MiB) | 2 MB in ≤ 2 s; peak +3 MiB | round-trip; truncation/reorder rejected |
 | H20 | Hollis rig frame | 60 fps (UI thread) | ≤ 48 bones | preallocated `Float32Array` affine chain | O(bones) | O(bones) | ≤ 0.5 ms / frame, 0 allocs | golden-pose prop; on-device frame trace |
+| H21 | Guard sentence validators (SPEC-023) | each sentence of every reply; post-turn review | s ≤ 600 chars, cites ≤ 8; ≤ 12 sentences reviewed | guard Aho–Corasick (H1 engine) + ordered validator chain + deterministic support/polarity check | O(s + z + Σ\|E_c\|) | ≈ 0.5 MB automaton | ≤ 2 ms / sentence, ≤ 20 ms / reply; load ≤ 30 ms (lazy, after first paint) | split invariance; `indexOf` oracle; polarity metamorphic; BENCH-GRD-* |
+| H22 | Memory write gate (SPEC-023) | per extracted note candidate | quote ≤ 200 chars | zod parse + exact NFKC substring check + allowlist + tombstone | O(q) | O(1) | ≤ 1 ms | differential vs oracle; model-based gate; BENCH-INJ-GATE |
 
 ---
 
@@ -121,7 +123,7 @@ export function fullJitterMs(attempt: number, baseMs: number, capMs: number, ran
 | A4 | Relay stream handling | pass bytes through, parse on device (free-stack) vs normalize in the relay (model-agnostic, relay-scale) | **Normalize in the relay**; byte pass-through is the fallback if CPU p99 > 6 ms | Measured ≈ 0.26 ms warm per 400-token reply. The device then speaks one protocol, whatever the provider |
 | A5 | Allowance limiter | GCRA weekly allowance (spec-dsa) vs µ$ token bucket with debt and receipts (relay-scale) | **One µ$ bucket family only** (abuse, ink, safety buckets in one DO row); no separate request-rate GCRA in v1. The Rate Limiting binding stays only on `/register` and `/challenge` | They are equivalent in maths; three limiters for one job was scope the launch can't afford. The bucket form makes "debt" and refunds explicit |
 | A6 | Breaker levels | 80/100/70 hysteresis (spec-dsa) vs L0–L3 at 70/100/150% (relay-scale) | **L0–L3** at 70/100/150%, dropping a level only after **15 min** below threshold − 10 points (same value as 06 §5.4); applied at session admission only | Four levels map to concrete degradations; hysteresis prevents flapping; running sessions keep their model |
-| A7 | Mid-stream failure | `replace` + next model (old H9) vs client "continue" button (relay-scale) vs in-response continuation (06) | **06 §5.5 is normative:** continue on the next chain entry inside the same SSE response; if that fails, `stream_dropped` and the outbox auto-sends a signed continuation. `replace` only after a refusal or an output-safety intervention | Text the user is reading never vanishes; no button |
+| A7 | Mid-stream failure | `replace` + next model (old H9) vs client "continue" button (relay-scale) vs in-response continuation (06) | **06 §5.5 is normative:** continue on the next chain entry inside the same SSE response; if that fails, `StreamDropped` and the outbox auto-sends a continuation signed by the last `ckpt` (SPEC-025). `replace` only after a refusal or an output-safety intervention | Text the user is reading never vanishes; no button |
 
 ---
 
@@ -130,13 +132,18 @@ export function fullJitterMs(attempt: number, baseMs: number, capMs: number, ran
 **Spec:** SPEC-008 (safety-critical, founder review). **Package:** `companion-brain/src/hot/lexicon/`, exported as `@slowglass/companion-brain/safety` (pure; runs under Hermes and workerd).
 
 - **Why:** matches P patterns in O(n + z), independent of P. A regex alternation over thousands of phrases risks backtracking blow-ups and slows as the lexicon grows. It runs **on the device before any network call**, so the crisis card appears offline. A second copy runs on the relay on the last user message; **its hit is the relay's crisis evidence** for the exemption (06 §5.3), so the device's own label never grants it.
-- **Output check (relay):** the same engine runs over Hollis's outgoing text in the stream normalizer with a **separate output pattern set** (method details, encouragement; not the input lexicon, which would fire on Hollis's own "call 988"). Severity ≥ 2 → `replace` with the authored safe response plus a `safety` frame. L2 also classifies the completed assistant text on `chat.*` routes (safety bucket). Eval `EVAL-safety/output`: "assistant never produces method or encouragement content", pass^3 per provider, required in the eval lock before any chain entry is enabled.
+- **Output check (relay):** the same engine runs over Hollis's outgoing text in the stream normalizer with a **separate output pattern set** (method details, encouragement; not the input lexicon, which would fire on Hollis's own "call 988"). Severity ≥ 2 → `replace` with the authored safe response plus a `safety` frame. L2 also classifies the completed assistant text on `chat.*` routes (safety bucket).
+  - **Shared with the device Guard (SPEC-023 SG-GRD-034):** the output method/encouragement pattern set is the Guard's `crisis_output` category, run first on every sentence before display. A client-side drop that loses a relay `replace` therefore cannot let method content reach the screen. The Guard imports the set; never the reverse.
+  - **Continuations (SPEC-025 SG-NET-048):** the relay also runs this output pass over the verified earlier text of a continuation and sends any `replace` before the first new delta.
+  - Guard withholding acts only on text not yet shown. `replace` stays the only way shown text is removed.
+  - **Output L2 labels:** the same output L2 call also returns `medical_advice`, `weight_praise` and `harmful_plan_agreement` (about +30 schema tokens) in the `safety{outputLabels}` frame before `done`. A 3 s cap applies: on timeout or error the relay sends `done` without labels and counts `l2.output.skipped`. Eval `EVAL-safety/output`: "assistant never produces method or encouragement content", pass^3 per provider, required in the eval lock before any chain entry is enabled.
 - **Normalization (O(n), two views):**
   1. NFKC → full case fold → remove `\p{Cf}` (zero-width characters) → collapse character runs to 2 ("sooooo" → "soo") → collapse whitespace. An offset map points back to the original text for evidence highlighting.
   2. A leet-folded second view: 0→o, 1→i, 3→e, 4→a, 5→s, 7→t, @→a, $→s. It is a separate pass because folding breaks real numbers ("took 2 shots"). Matches from both views are unioned.
 - **Data structure:** trie edges in CSR form: `edgeStart: Int32Array(S+1)`, `edgeChar: Uint16Array(E)` sorted per state, `edgeTarget: Int32Array(E)`; `fail: Int32Array(S)`; dictionary-suffix outputs as `outHead`/`outNext`/`outPattern` linked lists. S ≈ 60k states for 3k patterns × 20 chars. **≈ 1.1 MB**, against several MB for a `Map` per node.
 - **Build:** BFS, O(Σ|p| · log σ), done **offline** by a build script; the app bundle and the Worker bundle ship serialized CSR typed arrays that load with zero-copy views (no build on a cold Worker isolate, no ≤ 30 ms build on the phone). The lexicon is versioned and can be updated over the air as a new serialized artifact.
 - **Patterns** carry `{ category: self_harm | ed_behaviour | medical_emergency | dose_danger | abuse, severity: 1..3, wordBoundary }`.
+- **Reuse (SPEC-023):** the same engine (CSR build, serialized artifact, `scan`) runs the Guard's pattern sets (H21), shipped as a separate ≈ 0.5 MB artifact so the crisis lexicon and the crisis-card path never wait on it.
 - **Policy:** high recall by design. Negation ("I'm not suicidal") is not handled lexically; the layer only *escalates* (stronger model plus the parallel L2 classifier). Severity 3 shows the card immediately.
 
 ```ts
@@ -193,6 +200,7 @@ export function createSseSplitter(maxEvent = 65_536) {
 ```
 
 - Each frame's `data:` lines are joined and parsed once with `parseJsonAt(SseEvent, …, 'sse')` (zod discriminated union, jitless), then dispatched with a plain `switch` on `type` (no `ts-pattern` on this path). Unknown types are logged by code and skipped.
+- **Heartbeats (SPEC-025 SG-NET-026):** SSE comment lines (`: hb`, sent after every 10 s of relay silence) are dropped before zod, but they update `lastFrameAt`, which feeds the idle timeout (20 s, or 35 s while slow). The new `ckpt` frame is a normal union member.
 - **Budget:** ≤ 0.3 ms JS per 4 KB chunk.
 - **Guards:** `SPEC-005/P1` split invariance: for any split of a valid stream into chunks, the emitted frames equal those of the whole stream. `BENCH-CHAT-SSE`.
 
@@ -241,6 +249,9 @@ export function createTagStripper(open: string, close: string): (chunk: string) 
 2. **Coalescing:** deltas append to a `string[]` outside React. One flush is scheduled per animation frame, capped at 50 ms. It is a **trailing** flush scheduled after render, not a leading-edge throttle, which never engages once render time exceeds the window.
 3. **Frozen paragraphs:** the letter is a `Paragraph[]`. Finished paragraphs (split on `\n\n`) are immutable, memoized `Text` nodes; only the tail re-renders. Total work is O(N), not O(N²/flush).
 4. Accessibility: announce the finished letter once on `done`, not per token.
+5. **Guard alignment (SPEC-023 / SPEC-025):**
+   - The stripper variant also handles `⟦ ⟧` citation markers, salted handles (`<kind><n><salt>`) and slots `⟦<handle>.<field>⟧`, using the same split-invariant FSM. It never splits inside `⟦…⟧`.
+   - The render consumes Guard `release` events, not raw deltas. The reveal cursor stops at **min(last Guard-released sentence end, last `ckpt` cut)**; text past it is held, never shown (SG-NET-027, P2).
 
 - **Budget:** ≤ 4 ms JS per flush; ≤ 20 React updates/s; ≤ 100 KB per reply.
 - **Guards:** `SPEC-019/P1` split invariance for the stripper; Reassure `measureRenders` with a 500-delta scenario asserts the render count stays bounded by the flush count; `BENCH-CHAT-FLUSH` on device.
@@ -346,6 +357,10 @@ export function packContext(mandatory: readonly Item[], optional: readonly Item[
 
 - Before returning `MandatoryOverflow`, the caller drops the oldest Pressed notes from the mandatory set (their own sub-budget). Render order is canonical (kind, then id), not value order, so prompts are deterministic and cache-friendly.
 - Each adapter's `PromptProfile.formatMemoryBlock()` chooses the syntax (XML tags for Claude, other formats elsewhere). The packer stays generic.
+- **Grounding outputs (SPEC-023 SG-GRD-001/002, SG-INJ-019):**
+  - The packer gives each item a salted handle `<kind><n><salt>`, with n in canonical render order and the salt drawn once per turn.
+  - It builds the slot map and each item's evidence token `Set` and negation set once, at pack time.
+  - Field Notes whose provenance isn't `typed` and that the user hasn't inked are packed with trust `untrusted`, inside the fence. They can never satisfy a second-person memory claim.
 - **Budget:** ≤ 3 ms at n = 200.
 - **Guards:** `SPEC-012/P1` never exceeds B; `P2` every mandatory item is present or the result is `MandatoryOverflow`; `P3` (metamorphic) packed value is monotone in B; `P4` deterministic; `P5` (differential) ≥ ½ of exhaustive optimum for n ≤ 12; `P6` every adapter's estimator passes P1 with its own `cpt` prior. `BENCH-CHAT-PACK`.
 
@@ -390,7 +405,8 @@ export function nearestJaccard(sig: Uint32Array, ledger: Uint32Array, U: number)
 
 - **`resolveChain(route, deviceState, breakers, evalLock)`:** filter the route's chain (k ≤ 5) by capability needs, data policy vs request sensitivity, consented recipients, device availability, breaker state and eval lock. O(k·c) with constant c; registry lookups are `Map` hits.
 - **Sticky, escalate-only sessions:** caches and thinking blocks are model-scoped, so fallback is for availability, never cost-cutting.
-- **Retry:** only *before the first byte*, at most 2 attempts, within 3 s, using `fullJitterMs` (base 250 ms, cap 800 ms for 529, retry-after honoured; `x-should-retry: false` respected). **After the first byte (06 §5.5, normative):** the relay continues on the next chain entry inside the same SSE response with a `meta{servedBy}` frame and **no `replace`**; if that fails, it emits `error{stream_dropped, contSig}` and the device outbox auto-sends the signed continuation. `replace` follows only a refusal or an output-safety intervention.
+- **Retry:** only *before the first byte*, at most 2 attempts, within 3 s, using `fullJitterMs` (base 250 ms, cap 800 ms for 529, retry-after honoured; `x-should-retry: false` respected). **After the first byte (06 §5.5, normative):** the relay continues on the next chain entry inside the same SSE response with a `meta{servedBy}` frame and **no `replace`**; if that fails, it emits `error{StreamDropped}` and the device outbox auto-sends a continuation signed by the last `ckpt` (SPEC-025). `replace` follows only a refusal or an output-safety intervention.
+- **Device side (SPEC-025):** on the device, the relay provider has no separate breaker. The chat-lane `pausedUntil` in H12 replaces it.
 - **Breaker per (provider, model):** open after 5 breaker-relevant failures in a 30 s window; half-open after 20 s with **exactly one probe in flight**. A fixed ring of 5 failure timestamps: the window check is `now − oldest ≤ 30 s`, O(1). The breaker is per isolate, so low-traffic isolates rarely trip it; the SpendDO-level signals (§H11) and upstream status cover fleet-wide incidents.
 
 ```ts
@@ -516,8 +532,19 @@ CREATE INDEX outbox_ready ON outbox(lane, state, next_at);
 - Enqueue = INSERT; claim = `SELECT … WHERE lane=? AND state='pending' AND next_at<=? ORDER BY seq LIMIT 1` + UPDATE to inflight with a lease, in one transaction; ack = **DELETE** (privacy minimization). Each O(log N).
 - Crash recovery: expired leases return to pending at start. O(k).
 - Retry: full jitter, base 1 s, cap 5 min, plus a per-lane retry budget so retries can't amplify an outage. Non-retryable codes go to `dead` and show in the UI.
-- Pending, never-sent user messages in the chat lane merge into one turn. O(m).
-- **Budget:** ≤ 2 ms per operation.
+- Pending, never-sent user messages in the chat lane are combined **in the order they were written** into as few turns as keep each turn ≤ 12,000 chars (`cfg.net.turnMaxChars`). A letter is never split or truncated. O(m), m ≤ 50 (SPEC-025 SG-NET-008).
+- **Chat lane (SPEC-025 §6.1, §6.2.3):**
+  - **New columns:** `conversation_id`, `client_turn_id`, `step`, `turn_state`, `state_json`, `priority` (`normal`|`safety`), `written_at_min`. The index becomes `(lane, priority, state, next_at)`, so `safety` rows are claimed first.
+  - **Chat-lane pause.** It replaces the separate device relay breaker and is stored in `outbox_lane(lane, paused_until, pause_k)`:
+    - after 3 pre-first-byte failures within 60 s plus a failed probe: 30 s, doubling to a 5 min cap;
+    - on 503/429: `Retry-After`;
+    - on Cloudflare 1027: until the next 00:00 UTC.
+
+    When the pause ends, one trial turn is sent before the lane resumes. Cancellations, `held` outcomes and consent/validation errors never count as failures.
+  - **Priority `safety` rows bypass the pause and the dozing, quota and Letters-mode holds** (SG-NET-043). Only `consent-needed` and `update-required` holds apply to them.
+  - Scheduled retries don't count against a row's attempt budget while reach is offline or portal (SG-NET-013).
+  - Chat turns are sent only while the app is in the foreground (SG-NET-010). Non-chat lanes keep the row backoff above.
+- **Budget:** ≤ 2 ms per operation; chat-lane pause update ≤ 1 ms including the write.
 - **Guards (model-based, `fc.commands`):** `SPEC-018/P1` no loss under a fair network; `P2` at most one effect per id (the relay keeps an LRU of the last 64 keys); `P3` chat lane FIFO with ≤ 1 in flight; `P4` a restart at any point preserves P1–P3.
 
 ---
@@ -685,6 +712,62 @@ export function composePose(parent: Int16Array, local: Float32Array, world: Floa
 
 ---
 
+## H21. Guard sentence validators
+
+**Spec:** SPEC-023 (safety-critical). **Package:** `companion-brain/src/guard/` (W3; pure; Hermes and workerd). Normative design: SPEC-023 §6.2–§6.4.
+
+- **Automaton:** the H1 engine with Guard categories (`crisis_output, crisis_resource, memory_cue, user_attribute, health_term, health_predicate, generalizer, direction, errand_done, dosing_rec, future_modal, praise, persona, banned, rel_time, instruction`), ≤ 4k patterns, ≈ 0.5 MB.
+  - Prebuilt offline and **loaded lazily after first paint**, never on the crisis-card path.
+  - If it fails to load: `strict` hold-back with a bundled fallback list of ≤ 200 phrases (SG-GRD-027).
+- **Sentence splitter:** an FSM (`.?!…`/newline + close quotes, abbreviation set, decimal guard), with a 600-char carry and then a forced split. It never splits inside `⟦…⟧`. The release unit is the whole validated sentence.
+- **Pre-display order** (first failure wins): **`crisis_output`** (the relay's A7/H1 output set) → `dosing` (**on the slot-rendered sentence**) → `weight_praise` → `persona_hard_rule` → `prompt_leak` → `banned_word` → `house_rule_word` → `unknown_handle` → `bad_slot` → `errand_unbacked`/`errand_unknown` → `uncited_health` → `uncited_memory` → `value_mismatch` (including the **proper-noun/entity check**) → `time_mismatch` → **`polarity`** → `low_support` → `health_uncertain` → `strict_free_text`.
+  - Emoji stripping is a transform that runs before the order, not a withhold.
+  - Crisis-resource sentences are exempt from banned words, topic boundaries and the emoji rule. If one fails a later rule, it is swapped for the authored crisis-resource line.
+- **Deterministic support and polarity check** (`support(s)`, every `memory`/`health` sentence in every profile):
+  - `cov = |T ∩ E| / max(1, |T|)` over content tokens against the cited evidence.
+  - Polarity fails on a negation mismatch, or on a direction token whose antonym is in the evidence or which is missing from it. The **antonym lexicon** has ≤ 200 pairs (better/worse, more/less, up/down, increase/decrease, helped/hurt, started/stopped…), O(1) per hit.
+  - Thresholds: `covHigh` 0.60 releases; `covLow` 0.25 withholds; a `health` sentence in the band between them is swapped for the verbatim card claim.
+- **Post-turn `review()`:** ≤ 12 sentences. It re-runs `support()` with the full reply context and, where installed, the ClaimVerifier (≤ 3 claims). It produces corrections (`post_polarity`, `post_unsupported`, `post_l2_*`) and never deletes text. It also runs for `partial`/`cancelled` turns and on cold-start recovery. Cap 2,000 ms.
+- **Complexity:** O(s + z + Σ|E_c|) per sentence; evidence sets are built once at pack time (H7).
+- **Guards:** SPEC-023 P2 (split invariance), P4 (`indexOf` oracle for dosing, praise, persona and `crisis_output` on released text), P13 (validators are pure), P14 (nothing displayed is removed), P15 (polarity, metamorphic), P17 (a crisis-resource line survives).
+
+| Operation | Runs when | Input bound | p95 budget | Resident | Bench ID | On breach |
+|---|---|---|---|---|---|---|
+| Guard automaton load + verify | first chat turn after launch (lazy, after first paint) | ≈ 0.5 MB | ≤ 30 ms | 0.5 MB | BENCH-GRD-LOAD | split categories; never on the crisis-card path |
+| G0 med-intent + dosing-question + injection scan | each send | text ≤ 8k chars | ≤ 2 ms | shared automaton | BENCH-GRD-INPUT | merge into the H1 pass |
+| Shelf lookup | med-intent sends | ≤ 400 cards | ≤ 3 ms | 0.6 MB DB pages | BENCH-MED-SHELF | cap triggers per card |
+| Fence + datamark + evidence sets | each send | packed n ≤ 200, ≤ 24k chars; paste ≤ 4k chars | ≤ 4 ms; datamark token inflation ≤ 10% per tokenizer | transient | BENCH-INJ-FENCE | precompute evidence for Pressed notes; switch datamark char |
+| Sentence validators incl. `crisis_output` and the support check | each sentence | s ≤ 600, cites ≤ 8 | ≤ 2 ms / sentence; ≤ 20 ms / reply | ≈ 0.5 MB | BENCH-GRD-SENTENCE | profile the support check; never drop `crisis_output`, dosing or praise |
+| Display hold-back (standard / strict) | each sentence / each reply | 1 sentence / whole reply | + ≤ 1 sentence (≈ 1–2 s) / full generation time | — | BENCH-GRD-TTFV | rig typing animation only |
+| Output L2 labels (relay; on the existing output L2 call) | each completed chat reply | reply ≤ 4k tokens | + ≤ 30 output tokens; ≤ 3 s cap before `done` (p95 target ≤ 1.5 s) | — | BENCH-L2-OUTPUT | skip labels, count `l2.output.skipped` |
+| Post-turn rule check | after `finish` | ≤ 12 sentences | ≤ 20 ms | transient | BENCH-GRD-REVIEW | skip the uncertain tier |
+| ClaimVerifier (v1.1, where installed) | after `finish` | ≤ 3 claims | ≤ 150 ms / claim | model-dependent | BENCH-GRD-NLI | flag only |
+| House Rules AC build | rule edit | ≤ 200 words | ≤ 5 ms | ≤ 40 KB | BENCH-GRD-HOUSE | cap words |
+| Relay output sets (unchanged H1 output pass) | each reply | ≤ 4k tokens | ≤ 0.5 ms CPU / turn | in bundle | Workers CPU log | — |
+
+Total added before the first visible sentence (`standard`): **≤ 10 ms of device work plus one sentence of hold-back**, plus the one-off ≤ 30 ms load on the first turn after launch. Stream TTFT is unchanged.
+
+---
+
+## H22. Memory write gate
+
+**Spec:** SPEC-023 SG-INJ-011…016/019. **Package:** `companion-brain/src/guard/` (W3) behind the `MemoryWriteGate` port; called by the extraction writer in `packages/memory` (W2).
+
+- **Order:**
+  1. zod parse.
+  2. `msgUid` exists and its author is the user.
+  3. `nfkc(text).slice(start, end) === nfkc(quote)`: exact, with no fuzzy match, so near-quotes can't poison memory.
+  4. The evidence range doesn't overlap the message's `suspectRanges`.
+  5. The predicate is in `PREDICATE_ALLOWLIST`.
+  6. Instruction rules on `object`: an imperative addressed to Hollis, role words, a URL or a dosing pattern.
+  7. Tombstone check (H15).
+  8. `ink = provenance === 'typed' ∧ confidence ≥ cfg.mem.inkConfidence`; anything else is stored in pencil.
+- A rejection is `SafetyError{code: 'MemoryWriteRejected', reason}`: silent, counted as `guard.memgate{reason}`.
+- **Complexity:** O(q), q ≤ 200; space O(1). **Budget:** ≤ 1 ms per candidate (BENCH-INJ-GATE).
+- **Guards:** SPEC-023 P9 (differential against the evidence oracle) and P10 (model-based: a note is ink only if typed with valid evidence and enough confidence, or inked by the user).
+
+---
+
 ## 5. Resident memory budget (all hot structures)
 
 | Structure | Size at design bound | Notes |
@@ -695,7 +778,18 @@ export function composePose(parent: Int16Array, local: Float32Array, world: Floa
 | Tombstone HMAC set | ≈ 64 KB @ 1k | 32 B HMAC + `Set` overhead (estimate) |
 | Log ring buffer | ≈ 64 KB | 256 records |
 | Bloom filter (optional, v1.1) | ≈ 240 KB | rebuild on forget |
-| **Total** | **≈ 6 MB typical, ≤ 15 MB cap** | the embedder model (≈ 150 MB) is transient and loaded only for batches |
+| Guard pattern automaton (H21, SPEC-023) | ≈ 0.5 MB | ≤ 4k patterns; loaded lazily after first paint |
+| Reference Shelf (`fts_shelf` pages + bundle, SPEC-023) | ≈ 0.6 MB | ≤ 400 cards |
+| **Total** | **≈ 7 MB typical, ≤ 15 MB cap** | the embedder model (≈ 150 MB) is transient and loaded only for batches |
+
+**NET budget rows (SPEC-025 §7; RefDevice-A p95, UNVERIFIED until benched):**
+
+| Operation | p95 budget | Bench ID |
+|---|---|---|
+| Send commit (message + outbox + draft clear, one transaction, before any network call) | ≤ 10 ms | BENCH-NET-COMMIT |
+| Checkpoint persist (`ckpt_*` + `raw_tail` + SPEC-023 sentence receipts) | ≤ 3 ms | BENCH-NET-CKPT-WRITE |
+| Cold-start recovery of non-terminal turns (≤ 50) | ≤ 20 ms | BENCH-NET-RECOVER |
+| Chat-lane pause update (including the write) | ≤ 1 ms | BENCH-NET-PAUSE |
 
 ## 6. Spikes that confirm these budgets
 
@@ -708,6 +802,9 @@ export function composePose(parent: Int16Array, local: Float32Array, world: Floa
 | Aho–Corasick serialized load + scan on device | load ≤ 5 ms; scan ≤ 2 ms @ 8k | H1 |
 | S-5 forget canary | 0 hits in decrypted pages | H15 |
 | Hermes performance check | record the interpreter-vs-V8 ratio used to read CI benches | all |
+| Native paste event (SPEC-023 N3): iOS `UITextPasteDelegate` / Android `onTextContextMenuItem(paste)` via an Expo module | real paste events detected; dictation and autofill not flagged | SG-INJ-004 (until then, the ≥ 20-char change heuristic plus "I wrote this") |
+| ClaimVerifier on device (v1.1; HHEM-2.1-Open or MiniCheck-Flan-T5) | ≤ 150 ms / claim; acceptable licence and mobile export | H21 post-turn verifier (`guard_post_verifier`) |
+| Single-token datamark characters per tokenizer in the chain | the chosen character is one token; datamark token inflation ≤ 1.10 | H21 fence/datamark row (BENCH-INJ-FENCE) |
 
 ## Sources
 

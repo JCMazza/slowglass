@@ -1,0 +1,25 @@
+{
+  "name": "@slowglass/relay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "dev": "wrangler dev",
+    "dev:fixture": "wrangler dev --var LLM_MODE:fixture",
+    "deploy:dry": "wrangler deploy --dry-run --env production --outdir .wrangler/dry-run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "~1.17.0",
+    "@slowglass/contracts": "workspace:*",
+    "@slowglass/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "^4.171.0"
+  }
+}

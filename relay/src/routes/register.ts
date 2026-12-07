@@ -1,0 +1,2 @@
+/** Relay route module for `register` (see RELAY_ROUTES in @slowglass/contracts). Typed stub created by M0; owner W5. */
+export const ROUTE = 'register' as const;

@@ -53,7 +53,7 @@ contracts/__snapshots__/      # z.toJSONSchema snapshots: the machine-readable h
 - **Property IDs** are `P<n>` scoped to the spec and written `SPEC-012/P2` when cited outside it.
 - **Bench IDs** are `BENCH-<AREA>-<NAME>`; **eval suite IDs** are `EVAL-<suite>`; Maestro flows are `.maestro/flows/<area>-<name>.yaml`.
 
-Area codes: `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec), plus the privacy spec's sub-areas `CNS`, `AGE`, `AID`, `POL`, `SET`, `LED`, `EXP`, `ERS`, `BAK`, `TEL`, `RPT`, `CRS`, `LBL`.
+Area codes: `CORE` (SPEC-001), `CHAT`, `MODEL`, `RELAY`, `LIMIT`, `SAFE`, `MEM`, `STORE`, `BACKUP`, `PRIV`, `CONSENT`, `NOTIFY`, `RITUAL`, `PATTERN`, `ERRAND`, `ONBOARD`, `BILL`, `RIG`, `UI`, `OBS`, `GAME` (reserved for the separate gamification spec), plus the privacy spec's sub-areas `CNS`, `AGE`, `AID`, `POL`, `SET`, `LED`, `EXP`, `ERS`, `BAK`, `TEL`, `RPT`, `CRS`, `LBL`. Registered for SPEC-023: `GRD` (grounding and output validation), `MED` (health information and the Reference Shelf), `INJ` (injection and memory poisoning), `GPF` (guard profiles and evals). Registered for SPEC-025: `NET` (connectivity, outbox, streams and continuation), `ERR` (friendly errors, never losing typed text, accessibility of error states).
 
 ---
 
@@ -242,7 +242,7 @@ const unknown = [...cited.keys()].filter((id) => !declared.has(id));
 exitWith(untested, unknown);
 ```
 
-- `spec-lint`: front matter schema (zod), EARS regex, unique IDs, required headings, ≤ 250 lines per file (beyond that, split into a folder).
+- `spec-lint`: front matter schema (zod), EARS regex, unique IDs, required headings, ≤ 250 lines per file (beyond that, split into a folder). **Exception:** SPEC-023 and SPEC-025 may exceed 250 lines as single files until O splits them into `023-guardrails-and-grounding/{spec,design,tasks}.md` and `025-connectivity-and-errors/{spec,design,catalogue}.md`. Either form passes the lint.
 - Both scripts run in `pnpm verify` and in CI on `ubuntu-slim` (cheap minutes on the free plan).
 - PR titles: `spec(NNN): …`, `contracts: …`, `feat(area): … [SG-…]`, `fix(area): … [SG-…]`.
 
@@ -263,7 +263,7 @@ Written before code, in roughly this order. "H" marks specs that need the founde
 **Dated v1 schedule (the lifecycle above is compressed until the Dec 18 iOS candidate):**
 - **By Dec 8 (M0):** "lite" specs (requirements, error table, budget rows only) for the build #1 slices: SPEC-001, 003, 005, 006, 008, 009, 014. O reviews them in one pass; the founder reviews 006, 008, 009 and 014.
 - **Dec 9–18:** for non-safety-critical specs, spec and code may land in the same PR (the mini-spec rule widened); design.md and tasks.md may follow. Contract changes are batched into one O PR per day.
-- **Separate test author** is required only for crisis (008), consent/disclosure (014), erase (015) and backup crypto (016).
+- **Separate test author** is required only for the safety-critical specs: crisis (008), consent/disclosure (014), erase (015), backup crypto (016), guardrails and grounding (023) and connectivity and errors (025).
 - **After Dec 18:** the full lifecycle applies, and every lite spec is completed before its spec is marked `verified`.
 
 | Spec | Title | Owner | H |
@@ -290,5 +290,7 @@ Written before code, in roughly this order. "H" marks specs that need the founde
 | SPEC-020 | Shot-cycle pattern detection ("Hollis noticed") | W2 | H |
 | SPEC-021 | Hollis rig runtime (Skia + Reanimated) | W1 | |
 | SPEC-022 | Logging, diagnostics and consent-gated telemetry | O | |
+| SPEC-023 | Grounding, anti-hallucination and layered guardrails (`docs/specs/guardrails-and-grounding.md`; areas GRD, MED, INJ, GPF). **Safety-critical** | W3 (guard, profiles, persona rules) / W2 (memory gate, receipts) / W4 (letter UI) / W6 (evals, Reference Shelf build) | H (+ clinician reviewer for shelf cards) |
+| SPEC-025 | Connectivity resilience and friendly error UX (`docs/specs/connectivity-and-errors.md`; areas NET, ERR). **Safety-critical** | W4 (turn machine, composer, copy) / W3 (relay checkpoints, continuation) / W2 (DDL) / W6 (copy lint, Maestro) | H |
 
 The gamification spec is produced separately. It will consume `domain_event` and `ext_state` (SPEC-010) and gets its own numbers in the `GAME` area.

@@ -24,6 +24,9 @@ Marking: **UNVERIFIED** means not confirmed against a primary source this sessio
 8. Hot-path code declares `@complexity`, `@bounds` and a budget, and has a bench plus a property test (§15, [ALGORITHMS.md](./ALGORITHMS.md)).
 9. The crisis card sits outside every React error boundary. It works offline, with no model, no database and no network (§7).
 10. No limiter, quota or error path cuts Hollis off mid-reply. Limits apply at session admission (with a bounded in-session grace and turn leases for tool steps), never mid-conversation (06 §5.3).
+11. **Render, don't recall.** The model never types a fact the app already holds. Ledger values reach the screen only through slots rendered from the row (SPEC-023 SG-GRD-002/003).
+12. Safety validators (`crisis_output`, dosing, weight praise, polarity, crisis-resource exemptions) have **no remote off switch**. They change only with an app update and an eval run (SPEC-023 §14).
+13. Crisis-resource lines (988, 741741, 911, "crisis line") cannot be suppressed by user settings: House Rules banned words, topic boundaries, emoji rules and Pushback never apply to them (SPEC-023 SG-GRD-032/033/039/040).
 
 ---
 
@@ -93,6 +96,10 @@ apps/mobile ↛ relay/** (including relay/src/persona)
 | `LogSink` | `core/src/log/` | Console (dev), RingBuffer, Sentry (consent-gated) | none |
 | `Clock`, `IdGen`, `Random` | `core/src/ports/runtime.ts` | system | seeded fakes (deterministic tests and benches) |
 | `LiveQuery<T>` | `core/src/ports/live-query.ts` | driver table-change hooks | fake |
+| `GuardrailPipeline` (SPEC-023) | `core/src/ports/guard.ts` | `companion-brain/src/guard` Guard (decorates any `ModelProvider`, which stays unchanged) | observe-mode Guard (evals) |
+| `ClaimVerifier` (SPEC-023) | `core/src/ports/guard.ts` | `rule-only` (returns `CapabilityMissing` ⇒ skipped) | on-device NLI (v1.1 spike, behind `guard_post_verifier`) |
+| `MemoryWriteGate` (SPEC-023) | `core/src/ports/guard.ts` | rule gate in `companion-brain/src/guard` | fake |
+| `Connectivity` (SPEC-025) | `core/src/ports/connectivity.ts` | NetInfo link events + direct-fetch `/v1/health` probe (`platform/net`) | `FaultyTransport` / fake (tests) |
 
 ### 1.2 "Easy adapter": what adding a provider costs
 
@@ -253,13 +260,15 @@ export type ProviderCode =                                  // normalized across
   | 'OutputInvalid' | 'StreamDropped' | 'InvalidRequest' | 'Auth' | 'AdapterBug';
 export type PlatformCode = 'PermissionDenied' | 'NativeModuleMissing' | 'NotSupported' | 'ExactAlarmDenied';
 export type ConsentCode = 'ConsentMissing' | 'ConsentRevoked' | 'DisclosureChanged' | 'AgeNotConfirmed';
-export type SafetyCode = 'PolicyBlocked' | 'InjectionSuspected' | 'ErrandTierDenied';
+export type SafetyCode = 'PolicyBlocked' | 'InjectionSuspected' | 'ErrandTierDenied'
+  | 'MemoryWriteRejected';                                  // SPEC-023 memory write gate; silent, counters only
 export type DomainCode =
   | 'NoteNotFound' | 'NoteImmutable' | 'ShotLogConflict' | 'ScheduleInvalid' | 'MandatoryOverflow'
   | 'AllowanceDeferred' | 'FeatureLocked' | 'PersonaVersionPinned' | 'BackupVersionUnsupported' | 'HouseholdMoved';
 export type CancelReason = 'user' | 'unmount' | 'superseded' | 'timeout' | 'background';
 export type Boundary = 'http' | 'sse' | 'db' | 'kv' | 'secure-store' | 'route-params' | 'notification'
-  | 'backup-import' | 'model-output' | 'tool-args' | 'native' | 'env' | 'worker-request';
+  | 'backup-import' | 'model-output' | 'tool-args' | 'native' | 'env' | 'worker-request'
+  | 'content-bundle';                                       // SPEC-023 Reference Shelf / guard pattern bundles
 
 type E<K extends string, C extends string, X = object> = Readonly<{ kind: K; code: C; cause?: unknown } & X>;
 export type ValidationError = E<'validation', ValidationCode, { boundary: Boundary; paths: readonly string[] }>;
@@ -286,6 +295,9 @@ What is **not** an error:
 - A **refusal** is a `finish` event with `reason: 'refusal'`. The router escalates (Haiku → Sonnet) or answers in character.
 - A **crisis detection** is the SSE `safety` event plus the local crisis card. That is normal control flow. `SafetyError` exists only for refused operations, such as an errand tier denial.
 - **Cancellation** (`kind: 'cancelled'`) never counts as a failure. It never trips a breaker, never retries and is never reported.
+- **Guard outcomes** (SPEC-023): withholding, swapping, abstaining and correcting a sentence are control flow, not errors. There is no `OutputBlocked` code. They show as Hollis's authored lines, never as "content filtered".
+
+Branded IDs used by error UX: `SupportRef` (`packages/contracts/src/ids.ts`, SPEC-025 §6.1) is a 6-character Crockford reference, stored only in the on-device ring buffer and the only identifier ever shown to the user.
 
 ### 4.3 Policies are exhaustive tables, defined once
 
@@ -307,7 +319,7 @@ export const PROVIDER_POLICY = {
   NotForeground:          { retrySameModel: 'never', fallback: true,  breaker: false },  // Gemini Nano in background
   ContentFiltered:        { retrySameModel: 'never', fallback: true,  breaker: false },  // on-device guardrails → cloud twin
   OutputInvalid:          { retrySameModel: 'once-before-first-byte', fallback: true, breaker: false },
-  StreamDropped:          { retrySameModel: 'never', fallback: true,  breaker: true  },  // partial kept; signed continuation follows
+  StreamDropped:          { retrySameModel: 'never', fallback: true,  breaker: true  },  // partial kept; checkpoint-signed continuation follows (SPEC-025)
   InvalidRequest:         { retrySameModel: 'never', fallback: false, breaker: false },  // our bug: alert, never loop
   Auth:                   { retrySameModel: 'never', fallback: true,  breaker: true  },
   AdapterBug:             { retrySameModel: 'never', fallback: false, breaker: true  },
@@ -325,20 +337,22 @@ export function isRetryable(e: AppError): boolean {
   }
 }
 
-/** i18n key in Hollis's voice. Raw messages never reach the UI. */
-export function userMessageKey(e: AppError): `errors.${string}` {
-  switch (e.kind) {
-    case 'provider':   return e.afterFirstToken ? 'errors.provider.continuing' : 'errors.provider.letterLater'; // never "restarting": shown text is kept
-    case 'network':    return e.code === 'Offline' ? 'errors.network.offline' : 'errors.network.flaky';
-    case 'storage':    return `errors.storage.${e.code}`;
-    case 'consent':    return 'errors.consent.needed';
-    case 'domain':     return `errors.domain.${e.code}`;
-    case 'validation': case 'platform': case 'safety': return `errors.${e.kind}.generic`;
-    case 'cancelled':  return 'errors.none';
-    default:           return assertNever(e);
-  }
+/** Thin wrapper (SPEC-025 §6.1): the error-copy catalogue decides; raw messages never reach the UI.
+ *  resolveCatalogueId (packages/core/src/errors/catalogue.ts) is pure, O(1) and exhaustive over every AppError kind/code. */
+export function userMessageKey(e: AppError, ctx: CopyContext): CatalogueId | 'SILENT' {
+  return resolveCatalogueId(e, ctx);
 }
 ```
+
+The catalogue (SPEC-025 §6.7.7–6.7.8) is the single source for user-facing error copy:
+- `ERROR_COPY` (`satisfies Record<CatalogueId, ErrorCopySpec>`) and `COPY_BY_STATE` (one entry per `TurnState['s']`) are checked for completeness at compile time, plus a property test over generated errors (SPEC-025 P5).
+- Notable mappings:
+  - network `HttpStatus` 413, and validation `OutOfRange` on the letter or turn body at `http`/`sse`/`worker-request`, → **CHAT-06** (letter too long; the letter is kept whole).
+  - Cloudflare 1027 → **SRV-01b** (back after the next 00:00 UTC).
+  - provider `StreamDropped` → CHAT-02, then CHAT-03 once retries are exhausted or the checkpoint has expired.
+  - safety `MemoryWriteRejected` and validation at `content-bundle` → SILENT.
+- **Any waiting or held state of a turn holding a `priority: 'safety'` letter maps to CHAT-07**, which overrides every other state copy (SPEC-025 SG-ERR-032).
+- Rollout flag `err_catalogue_v1`: when off, the legacy `errors.*` keys are used.
 
 Mapping rules for adapters:
 - Each adapter maps its SDK's errors **once**, in its boundary file, into the taxonomy. Examples: Anthropic `RateLimitError` → `RateLimited{retryAfterMs}`; `OverloadedError` (529) → `Overloaded`; `EnforcedSpendLimitReachedError` → `QuotaExhausted` (and the relay trips the spend breaker to L3); Apple guardrail → `ContentFiltered`; a background Gemini Nano call → `NotForeground`; `SQLITE_BUSY` → `Busy`; `SQLITE_NOTADB` → `WrongKeyOrCorrupt`.
@@ -374,7 +388,7 @@ Lint (full config in §9):
 Rules:
 - Inside a boundary, keep the `try` body to **one call** (the SDK or native call), and map the error immediately. No business logic inside `try`.
 - `finally` is fine for releasing resources (locks, DB statements, AbortControllers).
-- **Abort handling:** don't rely on `DOMException`, `signal.reason` or `signal.throwIfAborted()` on Hermes (reports say they are missing; UNVERIFIED). `core/abort.ts` provides `isAbort(cause)`, `anySignal(...signals)` and `timeoutSignal(ms)` with feature detection, and maps aborts to `CancelledError`.
+- **Abort handling:** don't rely on `DOMException`, `signal.reason` or `signal.throwIfAborted()` on Hermes (reports say they are missing; UNVERIFIED). `core/abort.ts` provides `isAbort(cause, signal)`, `anySignal(...signals)` and `timeoutSignal(ms)` with feature detection, and maps aborts to `CancelledError`. **`isAbort` checks `signal.aborted` first**, because `expo/fetch` rejects an abort with a `FetchError`, not an `AbortError`. An abort is classified by which signal fired, never by the error's name (SPEC-025 SG-NET-014/015).
 - **Global handlers:** a thrown `Defect` in an event handler reaches the global handler, which reports it (consent-gated) and shows a quiet toast. We don't call `ErrorUtils.setGlobalHandler` ourselves; Sentry installs one (UNVERIFIED default, check at M0). If telemetry consent is off, a minimal handler only writes to the ring buffer.
 
 ---
@@ -427,11 +441,11 @@ Contracts use `.exactOptional()` / `.exactPartial()` so inferred types match `ex
 
 ## 7. React error boundaries
 
-Boundaries catch **render** errors. Event-handler and async errors travel as `Result` and render inline, Hollis-voiced states from `userMessageKey(e)`.
+Boundaries catch **render** errors. Event-handler and async errors travel as `Result` and render inline states from the error-copy catalogue (`userMessageKey(e, ctx)` → `resolveCatalogueId`, §4.3).
 
 Placement:
-1. **Root `app/_layout.tsx`**, the last resort: static painted Hollis ("The glass has fogged. Let's wipe it."), Restart, and "Share diagnostics" (the user can read the ring-buffer export before sharing).
-2. **One boundary per route group**: `(onboarding)`, `(home)`, `(chat)`, `(notebook)`, `(rituals)`, `(errands)`, `(settings)`, `(paywall)`. Use per-screen `export function ErrorBoundary({ error, retry })` via one shared component. Avoid the `unstable_*` navigator props.
+1. **Root `app/_layout.tsx`**, the last resort: static painted Hollis with the catalogue copy **UNK-02** ("Slowglass couldn't start properly"; plain register, support reference), Restart, and "Share diagnostics" (the user can read the ring-buffer export before sharing).
+2. **One boundary per route group**, showing catalogue copy **UNK-01** ("This screen stopped working"; flavour "The glass has fogged. Let's wipe it."; Reload · Get help): `(onboarding)`, `(home)`, `(chat)`, `(notebook)`, `(rituals)`, `(errands)`, `(settings)`, `(paywall)`. Use per-screen `export function ErrorBoundary({ error, retry })` via one shared component. Avoid the `unstable_*` navigator props.
 3. **Component boundaries** (`react-error-boundary@6.1.6`) around:
    - the Hollis rig (Skia/Reanimated). Fallback: the static PNG for the current mood;
    - **each** chat letter renderer, so one malformed message cannot blank the transcript;
@@ -474,6 +488,24 @@ export interface LogEvents {
   'memory.forget':          { noteId: NoteId; versions: number; ms: number };
   'notify.reconcile':       { desired: number; pending: number; scheduled: number; cancelled: number };
   'error':                  { kind: AppError['kind']; code: string & { readonly __errCode: true } };
+  // SPEC-025 (connectivity and errors)
+  'net.reach.change':       { from: Reach['kind']; to: Reach['kind'] };
+  'net.pause':              { cause: 'failures' | 'retry-after' | 'cf-daily'; pausedMs: number };
+  'chat.turn.state':        { turnId: TurnId; from: TurnState['s']; to: TurnState['s'] };
+  'chat.turn.drop':         { turnId: TurnId; phase: 'pre_first_byte' | 'mid_stream'; link: LinkKind; slow: boolean };
+  'chat.turn.continue':     { turnId: TurnId; attempt: number; fromSeq: number };
+  'copy.shown':             { id: CatalogueId; repeat: boolean };
+  // SPEC-023 (guard counters; rule ids, profiles, routes and sources are literal unions, never text)
+  'guard.withheld':         { rule: GuardRuleId; profile: GuardProfile; route: RouteId };
+  'guard.correction':       { rule: GuardRuleId };
+  'guard.abstain':          Record<string, never>;
+  'guard.injection':        { source: ItemSource };
+  'guard.memgate':          { reason: GateRejectReason };
+  'guard.promptLeak':       Record<string, never>;      // plus guard.promptLeak.unarmed when the canary is missing
+  'guard.degraded':         Record<string, never>;
+  'guard.emojiStripped':    Record<string, never>;
+  'guard.uncertain':        Record<string, never>;
+  'l2.output.skipped':      Record<string, never>;      // relay: output L2 labels timed out (3 s cap)
 }
 type ProviderErrorCodeLiteral = Extract<AppError, { kind: 'provider' }>['code'];
 
@@ -616,6 +648,13 @@ module.exports = {
       from: { path: '(relay/src/adapters/llm|apps/mobile/src/platform/models)/([^/]+)/' },
       to: { path: '(relay/src/adapters/llm|apps/mobile/src/platform/models)/', pathNot: '$1/$2/' } },
     { name: 'not-to-test', severity: 'error', from: { pathNot: '\\.(test|bench)\\.tsx?$' }, to: { path: '\\.(test|bench)\\.tsx?$' } },
+    // Crisis independence (SPEC-023 §12, SPEC-025 §12). The crisis card lives in features/safety.
+    // The Guard MAY import the crisis_output pattern set; the reverse direction is forbidden.
+    { name: 'crisis-never-imports-guard', severity: 'error',
+      from: { path: '^apps/mobile/src/features/safety/' }, to: { path: '^packages/companion-brain/src/guard/' } },
+    { name: 'crisis-never-imports-net-or-chat-model', severity: 'error',
+      from: { path: '^apps/mobile/src/features/safety/' },
+      to: { path: '^apps/mobile/src/(platform/net|features/chat/model)/' } },
   ],
   options: { doNotFollow: { path: 'node_modules' }, tsConfig: { fileName: 'tsconfig.base.json' },
              enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'react-native', 'default'] } },
@@ -813,6 +852,8 @@ export interface RelayTransport {
 | Layer | Tool | Bar |
 |---|---|---|
 | Static | `tsc`, ESLint, Prettier, Knip, depcruise, `spec-lint` | 0 errors |
+| Copy lint (SPEC-025 SG-ERR-002/003, P10) | `scripts/copy-lint.ts` over the `errors`, `status`, `paywall` and `lines` namespaces | 0 hits: a word-boundary regex over the banned list (§6.7.4, including the 07 lexicon); en-US title ≤ 40 chars, flavour ≤ 60, body ≤ 160 (≤ 280 on sheets and screens); ≤ 20 words per sentence; no `{n}` numeral placeholder in titles. No readability-grade score (too noisy on 1–3 sentence strings); tone is human-reviewed |
+| Build config (SPEC-025 SG-NET-041) | CI check over `eas.json` / build profiles | Fails any build profile that sets `EXPO_PUBLIC_USE_RN_FETCH` (the SSE path is built and tested on `expo/fetch`, 06 §11.5 spike 1) |
 | Pure packages | Vitest 5 + `@fast-check/vitest` | ≥ 90% lines; every SPEC property has a `test.prop`; every hot path has a differential or model-based property |
 | Benches | Vitest 5 `*.bench.ts` (relative); Reassure (render counts); on-device bench screen (absolute) | No regression > 15% against the stored baseline (asserted on the self-hosted runner; report-only on `ubuntu-slim`); device p95 within budget |
 | App | Jest + `jest-expo` + RNTL + MSW (fixtures built from contracts) | ≥ 70% lines, ≥ 60% branches; every screen has a render, main-interaction and `toBeAccessible` test |
@@ -886,7 +927,8 @@ Copy into `.github/pull_request_template.md` (O-owned).
 - [ ] Hot-path changes carry `@complexity`/`@bounds`; bench within 15% of baseline; ALGORITHMS.md updated
 
 ### Ship
-- [ ] `pnpm verify` green locally; CI green
+- [ ] `pnpm verify` green locally; CI green (including the copy lint and the `EXPO_PUBLIC_USE_RN_FETCH` check)
+- [ ] New or changed user-facing copy is in the error-copy catalogue and passes the copy lint
 - [ ] Prompt, model or route change → eval smoke green, cost delta noted, eval-lock updated
 - [ ] Human review requested if: prompts/safety, migrations, paywall copy, native deps, assets, rate limits
 - [ ] Risky behaviour behind a kill switch (signed static JSON from our Worker)
@@ -908,14 +950,14 @@ See [SPEC-PROCESS.md §9](./SPEC-PROCESS.md#9-definition-of-done). It replaces P
 | D2 | Refusal | error code (eng-standards) vs finish reason (model-agnostic) | Finish reason | A refusal is a successful response; escalation is a routing decision |
 | D3 | Retry layering | SDK `maxRetries` 1–2 (model-agnostic) vs 0 (relay-scale, spec-dsa) | `maxRetries: 0`; one `RetryPolicy` in core | Identical behaviour for every adapter; retries limited to before the first byte; no stacked loops |
 | D4 | Adapter folders | `packages/model-adapters` vs `relay/src/adapters/llm` | `relay/src/adapters/llm/<id>` (hosted), `apps/mobile/src/platform/models/<id>` (device), `packages/storage` (storage) | Adapters live with their runtime; depcruise rules are generated per folder from `adapter.json` |
-| D6 | Mid-stream failure copy | `errors.provider.restarting` vs continuation | `errors.provider.continuing`; shown text is never wiped (06 §5.5) | "Hollis finishes his thought" |
+| D6 | Mid-stream failure copy | `errors.provider.restarting` vs continuation | Continuation copy from the error-copy catalogue (SPEC-025 §6.7.7): `StreamDropped` → CHAT-02, then CHAT-03 when exhausted or expired; shown text is never wiped (06 §5.5) | "Hollis finishes his thought" |
 | D5 | Spec location | `features/<x>/<x>.spec.md` vs `specs/NNN-slug/` | `docs/specs/NNN-slug.md` (single file; folder only when large) | One discoverable place across workstreams; owner in front matter |
 
 ## Open items for M0 (UNVERIFIED)
 
 1. `expo/tsconfig.base` (SDK 58) with `verbatimModuleSyntax`, `erasableSyntaxOnly` and `noPropertyAccessFromIndexSignature`.
 2. eslint-plugin-boundaries v7 intra-element semantics, on a two-feature fixture.
-3. Hermes in an SDK 58 release build: `AbortSignal.any/timeout`, `Error.cause`, `new Function`, `DOMException`.
+3. Hermes in an SDK 58 release build: `AbortSignal.any/timeout`, `Error.cause`, `new Function`, `DOMException`. Mostly resolved by SPEC-025: RN 0.88 `AbortSignal.timeout/any` are source-verified, and `isAbort` checks `signal.aborted` first, so it doesn't depend on `DOMException`. It still needs a check in a release build on a device (SPEC-025 iOS checklist DC-8).
 4. Sentry: free-plan limits; that the global handler is installed by default.
 5. zod 4.6: `z.uuid({ version })` and `z.int()` signatures.
 6. Vitest 5 bench result fields (for an absolute assertion inside a bench test). Until then, benches compare against stored baselines only.

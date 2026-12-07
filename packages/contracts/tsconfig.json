@@ -1,0 +1,6 @@
+{
+  // Everything (sources, tests, vitest config) for editors, ESLint and the test typecheck.
+  // tsconfig.src.json re-checks production sources alone, without test or Vite ambient types.
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}
