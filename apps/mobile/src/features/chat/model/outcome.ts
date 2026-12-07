@@ -14,9 +14,13 @@ export type TurnEnd =
 
 function provider(e: ProviderError): TurnEnd {
   switch (e.code) {
+    // DuplicateTurn and LeaseExpired are restart signals (SPEC-005 SG-RELAY-033): the relay adapter already
+    // restarted once with a fresh turn id, so if one still surfaces, keep the letter in the post and retry later.
     case 'RateLimited':
     case 'Overloaded':
     case 'Timeout':
+    case 'DuplicateTurn':
+    case 'LeaseExpired':
       return { to: 'waiting', why: 'service-busy' };
     case 'Unavailable':
     case 'Auth':
