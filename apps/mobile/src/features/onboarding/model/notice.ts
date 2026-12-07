@@ -36,3 +36,14 @@ function disclosureFields(r: DataRecipient): Json {
 export function noticeVersion(templateVersion: string, recipient: DataRecipient): string {
   return sha256Hex(`${templateVersion}${canonicalJson(disclosureFields(recipient))}`);
 }
+
+/** Each recipient with the notice version shown today: what a stored consent is checked against. */
+export function currentNotices(c: {
+  readonly noticeTemplateVersion: string;
+  readonly recipients: readonly { readonly recipient: DataRecipient }[];
+}): readonly { readonly recipientId: string; readonly noticeVersion: string }[] {
+  return c.recipients.map(({ recipient }) => ({
+    recipientId: recipient.id,
+    noticeVersion: noticeVersion(c.noticeTemplateVersion, recipient),
+  }));
+}

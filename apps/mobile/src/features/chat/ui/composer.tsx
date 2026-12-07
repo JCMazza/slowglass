@@ -27,7 +27,9 @@ export function Composer({ name, drafts, onSend }: ComposerProps) {
     setSending(true);
     void onSend(text).then((committed) => {
       setSending(false);
-      if (committed) field.current?.clear();
+      // Clear only what was committed. If more was typed while the commit ran, the field is left as it is:
+      // a repeat is better than a lost word (SG-ERR-024).
+      if (committed && field.current?.value() === text) field.current.clear();
     });
   };
   return (

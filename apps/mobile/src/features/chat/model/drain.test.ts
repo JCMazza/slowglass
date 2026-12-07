@@ -3,7 +3,7 @@
  * providers only: no network, no spend.
  */
 import { ProviderId, ProviderKind } from '@slowglass/contracts';
-import type { ModelEvent, ModelProvider, ReachKind } from '@slowglass/core';
+import { err, ok, type ModelEvent, type ModelProvider, type ReachKind } from '@slowglass/core';
 import {
   createFakeClock,
   createFakeIdGen,
@@ -19,7 +19,11 @@ import { drain, type DrainDeps } from './drain';
 const opts = () => ({ signal: new AbortController().signal, onText: jest.fn() });
 const logger = { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
-async function setup(provider: ModelProvider, reach: ReachKind = 'online') {
+async function setup(
+  provider: ModelProvider,
+  reach: ReachKind = 'online',
+  consent: DrainDeps['consent'] = async () => ok(true),
+) {
   const db = await openTestDb();
   const clock = createFakeClock();
   const store = createChatStore({ sql: db.sql, clock, ids: createFakeIdGen(clock, createSeededRandom(3)) });
@@ -27,6 +31,7 @@ async function setup(provider: ModelProvider, reach: ReachKind = 'online') {
     store,
     model: { provider, modelKey: FIXTURE_MODEL_KEY },
     reach: () => reach,
+    consent,
     clock,
     logger,
     newRef: () => 'K7M-2QX',
@@ -141,4 +146,30 @@ test('SG-CHAT-004: with nothing waiting, drain makes no request', async () => {
   const { deps } = await setup(spy.provider);
   expect(await drain(deps, opts())).toEqual({ kind: 'idle' });
   expect(spy.calls).toEqual([]);
+});
+
+test('SG-CHAT-007: without a current cloud consent no request is made and the letters are held, a safety letter included', async () => {
+  const { provider, calls } = spyProvider([]);
+  const { store, deps } = await setup(provider, 'online', async () => ok(false));
+  await store.commitLetter({ text: 'hello', priority: 'normal' });
+  await store.commitLetter({ text: 'a hard night', priority: 'safety' });
+  expect(await drain(deps, opts())).toEqual({ kind: 'held', why: 'consent-needed' });
+  expect(calls).toEqual([]);
+  expect(await turns(store)).toEqual([
+    ['user', 'hello', 'held'],
+    ['user', 'a hard night', 'held'],
+  ]);
+  // Held letters are not lost: once consent is there the same letters go.
+  const later = await drain({ ...deps, consent: async () => ok(true) }, opts());
+  expect(later.kind).not.toBe('idle');
+  expect(calls).toHaveLength(1);
+});
+
+test('SG-CHAT-007: a consent ledger that cannot be read fails closed, with no request', async () => {
+  const { provider, calls } = spyProvider([]);
+  const { store, deps } = await setup(provider, 'online', async () => err({ kind: 'storage', code: 'Busy' }));
+  await store.commitLetter({ text: 'hello', priority: 'normal' });
+  expect(await drain(deps, opts())).toMatchObject({ kind: 'storage' });
+  expect(calls).toEqual([]);
+  expect(await turns(store)).toEqual([['user', 'hello', 'queued']]);
 });

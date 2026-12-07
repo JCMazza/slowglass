@@ -46,3 +46,13 @@ test('SG-CHAT-002 SG-SAFE-001: a safety turn routes to chat.sensitive with crisi
   const everyday = buildRequest([letter('user', 'x')], { turnId: 't2', safety: false });
   expect(everyday.meta).toMatchObject({ route: 'chat.everyday', sensitivity: 'user-content' });
 });
+
+test('SG-CHAT-008: the letters being sent come last, after a reply that landed after they were written', () => {
+  const waiting: Letter = { ...letter('user', 'second'), turn: 'sending', priority: 'normal' };
+  // Written order on disk: first, second (sent while the reply to first was still being written), reply.
+  expect(texts([letter('user', 'first'), waiting, letter('assistant', 'reply to first')])).toEqual([
+    ['user', 'first'],
+    ['assistant', 'reply to first'],
+    ['user', 'second'],
+  ]);
+});

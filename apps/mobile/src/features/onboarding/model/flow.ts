@@ -44,3 +44,19 @@ export function transition(step: Step, event: FlowEvent): Step | null {
 export function isStep(v: unknown): v is Step {
   return STEPS.some((s) => s === v);
 }
+
+const BEFORE_GATE: ReadonlySet<Step> = new Set<Step>(['door', 'age']);
+
+/**
+ * The step to open on, given the saved step and the saved age gate (SG-ONBOARD-010). The two are written one
+ * after the other, so a write that failed in between, or a restore, can leave them disagreeing; the gate wins:
+ * - a blocked gate always opens the closed screen (the date of birth is never asked a second time);
+ * - no gate record means nothing past the age question is reachable;
+ * - an adult gate never shows the age question or the closed screen again.
+ * @complexity time O(1)
+ */
+export function resumeStep(saved: Step, gate: 'adult' | 'blocked' | null): Step {
+  if (gate === 'blocked') return 'closed';
+  if (gate === null) return BEFORE_GATE.has(saved) ? saved : 'age';
+  return saved === 'age' || saved === 'closed' ? 'disclosure' : saved;
+}

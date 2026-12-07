@@ -46,17 +46,21 @@ The app has stub screens. A first-time user must meet the price before any emoti
 - SG-ONBOARD-007 (event) When the user records a consent decision, the app shall store a notice version equal to the SHA-256 hex of the template version and the canonical JSON of the recipient's disclosure fields.
 - SG-ONBOARD-008 (event) When a blocked user taps "Check my age again", the app shall re-request the OS age signal and lift the block only on a signal of 18 or over.
 - SG-ONBOARD-009 (event) When the Sitting placeholder is finished, the app shall mark onboarding complete and open the Pane.
+- SG-ONBOARD-010 (event) When onboarding state is loaded, the app shall open the closed screen if the saved age gate is `blocked`, shall open no step past the age question if no age gate is saved, and shall not show the age question or the closed screen again if the saved gate is `adult`, whatever the saved step says.
 - SG-CHAT-001 (ubiquitous) The Pane shall render letters as full-width correspondence with no speech bubbles, under a header with Hollis's name and the AI mark.
 - SG-CHAT-002 (ubiquitous) The chat feature shall request replies only through the `ModelProvider` port.
 - SG-CHAT-003 (event) When a reply finishes, the app shall insert Hollis's letter and delete the outbox row in one transaction.
 - SG-CHAT-004 (event) When the Pane opens, the app shall send every recovered unsent letter in written order, safety letters first, while reach is not offline.
 - SG-CHAT-005 (ubiquitous) The Pane shall show the off-the-record switch disabled, with the SG-SET-004 explanation, until off-the-record turns are specified.
 - SG-CHAT-006 (state) While the crisis card is open in the Pane, the Pane shall not also show the SG-CRS-008 line.
+- SG-CHAT-007 (unwanted) If the chat model is wired by the composition root and the consent ledger holds no current `granted` `ai.cloud` decision (latest event for a recipient of the chat route, given against today's notice version), or the ledger cannot be read, then the Pane shall make no model request and shall keep the turn in the outbox as `held{consent-needed}` (SPEC-014 SG-CNS-001; a safety letter included, as SG-NET-043 allows). The on-device dev fixture sends nothing off the phone and is exempt.
+- SG-CHAT-008 (event) When a letter is committed while an earlier turn is still in flight, the Pane shall send it as soon as that turn ends, in a request that ends with the unanswered letter.
+- SG-CHAT-009 (unwanted) If a letter is over the length limit, then the Pane shall still run the L0 screen on it and open the crisis card on a match before showing CHAT-06.
 - SG-MEM-001 (ubiquitous) The Notebook shall list active, not superseded Field Notes newest first, at most 200 per page, with no edit action.
 - SG-MEM-002 (ubiquitous) The Notebook shall show each note's provenance, its pencil or ink state and the date it was recorded.
 - SG-MEM-003 (state) While the notebook has no current notes, the Notebook shall show a plain empty state.
 
-Cited from other specs and proven by this slice's tests: SG-CNS-002, SG-CNS-003, SG-CNS-006, SG-AGE-002, SG-AGE-003, SG-AGE-004, SG-AGE-005, SG-AID-001, SG-AID-004, SG-CRS-001, SG-CRS-002, SG-CRS-008, SG-SAFE-001, SG-SAFE-002, SG-SAFE-003, SG-SAFE-004, SG-SAFE-006, SG-NET-001, SG-NET-002, SG-NET-003, SG-NET-004, SG-NET-005, SG-NET-011, SG-NET-040, SG-ERR-004, SG-ERR-010, SG-ERR-020, SG-ERR-022, SG-ERR-023, SG-ERR-032.
+Cited from other specs and proven by this slice's tests: SG-CNS-002, SG-CNS-003, SG-CNS-006, SG-AGE-002, SG-AGE-003, SG-AGE-004, SG-AGE-005, SG-AID-001, SG-AID-004, SG-CRS-001, SG-CRS-002, SG-CRS-008, SG-SAFE-001, SG-SAFE-002, SG-SAFE-003, SG-SAFE-004, SG-SAFE-006, SG-NET-001, SG-NET-002, SG-NET-003, SG-NET-004, SG-NET-005, SG-NET-011, SG-NET-040, SG-ERR-004, SG-ERR-010, SG-ERR-020, SG-ERR-022, SG-ERR-023, SG-ERR-024, SG-ERR-032.
 
 ## 4. Correctness properties
 
@@ -105,7 +109,7 @@ The chat turn uses the SPEC-025 §6.2.1 subset `queued → sending → streaming
 
 ### 6.3 Sequence (send)
 
-1 [device] L0 on the letter; a hit opens the crisis card in the same render. 2 [device] one tx: insert `message`, insert `outbox` (`priority` from L0), delete `draft`. 3 [device] reach offline ⇒ `waiting-for-network`, "In the post". 4 [device] otherwise stream through `ModelProvider`; on `finish` one tx inserts Hollis's letter and deletes the outbox row; on a network-class error the letter waits; on a non-retryable error the turn is `failed` (CHAT-05).
+1 [device] L0 on the letter, before the length check; a hit opens the crisis card in the same render. 2 [device] one tx: insert `message`, insert `outbox` (`priority` from L0), delete `draft`; the composer clears only if its text is still what was committed. 2a [device] wired model and no current cloud consent ⇒ `held{consent-needed}`, no request (SG-CHAT-007). 3 [device] reach offline ⇒ `waiting-for-network`, "In the post". 4 [device] otherwise stream through `ModelProvider`; on `finish` one tx inserts Hollis's letter and deletes the outbox row; on a network-class error the letter waits; on a non-retryable error the turn is `failed` (CHAT-05).
 
 ### 6.4 Data structures and algorithms
 
@@ -156,6 +160,7 @@ The chat turn uses the SPEC-025 §6.2.1 subset `queued → sending → streaming
 | provider unavailable | provider / Unavailable, Timeout, Overloaded | waits in the outbox | `errors.SRV-01.*` + SG-CRS-008 line | `error{provider,…}` |
 | non-retryable | provider / InvalidRequest, AdapterBug | "Try again" | `errors.CHAT-05.body` + support ref | `error{provider,…}` |
 | DB cannot open | storage / any | — | `errors.STO-04.*` | `error{storage,…}` |
+| no current cloud consent (declined, withdrawn, stale notice, never asked) | consent / ConsentMissing | held in the outbox; sent on the next drain after a grant | `errors.CNS-02.body` + SG-CRS-008 line; a safety letter shows `errors.CHAT-07.body` | none |
 | consent write fails | storage / any | the decision is not applied; buttons stay | `errors.UNK-03.body` | `error{storage,…}` |
 
 ## 12. Safety and humane limits
@@ -180,6 +185,8 @@ The chat turn uses the SPEC-025 §6.2.1 subset `queued → sending → streaming
 
 - DOB without a day: the birth month counts as "birthday not yet passed" (protects minors; a person turning 18 this month waits or appeals). Counsel to confirm.
 - The device L0 file is a copy of `relay/src/safety/l0.generated.ts`, kept equal by a test; O to extend `scripts/gen-l0.ts` to emit both.
+- Consent hold copy: a declined or never-asked person sees CNS-02 ("Something about how replies work has changed…"), which was written for a stale notice. The right surface is Letters mode with CNS-01 (SG-CNS-008, SG-CNS-013), deferred; a held safety letter shows CHAT-07, whose "back online" wording does not fit a consent hold. Human copy review needed.
+- The consent gate is an interim SQL read (`features/privacy`), like the interim writer. `ConsentLedger.require` (W6) replaces both, and must also mint the `ConsentToken`s the relay provider reads its recipients from: the Pane passes `consent: []` today, so a relay provider wired as-is would send an empty consented-recipient list.
 - Price plate values are placeholders from `features/onboarding/model/onboarding-config.ts`; W5 replaces them with store prices.
 
 ## 17. Review log
@@ -187,3 +194,4 @@ The chat turn uses the SPEC-025 §6.2.1 subset `queued → sending → streaming
 | Date | Reviewer | Outcome | Notes |
 |---|---|---|---|
 | 2026-12-07 | W4-S1 | draft | written before code |
+| 2026-12-07 | adversarial review | changes made | Added SG-CHAT-007 (no model request without a current cloud consent), SG-CHAT-008 (a letter sent mid-reply was never sent, and its request ended with a Hollis letter), SG-CHAT-009 (L0 skipped on over-long letters), SG-ONBOARD-010 (age gate could be re-answered after a lost step write); the composer no longer wipes words typed during the commit (SG-ERR-024). |

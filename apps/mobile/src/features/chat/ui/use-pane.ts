@@ -1,13 +1,15 @@
 /**
  * The Pane's state (SPEC-030 §6.3). On open: recover in-flight turns (SG-NET-005), show the transcript,
- * restore the draft (SG-ERR-022) and send whatever waits (SG-CHAT-004). On send: the L0 screen runs first and
+ * restore the draft (SG-ERR-022) and send whatever waits (SG-CHAT-004), but only with a current cloud consent
+ * when the model is not on this phone (SG-CHAT-007). On send: the L0 screen runs first and
  * opens the crisis card in the same update (SG-SAFE-001/002), then the commit (SG-NET-001), then the drain.
  * A failed commit returns false so the composer keeps the text (SG-NET-002).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SqlDriver } from '@slowglass/core';
+import { ok, type AsyncResult, type SqlDriver, type StorageError } from '@slowglass/core';
 import { createIdGen, newSupportRef, useDeps, type ChatModel } from '../../../shared/lib/index';
 import type { DraftStore } from '../../../shared/ui/index';
+import { cloudConsentGranted, type CloudNotice } from '../../privacy/index';
 import { l0Hit } from '../../safety/index';
 import { createChatStore, type ChatStore, type Letter } from '../data/chat-store';
 import { createFixtureLettersModel } from '../data/fixture-letters-provider';
@@ -36,15 +38,18 @@ function draftStore(store: ChatStore, initial: string | null, onError: (e: unkno
 interface DrainInputs {
   readonly store: ChatStore;
   readonly model: ChatModel;
+  readonly consent: () => AsyncResult<boolean, StorageError>;
   readonly refresh: () => Promise<readonly Letter[]>;
   readonly name: string;
 }
 
-function useDrain({ store, model, refresh, name }: DrainInputs) {
+function useDrain({ store, model, consent, refresh, name }: DrainInputs) {
   const { clock, logger, connectivity } = useDeps();
   const [streaming, setStreaming] = useState<string | null>(null);
   const [notice, setNotice] = useState<PaneNotice | null>(null);
   const busy = useRef(false);
+  /** A letter was committed (or reach came back) while a drain was running: drain once more after it. */
+  const again = useRef(false);
   const abort = useRef(new AbortController());
   useEffect(
     () => () => {
@@ -53,17 +58,30 @@ function useDrain({ store, model, refresh, name }: DrainInputs) {
     [],
   );
   const run = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
     busy.current = true;
     const reach = () => connectivity?.current().kind ?? 'unknown';
-    const deps = { store, model, reach, clock, logger, newRef: () => newSupportRef() };
-    const out: DrainOutcome = await drain(deps, { signal: abort.current.signal, onText: setStreaming });
-    setStreaming(null);
-    const letters = await refresh();
-    const safety = letters.some((l) => l.priority === 'safety' && l.turn !== null);
-    setNotice(noticeForOutcome(out, { safety, name }));
+    const deps = { store, model, reach, consent, clock, logger, newRef: () => newSupportRef() };
+    const signal = abort.current.signal;
+    const askedAgain = (): boolean => {
+      const asked = again.current;
+      again.current = false;
+      return asked;
+    };
+    again.current = false;
+    // SG-CHAT-008: a letter committed mid-drain is not in this drain's rows, so go round again for it.
+    do {
+      const out: DrainOutcome = await drain(deps, { signal, onText: setStreaming });
+      setStreaming(null);
+      const letters = await refresh();
+      const safety = letters.some((l) => l.priority === 'safety' && l.turn !== null);
+      setNotice(noticeForOutcome(out, { safety, name }));
+    } while (askedAgain() && !signal.aborted);
     busy.current = false;
-  }, [store, model, connectivity, clock, logger, refresh, name]);
+  }, [store, model, consent, connectivity, clock, logger, refresh, name]);
   useEffect(
     () =>
       connectivity?.subscribe((r) => {
@@ -74,10 +92,27 @@ function useDrain({ store, model, refresh, name }: DrainInputs) {
   return { streaming, notice, setNotice, run };
 }
 
-export function usePane(sql: SqlDriver, name: string) {
-  const { clock, logger, chat } = useDeps();
-  const store = useMemo(() => createChatStore({ sql, clock, ids: createIdGen(clock) }), [sql, clock]);
+const ON_DEVICE = (): AsyncResult<boolean, StorageError> => Promise.resolve(ok(true));
+
+/**
+ * The chat model and its consent check (SG-CHAT-007). A wired model may be off this phone, so it is asked only
+ * with a current cloud consent. The dev fixture writes its letter on the phone and sends nothing anywhere, so
+ * it needs none.
+ */
+function useModel(sql: SqlDriver, name: string, cloudNotices: readonly CloudNotice[]) {
+  const { chat } = useDeps();
   const model = useMemo(() => chat ?? createFixtureLettersModel(name), [chat, name]);
+  const consent = useMemo(
+    () => (chat === undefined ? ON_DEVICE : () => cloudConsentGranted(sql, cloudNotices)),
+    [chat, sql, cloudNotices],
+  );
+  return { model, consent };
+}
+
+export function usePane(sql: SqlDriver, name: string, cloudNotices: readonly CloudNotice[]) {
+  const { clock, logger } = useDeps();
+  const store = useMemo(() => createChatStore({ sql, clock, ids: createIdGen(clock) }), [sql, clock]);
+  const { model, consent } = useModel(sql, name, cloudNotices);
   const [letters, setLetters] = useState<readonly Letter[]>([]);
   const [drafts, setDrafts] = useState<DraftStore | null>(null);
   const [crisisOpen, setCrisisOpen] = useState(false);
@@ -87,7 +122,7 @@ export function usePane(sql: SqlDriver, name: string) {
     setLetters(r.value);
     return r.value;
   }, [store]);
-  const d = useDrain({ store, model, refresh, name });
+  const d = useDrain({ store, model, consent, refresh, name });
   const { run } = d;
   useEffect(() => {
     void (async () => {
@@ -100,12 +135,13 @@ export function usePane(sql: SqlDriver, name: string) {
   }, [store, refresh, run]);
   const send = useCallback(
     async (text: string): Promise<boolean> => {
+      // SG-CHAT-009: L0 runs before any other check, so a letter too long to send still opens the card.
+      const flagged = l0Hit(text);
+      if (flagged) setCrisisOpen(true);
       if (text.length > LETTER_MAX) {
         d.setNotice(noticeFor('CHAT-06', { name }));
         return false;
       }
-      const flagged = l0Hit(text);
-      if (flagged) setCrisisOpen(true);
       const r = await store.commitLetter({ text, priority: flagged ? 'safety' : 'normal' });
       if (!r.ok) {
         logger.error(r.error);

@@ -4,12 +4,14 @@
  */
 import { Redirect } from 'expo-router';
 import { PaneScreen } from '../../src/features/chat/index';
-import { ONBOARDING_CONFIG, useOnboardingStatus } from '../../src/features/onboarding/index';
+import { currentNotices, ONBOARDING_CONFIG, useOnboardingStatus } from '../../src/features/onboarding/index';
 import { NotebookClosed, NotebookOpening } from '../../src/shared/ui/index';
 
 export { RouteErrorBoundary as ErrorBoundary } from '../../src/shared/ui/index';
 
 const RECIPIENT = ONBOARDING_CONFIG.recipients[0]?.recipient.legalName ?? '';
+/** What a stored cloud consent must match before a letter may leave the phone (SPEC-030 SG-CHAT-007). */
+const CLOUD_NOTICES = currentNotices(ONBOARDING_CONFIG);
 
 export default function Chat() {
   const s = useOnboardingStatus();
@@ -21,6 +23,6 @@ export default function Chat() {
     case 'needed':
       return <Redirect href="/welcome" />;
     case 'done':
-      return <PaneScreen name={s.name} recipient={RECIPIENT} />;
+      return <PaneScreen name={s.name} recipient={RECIPIENT} cloudNotices={CLOUD_NOTICES} />;
   }
 }

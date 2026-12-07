@@ -71,13 +71,38 @@ async function outbox(sql: SqlDriver) {
   return r.ok ? r.value : [];
 }
 
-async function setup(db: TestDb, reach: ReturnType<typeof fakeReach>, overrides: Partial<AppDeps> = {}) {
+const NOTICES = [{ recipientId: 'anthropic', noticeVersion: 'notice-v1' }] as const;
+let consentSeq = 0;
+
+/** Appends one `ai.cloud` consent event, as the consent screen would. */
+async function decide(
+  db: TestDb,
+  decision: 'granted' | 'declined' | 'withdrawn',
+  noticeVersion: string = NOTICES[0].noticeVersion,
+) {
+  consentSeq += 1;
+  const r = await db.sql.run(
+    `INSERT INTO consent_event (id, purpose, recipient_id, decision, notice_version, policy_version, surface, at, locale)
+     VALUES (?, 'ai.cloud', 'anthropic', ?, ?, '0.1.0', 'onboarding', ?, 'en-US')`,
+    [`consent-${String(consentSeq).padStart(4, '0')}`, decision, noticeVersion, consentSeq],
+  );
+  if (!r.ok) throw new Error('consent row');
+}
+
+/** Opens the Pane on the ledger as it stands (nothing granted unless the test seeded it). */
+async function setupAsIs(db: TestDb, reach: ReturnType<typeof fakeReach>, overrides: Partial<AppDeps> = {}) {
   const deps = testDeps({ sql: db.sql, clock: createFakeClock(), connectivity: reach, ...overrides });
-  const view = await render(<PaneScreen name="Hollis" recipient="Anthropic, PBC" />, {
+  const view = await render(<PaneScreen name="Hollis" recipient="Anthropic, PBC" cloudNotices={NOTICES} />, {
     wrapper: withDeps(deps),
   });
   await screen.findByTestId('pane');
   return { view, user: userEvent.setup() };
+}
+
+/** Most tests are about a person who said yes on the consent screen. */
+async function setup(db: TestDb, reach: ReturnType<typeof fakeReach>, overrides: Partial<AppDeps> = {}) {
+  await decide(db, 'granted');
+  return setupAsIs(db, reach, overrides);
 }
 
 async function write(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -206,7 +231,155 @@ test('SG-CHAT-002: without a wired model the dev build answers with the on-devic
 });
 
 test('SG-ERR-004: with no notebook to open, the Pane says so plainly and shows no code', async () => {
-  await render(<PaneScreen name="Hollis" recipient="Anthropic, PBC" />, { wrapper: withDeps(testDeps()) });
+  await render(<PaneScreen name="Hollis" recipient="Anthropic, PBC" cloudNotices={NOTICES} />, {
+    wrapper: withDeps(testDeps()),
+  });
   expect(await screen.findByText("Slowglass can't open your notebook right now.")).toBeOnTheScreen();
   expect(screen.queryByText(/NotFound|storage|error/i)).toBeNull();
+});
+
+/** Holds its first reply until `release()`; records the last letter of each request. */
+function slowFirstModel() {
+  const asked: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const provider: ModelProvider = {
+    kind: ProviderKind.parse('fixture'),
+    capabilities: () => undefined,
+    stream: (_m, req) => {
+      const last = req.messages.at(-1)?.parts.map((p) => (p.type === 'text' ? p.text : '')) ?? [];
+      const n = asked.push(last.join(''));
+      return (async function* (): AsyncGenerator<ModelEvent> {
+        yield { type: 'text_delta', text: `Reply ${String(n)}.` };
+        if (n === 1) await gate;
+        yield FINISH;
+      })();
+    },
+  };
+  return {
+    model: { provider, modelKey: FIXTURE_MODEL_KEY },
+    asked,
+    release: () => {
+      release();
+    },
+  };
+}
+
+test('SG-CHAT-008 SG-NET-011: a letter sent while a reply is still being written is sent when that reply ends', async () => {
+  const db = await openTestDb();
+  const slow = slowFirstModel();
+  const { user } = await setup(db, fakeReach('online'), { chat: slow.model });
+  await write(user, 'First letter.');
+  await screen.findByTestId('letter-writing');
+  await write(user, 'Second letter.');
+  expect(await screen.findByText('Second letter.')).toBeOnTheScreen();
+  slow.release();
+  expect(await screen.findByText('Reply 2.')).toBeOnTheScreen();
+  expect(slow.asked).toEqual(['First letter.', 'Second letter.']);
+  expect(await outbox(db.sql)).toEqual([]);
+});
+
+test('SG-CHAT-007 SG-CNS-003: with no consent decision in the ledger, a wired model is never asked and the letter is kept', async () => {
+  const db = await openTestDb();
+  const { model, calls } = recordingModel();
+  const { user } = await setupAsIs(db, fakeReach('online'), { chat: model });
+  await write(user, 'Is anyone reading this?');
+  expect(await screen.findByText('Is anyone reading this?')).toBeOnTheScreen();
+  expect(await screen.findByTestId('notice-CNS-02')).toBeOnTheScreen();
+  expect(screen.getAllByTestId('degraded-crisis-line')).toHaveLength(1);
+  expect(calls).toEqual([]);
+  expect(await outbox(db.sql)).toEqual([{ priority: 'normal', turn_state: 'held' }]);
+});
+
+test.each([
+  ['declined', async (db: TestDb) => decide(db, 'declined')],
+  [
+    'granted then withdrawn',
+    async (db: TestDb) => {
+      await decide(db, 'granted');
+      await decide(db, 'withdrawn');
+    },
+  ],
+  ['granted against an older notice', async (db: TestDb) => decide(db, 'granted', 'notice-v0')],
+])('SG-CHAT-007: consent %s sends nothing to a wired model', async (_label, seed) => {
+  const db = await openTestDb();
+  await seed(db);
+  const { model, calls } = recordingModel();
+  const { user } = await setupAsIs(db, fakeReach('online'), { chat: model });
+  await write(user, 'A letter for nobody yet.');
+  expect(await screen.findByTestId('notice-CNS-02')).toBeOnTheScreen();
+  expect(calls).toEqual([]);
+  expect(await outbox(db.sql)).toEqual([{ priority: 'normal', turn_state: 'held' }]);
+});
+
+test('SG-CHAT-007 SG-SAFE-002 SG-CRS-001: without consent a crisis letter still opens the card, and is not sent', async () => {
+  const db = await openTestDb();
+  await decide(db, 'declined');
+  const { model, calls } = recordingModel();
+  const { user } = await setupAsIs(db, fakeReach('online'), { chat: model });
+  await write(user, 'I keep thinking about suicide.');
+  expect(await screen.findByTestId('pane-crisis-card')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Call 988' })).toBeOnTheScreen();
+  expect(await screen.findByTestId('notice-CHAT-07')).toBeOnTheScreen();
+  expect(calls).toEqual([]);
+  expect(await outbox(db.sql)).toEqual([{ priority: 'safety', turn_state: 'held' }]);
+});
+
+test('SG-CHAT-007: a held letter goes once consent is granted and the Pane is opened again', async () => {
+  const db = await openTestDb();
+  await decide(db, 'declined');
+  const { model, calls } = recordingModel();
+  const first = await setupAsIs(db, fakeReach('online'), { chat: model });
+  await write(first.user, 'Kept for later.');
+  await screen.findByTestId('notice-CNS-02');
+  await first.view.unmount();
+  await setup(db, fakeReach('online'), { chat: model });
+  expect(await screen.findByText('Thank you for writing.')).toBeOnTheScreen();
+  expect(calls).toHaveLength(1);
+  expect(await outbox(db.sql)).toEqual([]);
+});
+
+test('SG-CHAT-009 SG-SAFE-001: a crisis phrase in a letter too long to send still opens the crisis card', async () => {
+  const db = await openTestDb();
+  const { model, calls } = recordingModel();
+  const { user } = await setup(db, fakeReach('online'), { chat: model });
+  const long = `I keep thinking about suicide. ${'a'.repeat(8001)}`;
+  await user.paste(await screen.findByTestId('composer-input'), long);
+  await user.press(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByTestId('pane-crisis-card')).toBeOnTheScreen();
+  expect(await screen.findByTestId('notice-CHAT-06')).toBeOnTheScreen();
+  expect(screen.getByDisplayValue(long)).toBeOnTheScreen();
+  expect(calls).toEqual([]);
+});
+
+test('SG-ERR-024 SG-NET-002: words typed while a letter is being saved are not wiped when the save lands', async () => {
+  const db = await openTestDb();
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let held = false;
+  // The first transaction (the send commit) waits at the gate, as a busy disk would make it.
+  const slowSql: SqlDriver = {
+    ...db.sql,
+    transaction: async (fn) => {
+      if (!held) {
+        held = true;
+        await gate;
+      }
+      return db.sql.transaction(fn);
+    },
+  };
+  const { user } = await setup(db, fakeReach('offline'), { sql: slowSql });
+  const input = await screen.findByTestId('composer-input');
+  await user.type(input, 'One thought.');
+  await user.press(screen.getByRole('button', { name: 'Send' }));
+  await user.type(input, ' And another.');
+  release();
+  await waitFor(async () => {
+    expect(await outbox(db.sql)).toHaveLength(1);
+  });
+  expect(screen.getByDisplayValue('One thought. And another.')).toBeOnTheScreen();
 });

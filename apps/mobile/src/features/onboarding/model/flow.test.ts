@@ -1,6 +1,6 @@
 /** Onboarding state machine (SPEC-030 P1) and the age-gate rules it relies on (SPEC-014). */
 import { gateFromDob, gateFromSignal, completedYears, parseBirthYear } from './age';
-import { isStep, STEPS, transition, type FlowEvent, type Step } from './flow';
+import { isStep, resumeStep, STEPS, transition, type FlowEvent, type Step } from './flow';
 
 const EVENTS: readonly FlowEvent['type'][] = [
   'ENTER',
@@ -87,4 +87,19 @@ test('SG-AGE-003: only a four-digit year from 1900 to this year is accepted', ()
   expect(parseBirthYear('1990', now)).toBe(1990);
   expect(parseBirthYear(' 2001 ', now)).toBe(2001);
   for (const bad of ['', '90', '1899', '2027', '19a0', '-1990']) expect(parseBirthYear(bad, now)).toBeNull();
+});
+
+test('SG-ONBOARD-010: on reopen the saved age gate decides how far the saved step is trusted', () => {
+  for (const saved of STEPS) {
+    // Blocked: always the closed screen, so the age question can never be answered a second time.
+    expect(resumeStep(saved, 'blocked')).toBe('closed');
+    // No gate record: nothing past the age question.
+    expect(resumeStep(saved, null)).toBe(saved === 'door' ? 'door' : 'age');
+  }
+  // Adult: the age question and the closed screen are behind; every later step resumes where it was.
+  expect(resumeStep('age', 'adult')).toBe('disclosure');
+  expect(resumeStep('closed', 'adult')).toBe('disclosure');
+  for (const saved of ['door', 'disclosure', 'thinking', 'naming', 'sitting', 'done'] as const) {
+    expect(resumeStep(saved, 'adult')).toBe(saved);
+  }
 });

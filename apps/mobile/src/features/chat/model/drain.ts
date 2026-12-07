@@ -1,12 +1,13 @@
 /**
- * Sends what waits in the outbox (SPEC-030 §6.3, SG-CHAT-002/003/004; SPEC-025 §6.2.1 subset). All waiting
+ * Sends what waits in the outbox (SPEC-030 §6.3, SG-CHAT-002/003/004/007; SPEC-025 §6.2.1 subset). Nothing
+ * is asked of the model without a current cloud consent (SG-CHAT-007). All waiting
  * letters go as one turn, safety letters first; reach offline, portal or relay-unreachable keeps them waiting
  * with no request at all (a safety letter included: SG-NET-043 only forbids holding it behind dozing, quota or
  * the lane pause). Replies come only through the `ModelProvider` port. Retries with jitter, checkpoints and
  * continuation are SPEC-025 work for a later slice; a dropped reply waits and is asked for again.
  */
 import { SupportRef, type TurnState, type WaitWhy } from '@slowglass/contracts';
-import type { AbortSignalLike, Clock, Logger, ReachKind, StorageError } from '@slowglass/core';
+import type { AbortSignalLike, AsyncResult, Clock, Logger, ReachKind, StorageError } from '@slowglass/core';
 import type { ChatModel } from '../../../shared/lib/index';
 import type { ChatStore, PendingRow } from '../data/chat-store';
 import { endFor } from './outcome';
@@ -16,6 +17,11 @@ export interface DrainDeps {
   readonly store: ChatStore;
   readonly model: ChatModel;
   readonly reach: () => ReachKind;
+  /**
+   * SG-CHAT-007 (SPEC-014 SG-CNS-001): may letters leave this phone for the model right now? Asked before
+   * every request. False or unreadable means no request is made; the letters stay in the outbox.
+   */
+  readonly consent: () => AsyncResult<boolean, StorageError>;
   readonly clock: Clock;
   readonly logger: Logger;
   readonly newRef: () => string;
@@ -89,15 +95,30 @@ async function settle(
   }
 }
 
+/**
+ * What keeps the waiting letters on the phone, or null when they may go. Consent comes first: without it
+ * nothing is sent, a safety letter included (SG-CHAT-007; SG-NET-043 allows a device hold for
+ * `consent-needed`, and the crisis card never depends on this path). Then reach.
+ */
+async function heldBack(d: DrainDeps, rows: readonly PendingRow[]): Promise<DrainOutcome | null> {
+  const allowed = await d.consent();
+  if (!allowed.ok) return { kind: 'storage', error: allowed.error };
+  if (!allowed.value) {
+    const h = await d.store.setTurnState(rows, { s: 'held', why: 'consent-needed' });
+    return h.ok ? { kind: 'held', why: 'consent-needed' } : { kind: 'storage', error: h.error };
+  }
+  const why = WAIT[d.reach()];
+  if (why === undefined) return null;
+  const w = await d.store.setTurnState(rows, { s: 'waiting-for-network', why, since: d.clock.now() });
+  return w.ok ? { kind: 'waiting', why } : { kind: 'storage', error: w.error };
+}
+
 export async function drain(d: DrainDeps, o: DrainOptions): Promise<DrainOutcome> {
   const rows = await d.store.pending();
   if (!rows.ok) return { kind: 'storage', error: rows.error };
   if (rows.value.length === 0) return { kind: 'idle' };
-  const why = WAIT[d.reach()];
-  if (why !== undefined) {
-    const w = await d.store.setTurnState(rows.value, { s: 'waiting-for-network', why, since: d.clock.now() });
-    return w.ok ? { kind: 'waiting', why } : { kind: 'storage', error: w.error };
-  }
+  const held = await heldBack(d, rows.value);
+  if (held !== null) return held;
   const sending = await d.store.setTurnState(rows.value, {
     s: 'sending',
     attempt: 1,

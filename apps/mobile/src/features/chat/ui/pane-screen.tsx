@@ -6,6 +6,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { SqlDriver } from '@slowglass/core';
 import { useSql } from '../../../shared/lib/index';
+import type { CloudNotice } from '../../privacy/index';
 import { t } from '../../../shared/i18n/index';
 import { CrisisCard, NotebookClosed, NotebookOpening, SPACE, Text, useTheme } from '../../../shared/ui/index';
 import { Composer } from './composer';
@@ -19,11 +20,16 @@ export interface PaneScreenProps {
   readonly name: string;
   /** Legal name of the recipient that answers letters, for the off-the-record copy. */
   readonly recipient: string;
+  /**
+   * Every recipient of the chat route with the notice version shown today (SG-CHAT-007). A wired model is
+   * asked only while the ledger holds a current `granted` decision for one of them; an empty list never is.
+   */
+  readonly cloudNotices: readonly CloudNotice[];
 }
 
-function PaneBody({ sql, name, recipient }: PaneScreenProps & { readonly sql: SqlDriver }) {
+function PaneBody({ sql, name, recipient, cloudNotices }: PaneScreenProps & { readonly sql: SqlDriver }) {
   const { color } = useTheme();
-  const p = usePane(sql, name);
+  const p = usePane(sql, name, cloudNotices);
   const notice = p.notice;
   return (
     <View style={[styles.root, { backgroundColor: color.surface.ground }]} testID="pane">

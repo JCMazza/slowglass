@@ -19,7 +19,7 @@ import {
   type ValidationError,
 } from '@slowglass/core';
 import type { AgeGateRecord } from '../model/age';
-import { isStep, type Step } from '../model/flow';
+import { isStep, resumeStep, type Step } from '../model/flow';
 
 const DEFAULT_NAME = 'Hollis';
 const NAME_MAX = 24;
@@ -85,7 +85,8 @@ export function createOnboardingStore(sql: SqlDriver, clock: Clock): OnboardingS
       if (!gate.ok) return gate;
       const s = step.value?.step;
       return ok({
-        step: isStep(s) ? s : 'door',
+        // The saved step is only trusted as far as the saved age gate allows (SG-ONBOARD-010).
+        step: resumeStep(isStep(s) ? s : 'door', gate.value?.gate ?? null),
         name: name.value?.name ?? DEFAULT_NAME,
         ageGate: gate.value,
       });

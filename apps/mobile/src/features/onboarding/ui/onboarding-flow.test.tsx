@@ -220,3 +220,36 @@ test('SG-AGE-009: a blocked gate keeps onboarding unfinished, so the Pane (and a
     expect(screen.getByTestId('status')).toHaveTextContent('needed');
   });
 });
+
+test('SG-ONBOARD-010 SG-AGE-004: a blocked gate whose step was not saved reopens on the closed screen, not the age question', async () => {
+  const { db, user, view } = await setup();
+  await user.press(await screen.findByRole('button', { name: 'Come in' }));
+  await user.type(await screen.findByTestId('age-year'), '2010');
+  await user.press(screen.getByRole('button', { name: 'Next' }));
+  await user.press(await screen.findByRole('button', { name: 'March' }));
+  await screen.findByTestId('onboarding-closed');
+  // The gate was written but the step write after it was lost (a failed write, or the app killed between).
+  await db.sql.run("UPDATE setting SET value_json = ? WHERE key = 'onboarding'", [
+    JSON.stringify({ step: 'age' }),
+  ]);
+  await view.unmount();
+  const deps = testDeps({ sql: db.sql, clock: createFakeClock(DEC_7_2026) });
+  await render(<OnboardingFlow onDone={jest.fn()} />, { wrapper: withDeps(deps) });
+  expect(await screen.findByTestId('onboarding-closed')).toBeOnTheScreen();
+  expect(screen.queryByTestId('age-year')).toBeNull();
+  expect(screen.getByTestId('closed-crisis-card')).toBeOnTheScreen();
+});
+
+test('SG-ONBOARD-010 SG-AGE-009: a step row past the age question with no gate record goes back to the age question', async () => {
+  const { db, view } = await setup();
+  await screen.findByTestId('onboarding-door');
+  await view.unmount();
+  await db.sql.run(
+    "INSERT INTO setting (key, value_json, updated_at) VALUES ('onboarding', ?, 0) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json",
+    [JSON.stringify({ step: 'done' })],
+  );
+  await render(<StatusProbe />, { wrapper: withDeps(testDeps({ sql: db.sql })) });
+  await waitFor(() => {
+    expect(screen.getByTestId('status')).toHaveTextContent('needed');
+  });
+});
