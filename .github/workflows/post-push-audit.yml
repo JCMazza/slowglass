@@ -1,0 +1,55 @@
+# Post-push audit (06 §9 merge policy without GitHub Pro; docs/engineering/MERGE-GUARD.md).
+# Seeded by O in M0; W6 owns it after M0. When `ci` fails on a push to main, this opens an issue and a
+# revert PR for the offending commit, so a bad merge is visible and one click from undone.
+# It never checks out or runs code from the failing commit; it only reverts it with git.
+name: post-push-audit
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] private repo without forks; no untrusted code is executed
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  audit:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the revert branch
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Open an issue (once per commit)
+        run: |
+          set -euo pipefail
+          title="CI failed on main at ${SHA:0:12}"
+          existing="$(gh issue list -R "$REPO" --state open --search "\"$title\" in:title" --json number --jq 'length')"
+          if [ "$existing" = "0" ]; then
+            gh issue create -R "$REPO" --title "$title" \
+              --body "The \`ci\` run for ${SHA} on main failed: ${RUN_URL}. A revert PR is opened when possible. Fix forward or merge the revert with \`pnpm ship --merge\`."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Open a revert PR (needs "Allow GitHub Actions to create pull requests" in repo settings)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="revert/${SHA:0:12}"
+          parents="$(git rev-list --parents -n 1 "$SHA" | wc -w)"
+          if [ "$parents" -gt 2 ]; then git revert --no-edit -m 1 "$SHA"; else git revert --no-edit "$SHA"; fi
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${branch}"
+          gh pr create -R "$REPO" --base main --head "$branch" --title "Revert ${SHA:0:12} (CI failed on main)" \
+            --body "Automatic revert of ${SHA} because ci failed: ${RUN_URL}. Close this PR if you fix forward instead."

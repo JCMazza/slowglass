@@ -9,7 +9,7 @@
   },
   "scripts": {
     "verify": "pnpm run --silent verify:static && turbo run typecheck test",
-    "verify:static": "pnpm gen:check && pnpm format:check && pnpm typecheck:root && pnpm lint && pnpm lint:fixtures && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace",
+    "verify:static": "pnpm gen:check && pnpm format:check && pnpm typecheck:root && pnpm lint && pnpm lint:fixtures && pnpm test:scripts && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace",
     "typecheck": "turbo run typecheck",
     "typecheck:root": "tsc -p tsconfig.json",
     "test": "turbo run test",
@@ -22,7 +22,9 @@
     "gen": "tsx scripts/gen-ownership.ts && tsx scripts/gen-adapters.ts && tsx scripts/gen-l0.ts",
     "gen:check": "tsx scripts/gen-ownership.ts --check && tsx scripts/gen-adapters.ts --check && tsx scripts/gen-l0.ts --check",
     "spec:lint": "tsx scripts/spec-lint.ts",
-    "spec:trace": "tsx scripts/spec-trace.ts"
+    "spec:trace": "tsx scripts/spec-trace.ts",
+    "test:scripts": "tsx --test scripts/*.test.ts",
+    "ship": "tsx scripts/ship.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
