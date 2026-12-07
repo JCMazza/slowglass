@@ -28,7 +28,13 @@ import type {
 } from '@slowglass/contracts';
 import type { ConsentToken } from '@slowglass/contracts/privacy';
 import type { Result } from '../result';
-import type { CancelledError, ConsentError, ProviderError, ValidationError } from '../errors/taxonomy';
+import type {
+  CancelledError,
+  ConsentError,
+  DomainError,
+  ProviderError,
+  ValidationError,
+} from '../errors/taxonomy';
 import type { Clock } from './clock';
 import type { Logger } from './logger';
 import type { AbortSignalLike } from './abort';
@@ -46,7 +52,13 @@ export type {
 };
 
 export type JsonSchema = Readonly<Record<string, unknown>>;
-export type ModelStreamError = ProviderError | ConsentError | CancelledError;
+/**
+ * The soft landing (SPEC-006 SG-LIMIT-007): the relay answered with `domain/AllowanceDeferred` instead of a
+ * reply because the install's allowance is spent. Not a provider failure: never retried, no fallback, no
+ * breaker; `retryAt` (device clock) is when Hollis can write again. Copy: LIM-01 / LIM-03.
+ */
+export type AllowanceDeferredError = DomainError<'AllowanceDeferred'>;
+export type ModelStreamError = ProviderError | ConsentError | CancelledError | AllowanceDeferredError;
 
 export interface SystemSegment {
   readonly id: string;

@@ -23,6 +23,10 @@ export interface DevSpikes {
   readonly sqlcipher: () => Promise<SpikeReport>;
   /** S7: ExecuTorch text embedder: download, load, cold and warm embed latency. */
   readonly embedder: () => Promise<SpikeReport>;
+  /** SPEC-009 SG-STORE-027: the storage drill on throwaway keys and files (real SQLCipher). */
+  readonly storageDrill: () => Promise<SpikeReport>;
+  /** SPEC-016: the key-escrow drill (module present, E2E available, local round trip). */
+  readonly escrowDrill: () => Promise<SpikeReport>;
 }
 
 /** Nearest-rank percentile over a copy of `xs` (ms). @complexity time O(n log n) space O(n) */

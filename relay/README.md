@@ -70,6 +70,23 @@ curl -sN -X POST http://127.0.0.1:8787/v1/turn -H 'content-type: application/jso
   "clientTurnId":"019aef3c-7a10-7cc2-9a3e-000000000001","step":1,"recipients":[]}'
 ```
 
+The app does not use the dev-token route. It registers its own anonymous install pass on the first turn
+(`GET /v1/challenge`, `POST /v1/register`), keeps it in the OS secure store and refreshes it silently
+(`POST /v1/refresh`); nobody signs in. A dev build reads its relay origin from `extra.relayOrigin` in
+`apps/mobile/app.config.ts` (`http://localhost:8787`), so run the relay on the default port and forward it:
+
+```sh
+pnpm --filter @slowglass/relay dev:fixture    # or `dev` for the local Ollama model
+adb reverse tcp:8787 tcp:8787                 # the emulator's localhost:8787 → the host's
+```
+
+To check the app's relay link without a phone (it starts this relay in fixture mode on `127.0.0.1:8799`,
+runs register → turn → step 2 → refresh against it, and stops it):
+
+```sh
+pnpm --filter @slowglass/mobile test:live
+```
+
 - No token, or a forged one: `401 {kind:"network", code:"AttestationFailed"}`. Expired: `401 … "TokenExpired"`
   (a turn with relay crisis evidence is still answered on an expired but genuine token).
 - Each `clientTurnId` is admitted once per step. Repeating step 1 returns

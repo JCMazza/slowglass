@@ -1,11 +1,32 @@
 /** Composition root wiring with fakes from @slowglass/core/testing (STANDARDS §10, §16). */
-import { Defect, err, ok, type KeyVault, type SqlDriver } from '@slowglass/core';
-import { createFakeClock } from '@slowglass/core/testing';
-import { createContainer } from './container';
+import { Defect, err, ok, type KeyEscrow, type KeyVault, type SqlDriver } from '@slowglass/core';
+import { createFakeClock, createFakeIdGen, createSeededRandom } from '@slowglass/core/testing';
+import type { DbFiles } from '@slowglass/storage';
+import { NO_RELAY, PERSONA_VERSION } from '../config/app-config';
+import { createMemoryInstallTokenStore } from '../platform/attest/index';
+import { createContainer, type PlatformAdapters } from './container';
 import { createLogger, createRingBufferSink } from './ring-logger';
 
-jest.mock('../platform/sqlite/index', () => ({ createExpoSqliteDriver: jest.fn() }));
-jest.mock('../platform/secure-store/index', () => ({ createSecureStoreKeyVault: jest.fn() }));
+// The real adapters load native modules; the container under test only ever sees the fakes below.
+jest.mock('../platform/sqlite/index', () => ({
+  createExpoSqliteDriver: jest.fn(),
+  createDbFiles: jest.fn(),
+}));
+jest.mock('../platform/secure-store/index', () => ({
+  createSecureStoreKeyVault: jest.fn(),
+  createSecureInstallTokenStore: jest.fn(),
+}));
+jest.mock('../platform/key-escrow/index', () => ({ createDeviceKeyEscrow: jest.fn() }));
+jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
+jest.mock('expo-crypto', () => ({ getRandomBytes: jest.fn() }));
+
+const NONE_ESCROW: KeyEscrow = {
+  kind: 'none',
+  isE2EAvailable: async () => ok(false),
+  store: async () => err({ kind: 'platform', code: 'NotSupported' }),
+  retrieve: async () => ok(null),
+  destroy: async () => ok(undefined),
+};
 
 function fakes(openResult: 'ok' | 'fail' = 'ok') {
   const vault: KeyVault = {
@@ -26,7 +47,19 @@ function fakes(openResult: 'ok' | 'fail' = 'ok') {
     transaction: jest.fn(async (work) => work(driver)),
     close: jest.fn(async () => ok(undefined)),
   };
-  return { clock: createFakeClock(), vault, driver };
+  const files: DbFiles = { exists: jest.fn(async () => ok(false)), setAside: jest.fn(async () => ok(0)) };
+  const clock = createFakeClock();
+  return {
+    clock,
+    vault,
+    driver,
+    files,
+    keyEscrow: NONE_ESCROW,
+    idGen: createFakeIdGen(clock, createSeededRandom(1)),
+    fetch: jest.fn(() => Promise.reject(new TypeError('no network in this test'))),
+    installTokens: createMemoryInstallTokenStore(),
+    config: NO_RELAY,
+  } satisfies PlatformAdapters;
 }
 
 test('openDb runs the bootstrap once and shares the result', async () => {
@@ -44,6 +77,35 @@ test('a failed bootstrap can be retried', async () => {
   expect((await deps.openDb()).ok).toBe(false);
   await deps.openDb();
   expect(p.driver.open).toHaveBeenCalledTimes(2);
+});
+
+test('SG-STORE-013 the bootstrap asks the file probe, so a reinstall is told from a first run', async () => {
+  const p = fakes();
+  await createContainer(p).openDb();
+  expect(p.files.exists).toHaveBeenCalled();
+});
+
+test('SG-RELAY-047 no relay origin: the relay link is null, nothing throws and nothing is fetched', () => {
+  const p = fakes();
+  const deps = createContainer(p);
+  expect(deps.relay).toBeNull();
+  expect(p.fetch).not.toHaveBeenCalled();
+  expect(deps.keyEscrow.kind).toBe('none');
+  expect(deps.idGen.uuidv7()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
+});
+
+test('SG-RELAY-047 a dev origin builds the relay link without touching the network at start-up', () => {
+  const p = fakes();
+  const config = { relayOrigin: 'http://localhost:8787', personaVersion: PERSONA_VERSION };
+  const deps = createContainer({ ...p, config });
+  expect(deps.relay?.provider.kind).toBe('relay');
+  expect(p.fetch).not.toHaveBeenCalled();
+});
+
+test('SG-RELAY-047 a malformed origin leaves chat without a relay and logs kind and code only', () => {
+  const p = fakes();
+  const config = { relayOrigin: 'not a url', personaVersion: PERSONA_VERSION };
+  expect(createContainer({ ...p, config }).relay).toBeNull();
 });
 
 test('the model registry comes from the generated manifest', () => {

@@ -14,6 +14,14 @@ import withSentryPrivacy from './plugins/with-sentry-privacy.ts';
 const BUNDLE_ID = 'com.jcmazza.slowglass';
 /** Read at config time only (not a secret). 'production' switches the App Attest environment. */
 const isProduction = process.env['APP_ENV'] === 'production';
+/**
+ * Dev builds reach `wrangler dev` on the host through `adb reverse tcp:8787 tcp:8787`, so the origin is
+ * loopback: the relay's dev routes answer only on a loopback host, and clear-text HTTP is a debug-build
+ * allowance. Not a secret. Read through src/config/app-config.ts.
+ */
+const DEV_RELAY_ORIGIN = 'http://localhost:8787';
+/** TODO(founder): the production relay origin, once the relay is deployed on its own domain ("ready"). */
+const PRODUCTION_RELAY_ORIGIN: string | null = null;
 
 /** Package config plugins (each listed module ships an app.plugin.js). Local plugins wrap the result below. */
 const PLUGINS: NonNullable<ExpoConfig['plugins']> = [
@@ -91,6 +99,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     experiments: {
       typedRoutes: true,
+    },
+    extra: {
+      ...config.extra,
+      // null → the app builds no relay link and chat stays on "letter for later" (never a crash).
+      relayOrigin: isProduction ? PRODUCTION_RELAY_ORIGIN : DEV_RELAY_ORIGIN,
     },
     plugins: PLUGINS,
   };
