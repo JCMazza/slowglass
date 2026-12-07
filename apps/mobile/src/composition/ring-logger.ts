@@ -1,7 +1,8 @@
 /**
  * The pre-consent Logger (privacy spec D6): records go to an on-device ring buffer of 256 entries that
  * the user can read and share by hand. No vendor sink until telemetry consent (SG-TEL-002).
- * Error records keep kind + code only (Defects: their name), never message, cause or values.
+ * Error records keep kind + code only (a Defect logs as `defect/Defect`), never message, cause or values:
+ * Defect messages are free text and may interpolate values (`assertNever`, `invariant`).
  */
 import { Defect, type Clock, type Logger, type LogRecord, type LogSink } from '@slowglass/core';
 
@@ -43,7 +44,7 @@ export function createLogger(clock: Clock, sink: LogSink): Logger {
     error(e) {
       sink.write(
         e instanceof Defect
-          ? { level: 'error', at: at(), kind: 'defect', code: e.message.split(':')[0] ?? 'defect' }
+          ? { level: 'error', at: at(), kind: 'defect', code: 'Defect' }
           : { level: 'error', at: at(), kind: e.kind, code: 'code' in e ? e.code : e.reason },
       );
     },

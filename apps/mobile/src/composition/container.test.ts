@@ -1,5 +1,5 @@
 /** Composition root wiring with fakes from @slowglass/core/testing (STANDARDS §10, §16). */
-import { err, ok, type KeyVault, type SqlDriver } from '@slowglass/core';
+import { Defect, err, ok, type KeyVault, type SqlDriver } from '@slowglass/core';
 import { createFakeClock } from '@slowglass/core/testing';
 import { createContainer } from './container';
 import { createLogger, createRingBufferSink } from './ring-logger';
@@ -60,4 +60,14 @@ test('SG-TEL-003 the ring logger keeps the newest 256 records and only kind/code
   expect(snap.at(-1)).toMatchObject({ level: 'error', kind: 'storage', code: 'DiskFull' });
   expect(Object.keys(snap.at(-1) ?? {}).sort()).toEqual(['at', 'code', 'kind', 'level']);
   expect(JSON.stringify(snap)).not.toContain('secret text');
+});
+
+test('SG-TEL-003 a Defect logs as defect/Defect, never its message', () => {
+  const sink = createRingBufferSink();
+  createLogger(createFakeClock(), sink).error(new Defect('Unhandled variant: secret text'));
+  expect(sink.snapshot()).toEqual([
+    expect.objectContaining({ level: 'error', kind: 'defect', code: 'Defect' }),
+  ]);
+  expect(JSON.stringify(sink.snapshot())).not.toContain('secret');
+  expect(JSON.stringify(sink.snapshot())).not.toContain('Unhandled');
 });
