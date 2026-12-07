@@ -33,6 +33,8 @@ export function mapStreamErrorType(type: string): ProviderCode {
       return 'RateLimited';
     case 'timeout_error':
       return 'Timeout';
+    case 'billing_error':
+      return 'QuotaExhausted';
     case 'invalid_request_error':
       return 'InvalidRequest';
     default:
@@ -57,15 +59,16 @@ function apiError(e: unknown): MappedError | null {
 const OtherApiError = z.object({ status: z.number().optional(), type: z.string().nullish() });
 
 /**
- * Other statuses (400/404/413/422 → InvalidRequest) and stream `error` events, whose status is undefined
- * and whose `type` names the upstream error.
+ * Other statuses and stream `error` events. A stream error arrives after the HTTP 200, so its status is 200
+ * or unset and its `type` names the upstream error (overloaded_error, rate_limit_error, ...). 402
+ * (billing_error: the account is out of credit) behaves like the spend cap; 400/404/413/422 → InvalidRequest.
  */
 function otherApiError(status: unknown, type: unknown): MappedError {
   const r = OtherApiError.safeParse({ status, type });
   if (!r.success) return { code: 'AdapterBug' };
-  return r.data.status === undefined
-    ? { code: mapStreamErrorType(r.data.type ?? '') }
-    : { code: 'InvalidRequest' };
+  const s = r.data.status;
+  if (s === undefined || s < 400) return { code: mapStreamErrorType(r.data.type ?? '') };
+  return s === 402 ? { code: 'QuotaExhausted' } : { code: 'InvalidRequest' };
 }
 
 /** @complexity time O(1) */

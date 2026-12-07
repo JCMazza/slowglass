@@ -1,0 +1,10 @@
+# Life Chapters manifest for the samples (PROPOSED; SPEC-027 draft). Same shape as PR #5's chapters.yaml plus
+# `vocabulary`: words only the chapter uses, checked in the displayed text by `sg:no-chapter-surface`.
+
+chapters:
+  glp1:
+    title: GLP-1
+    tools: ['log_dose', 'dose_log.*', 'site_rotation.*', 'supply.*', 'visit_brief.*', 'shelf.*']
+    actions: ['add_to_visit_brief', 'log_this_shot', 'open_shot_log', 'open_supply_crate']
+    ledger_kinds: [dose_log, side_effect, checkin, supply_item]
+    vocabulary: ['shot log', 'shot day', 'visit brief', 'supply crate', 'site rotation', 'food noise']

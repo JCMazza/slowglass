@@ -121,7 +121,7 @@ export class AnthropicDecoder {
       case 'message_delta':
         this.stopReason = e.delta.stop_reason ?? this.stopReason;
         this.refusalCategory = e.delta.stop_details?.category ?? this.refusalCategory;
-        this.usage = { ...this.usage, output: e.usage.output_tokens };
+        this.deltaUsage(e.usage);
         return [];
       case 'message_stop':
         return this.finish();
@@ -150,6 +150,16 @@ export class AnthropicDecoder {
       cacheWrite: u.cache_creation_input_tokens ?? 0,
     };
     return [{ type: 'start', modelKey: this.model.modelKey, providerModelId: m.model }];
+  }
+
+  /** message_delta usage is cumulative; null fields keep the message_start value. */
+  private deltaUsage(u: Anthropic.Messages.MessageDeltaUsage): void {
+    this.usage = {
+      input: u.input_tokens ?? this.usage.input,
+      output: u.output_tokens,
+      cacheRead: u.cache_read_input_tokens ?? this.usage.cacheRead,
+      cacheWrite: u.cache_creation_input_tokens ?? this.usage.cacheWrite,
+    };
   }
 
   private text(t: string): ModelEvent[] {

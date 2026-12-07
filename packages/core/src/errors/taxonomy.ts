@@ -30,7 +30,11 @@ export const NETWORK_CODES = [
   'AttestationFailed',
   'TokenExpired',
 ] as const;
-/** Normalized across every model adapter. StreamDropped: partial text kept, a signed continuation follows. */
+/**
+ * Normalized across every model adapter. StreamDropped: partial text kept, a signed continuation follows.
+ * DuplicateTurn and LeaseExpired are relay signals (SPEC-005 SG-RELAY-031/032): this `(clientTurnId, step)`
+ * cannot go on, so the device restarts the turn once under a fresh id (SG-RELAY-034). Never retried as is.
+ */
 export const PROVIDER_CODES = [
   'RateLimited',
   'Overloaded',
@@ -47,6 +51,8 @@ export const PROVIDER_CODES = [
   'InvalidRequest',
   'Auth',
   'AdapterBug',
+  'DuplicateTurn',
+  'LeaseExpired',
 ] as const;
 export const PLATFORM_CODES = [
   'PermissionDenied',

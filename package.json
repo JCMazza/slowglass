@@ -9,7 +9,7 @@
   },
   "scripts": {
     "verify": "pnpm run --silent verify:static && turbo run typecheck test",
-    "verify:static": "pnpm gen:check && pnpm format:check && pnpm typecheck:root && pnpm lint && pnpm lint:fixtures && pnpm test:scripts && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace",
+    "verify:static": "pnpm gen:check && pnpm format:check && pnpm typecheck:root && pnpm lint && pnpm lint:fixtures && pnpm test:scripts && pnpm depcruise && pnpm knip && pnpm spec:lint && pnpm spec:trace && pnpm evals:check",
     "typecheck": "turbo run typecheck",
     "typecheck:root": "tsc -p tsconfig.json",
     "test": "turbo run test",
@@ -24,6 +24,7 @@
     "spec:lint": "tsx scripts/spec-lint.ts",
     "spec:trace": "tsx scripts/spec-trace.ts",
     "test:scripts": "tsx --test scripts/*.test.ts",
+    "evals:check": "tsc -p evals/tsconfig.json --noEmit && tsx --test \"evals/src/**/*.test.ts\" && tsx evals/src/cli.ts validate",
     "ship": "tsx scripts/ship.ts"
   },
   "devDependencies": {

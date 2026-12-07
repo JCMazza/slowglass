@@ -4,8 +4,11 @@
  * recorded fixtures and an injected fetch; no paid call is made until the founder says "ready" (the
  * Claude entries in relay/config/models.ts stay `enabled: false`).
  * Boundary file: the one try/catch around the SDK stream lives here.
- * Deferred (W3): server-side `fallbacks: 'default'` for Sonnet 5.5 (beta endpoint), `metadata.user_id`
- * = HMAC(k, iid‖utcDate) once admission passes the install id, the known context-overflow list.
+ * W3-S1: per-call timeout from the step deadline; disconnects before/after the first token map to
+ * Unavailable/StreamDropped; cumulative message_delta usage; stream errors carrying status 200.
+ * Deferred (W3-S2): server-side `fallbacks: 'default'` for Sonnet 5.5 (beta endpoint), `metadata.user_id`
+ * = HMAC(k, iid‖utcDate) once admission passes the install id, the known context-overflow list, and
+ * `stop_reason: max_tokens` → one continuation turn (router, 06 §5.5).
  */
 import Anthropic from '@anthropic-ai/sdk';
 import * as z from 'zod';
@@ -88,6 +91,8 @@ async function* streamAnthropic(c: Call, req: ModelRequest, ctx: CallContext): A
   try {
     const stream = await c.client.messages.create(encodeAnthropic(req, [], entry), {
       signal: toAbortSignal(ctx.signal),
+      // The step deadline bounds the whole call; the SDK raises APIConnectionTimeoutError → Timeout.
+      timeout: ctx.deadlineMs,
     });
     yield* drain(stream, dec, ctx.signal);
   } catch (e) {
