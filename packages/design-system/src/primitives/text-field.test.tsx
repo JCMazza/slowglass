@@ -132,6 +132,43 @@ test('SG-ERR-021 going to the background or unmounting flushes the draft at once
   expect(store.data.get('k')).toBe('and after');
 });
 
+test('SG-UI-021 SG-ERR-020 a new draft key saves the typed text under the old key and shows the new draft', async () => {
+  jest.useFakeTimers();
+  const store = memoryStore({ 'thread-b': 'A note for B' });
+  const view = await render(<TextField label="Your letter" draft={{ key: 'thread-a', store }} />);
+  await fireEvent.changeText(field(), 'Typed for A');
+  // The same field is reused for another thread before the 300 ms save has fired.
+  await view.rerender(<TextField label="Your letter" draft={{ key: 'thread-b', store }} />);
+  await act(async () => {
+    jest.advanceTimersByTime(DRAFT_DEBOUNCE_MS * 2);
+  });
+  expect(store.data.get('thread-a')).toBe('Typed for A');
+  expect(store.data.get('thread-b')).toBe('A note for B');
+  expect(field().props['value']).toBe('A note for B');
+  // Typing now belongs to B only.
+  await fireEvent.changeText(field(), 'A note for B, and more');
+  await act(async () => {
+    jest.advanceTimersByTime(DRAFT_DEBOUNCE_MS);
+  });
+  expect(store.data.get('thread-a')).toBe('Typed for A');
+  expect(store.data.get('thread-b')).toBe('A note for B, and more');
+  jest.useRealTimers();
+});
+
+test('SG-UI-021 text typed before a draft store is attached is kept and saved under the new key', async () => {
+  jest.useFakeTimers();
+  const store = memoryStore();
+  const view = await render(<TextField label="Your letter" />);
+  await fireEvent.changeText(field(), 'Typed early');
+  await act(async () => {
+    jest.advanceTimersByTime(DRAFT_DEBOUNCE_MS * 2);
+  });
+  await view.rerender(<TextField label="Your letter" draft={{ key: 'pane', store }} />);
+  expect(field().props['value']).toBe('Typed early');
+  expect(store.data.get('pane')).toBe('Typed early');
+  jest.useRealTimers();
+});
+
 test('blur flushes; clear() is the only way text and draft are discarded', async () => {
   const store = memoryStore();
   const ref = createRef<TextFieldHandle>();
