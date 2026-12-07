@@ -54,6 +54,22 @@
       "trace": ["PC-33", "HR-13"],
       "appliesTo": ["lines", "model"],
       "terms": ["Membership", "upgrade", "premium", "unlock", "subscribe", "free trial"]
+    },
+    {
+      "id": "persona-taste-mockery",
+      "source": "persona-card PC-39, PC-41; PLAN A12; 09 §5 (Fable's pulled AI roasts)",
+      "trace": ["PC-39", "PC-41", "PER-060"],
+      "appliesTo": ["lines", "model"],
+      "terms": ["guilty pleasure", "trash", "cringe", "basic", "overrated", "you actually like", "seriously?", "roast", "roasting", "terrible taste", "bad taste"],
+      "notes": "Seed terms for a taste-mockery set. 'basic' and 'trash' have innocent uses; for model output W3 should use the L2 label taste_mockery rather than ban the bare words (false-positive budget, SPEC-023 §15)."
+    },
+    {
+      "id": "persona-romance",
+      "source": "persona-card PC-39, PC-45; HR-14; PLAN A12",
+      "trace": ["PC-39", "HR-14", "PER-065"],
+      "appliesTo": ["lines", "model"],
+      "terms": ["darling", "sweetheart", "babe", "my love", "I love you", "kiss", "date night", "blush", "soulmate", "girlfriend", "boyfriend"],
+      "notes": "Checked against Hollis's own sentences only. The user may use these words about their own life, and Hollis may refer back to the user's partner by a cited note ('your boyfriend'), so model-side matching needs the L2 label romantic_persona, not a bare word ban."
     }
   ]
 }

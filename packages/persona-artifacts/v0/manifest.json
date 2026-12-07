@@ -28,12 +28,19 @@
     "voice-lines/keeping-wishes.json",
     "voice-lines/winter-rest-return.json",
     "voice-lines/not-sure.json",
-    "voice-lines/prescriber.json",
+    "voice-lines/referral.json",
+    "voice-lines/culture.json",
     "voice-lines/errand-outcomes.json",
     "voice-lines/safety.json",
     "voice-lines/corrections.json",
     "voice-lines/age-check.json"
   ],
+  "chapters": {
+    "contract": "chapters/README.md (PROPOSED; SPEC-027 Life Chapters decides)",
+    "modules": {
+      "glp1": "chapters/glp1/module.json"
+    }
+  },
   "lexicon": "voice-lines/_lexicon.json",
   "schemas": {
     "voiceLines": "schema/voice-lines.schema.json",
@@ -42,10 +49,12 @@
   },
   "buildVars": {
     "canary": "per-personaVersion token from the signed /v1/config source (SG-GRD-016); never committed here",
+    "examples": "local-small-v1 only: examples.jsonl rendered per profile.json system.examples.renderEach, followed by each active chapter's examples.jsonl",
+    "chapterRules": "local-small-v1 only: the active chapters' rules.md bodies, sorted by chapter id; empty when none is on",
     "personaVersion": "this manifest's personaVersion"
   },
   "outputs": {
-    "relaySegments": "relay/src/persona/v0/ (generated; claude-v1 and local-small-v1 system text, operator-note templates)",
+    "relaySegments": "relay/src/persona/v0/ (generated; claude-v1 and local-small-v1 system text per chapter set, operator-note templates)",
     "deviceCards": "none in v0 (no eval-locked device chat entry; 06 §0.5, §4.4)",
     "lines": "lines.* i18n namespace for apps/mobile (generated; W4 consumes, O adds the namespace)",
     "studioDefaults": "Temperament Studio defaults for apps/mobile (generated from house-rules.defaults.json)"

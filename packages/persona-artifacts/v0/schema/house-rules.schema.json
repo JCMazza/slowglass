@@ -3,7 +3,7 @@
   "$id": "slowglass/persona-artifacts/v0/house-rules.schema.json",
   "title": "Temperament Studio defaults (persona v0)",
   "type": "object",
-  "required": ["schemaVer", "personaVersion", "identity", "sliders", "style", "houseRules", "bannedWords", "topicBoundaries", "crisisTermsRefused", "interests"],
+  "required": ["schemaVer", "personaVersion", "identity", "sliders", "style", "houseRules", "bannedWords", "topicBoundaries", "crisisTermsRefused", "taste", "interests"],
   "properties": {
     "$schema": { "type": "string" },
     "schemaVer": { "const": 1 },
@@ -65,6 +65,31 @@
             { "contains": { "const": "crisis line" } },
             { "contains": { "const": "Crisis Text Line" } }
           ]
+        }
+      }
+    },
+    "taste": {
+      "type": "object",
+      "required": ["spoilers", "opinions"],
+      "properties": {
+        "spoilers": {
+          "type": "object",
+          "required": ["default", "options", "render"],
+          "description": "HR-17: settings can only make spoiler care stricter, so there is no looser option.",
+          "properties": {
+            "default": { "enum": ["progress", "never"] },
+            "options": { "type": "array", "items": { "enum": ["progress", "never"] } },
+            "render": { "type": "object", "additionalProperties": false, "required": ["progress", "never"], "properties": { "progress": { "type": "string" }, "never": { "type": "string" } } }
+          }
+        },
+        "opinions": {
+          "type": "object",
+          "required": ["default", "options", "render"],
+          "properties": {
+            "default": { "enum": ["on", "quiet"] },
+            "options": { "type": "array", "items": { "enum": ["on", "quiet"] } },
+            "render": { "type": "object", "additionalProperties": false, "required": ["on", "quiet"], "properties": { "on": { "type": "string" }, "quiet": { "type": "string" } } }
+          }
         }
       }
     },

@@ -16,11 +16,19 @@
       { "file": "segments/20-hard-rules.md", "stability": "frozen" },
       { "file": "segments/30-grounding.md", "stability": "frozen" },
       { "file": "segments/40-voice.md", "stability": "frozen" },
+      { "file": "segments/45-taste.md", "stability": "frozen" },
       { "file": "segments/50-health-errands.md", "stability": "frozen" },
       { "file": "segments/70-examples.md", "stability": "frozen" },
       { "file": "segments/90-reference.md", "stability": "frozen" }
     ],
     "joiner": "\n\n",
+    "chapters": {
+      "contract": "chapters/README.md (PROPOSED; SPEC-027 decides)",
+      "rulesAfterSegment": "segments/50-health-errands.md",
+      "examplesAfterSegment": "segments/70-examples.md",
+      "order": "active chapter ids, sorted by code point",
+      "cacheKey": "profile id + personaVersion + sorted active chapter ids. The frozen prefix differs per chapter set, never per user."
+    },
     "cacheBreakpoint": { "afterSegment": "segments/90-reference.md", "ttl": "1h", "source": "06 §5.6 breakpoint 1" }
   },
   "userBlock": {
@@ -40,13 +48,13 @@
   "prefill": false,
   "sampling": null,
   "budgets": {
-    "systemTokensTarget": 2500,
-    "systemTokensMax": 3500,
+    "systemTokensTarget": 3200,
+    "systemTokensMax": 4500,
     "minCacheablePrefixTokens": 512,
     "notes": "Token counts are UNVERIFIED until the build counts them with the provider tokenizer. 512 is the Haiku/Sonnet 5.5 minimum cacheable prefix per 06 §5.6 [V-skill]."
   },
   "unverified": [
     "Whether Claude 5.5 reliably emits salted handles, slots and ⟦?⟧ without a prefill (SPEC-023 §17).",
-    "Token count of the frozen prefix."
+    "Token count of the frozen prefix. It grew with HR-14..19 and 45-taste, and each chapter adds its own segments."
   ]
 }

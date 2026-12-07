@@ -19,7 +19,13 @@
       "into": "{{examples}}",
       "renderEach": "EXAMPLE\nCONTEXT: {context}\nLETTER: {letter}\nREPLY: {reply}",
       "separator": "\n\n",
-      "validateReplyAgainst": "StrictReply (contracts/guard, SPEC-023 §6.1)"
+      "validateReplyAgainst": "StrictReply (contracts/guard, SPEC-023 §6.1)",
+      "chapterExamples": "each active chapter's profiles/local-small-v1/examples.jsonl, appended in chapter-id order"
+    },
+    "chapters": {
+      "contract": "chapters/README.md (PROPOSED; SPEC-027 decides)",
+      "rulesInto": "{{chapterRules}}",
+      "emptyRule": "with no chapter on, the build drops the {{chapterRules}} line and the blank line after it"
     }
   },
   "turn": { "file": "turn.md", "position": "new-user-message" },
@@ -34,10 +40,10 @@
   "prefill": false,
   "sampling": { "temperature": 0.3 },
   "budgets": {
-    "systemTokensMax": 1600,
+    "systemTokensMax": 2600,
     "turnTokensMax": 2000,
     "maxContextItems": 12,
-    "notes": "Shorter than claude-v1 on purpose: small models follow fewer, blunter rules better. UNVERIFIED until counted per tokenizer."
+    "notes": "Shorter than claude-v1 on purpose: small models follow fewer, blunter rules better. Raised from 1600 for the culture rules and examples: the rendered base prompt is about 8,600 characters, roughly 2,100-2,400 tokens, before any chapter. Each chapter adds its rules and examples on top. UNVERIFIED until counted per tokenizer; trim examples if a 7-9B model loses rules."
   },
   "strictProfileBehaviour": [
     "Whole reply held until finish (SG-GRD-006).",

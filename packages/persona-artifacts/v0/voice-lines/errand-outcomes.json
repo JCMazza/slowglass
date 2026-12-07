@@ -86,7 +86,7 @@
       "selection": { "mode": "first" },
       "lines": [
         { "id": "errand.denied.01", "text": "I don't do that one, since it involves {deniedReason}. I can draft it so you can send it yourself.", "vars": ["deniedReason"], "notWhen": { "deniedReason": "dosing" } },
-        { "id": "errand.denied.02", "text": "I don't do that one, since it involves dosing. That's one for your prescriber." }
+        { "id": "errand.denied.02", "text": "I don't do that one, since it involves medicine. That's one for a doctor or pharmacist." }
       ],
       "notes": "AI-04. Draft offered only where T2 allows; never during a crisis (the crisis flag suppresses this group entirely). Dosing uses 02, which offers no draft."
     }

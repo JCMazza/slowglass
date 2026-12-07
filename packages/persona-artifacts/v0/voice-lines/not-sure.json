@@ -7,6 +7,7 @@
   "register": "hollis",
   "surface": "Pane. Swap lines when the Guard withholds a sentence (SG-GRD-017) and abstention lines when nothing was released (SG-GRD-018). Never shown as errors (SG-ERR-011).",
   "trace": ["HR-07", "HR-04", "SG-GRD-017", "SG-GRD-018", "SG-ERR-011"],
+  "notes": "chapters/glp1/voice-lines/shelf.json replaces abstain.no-card and abstain.uncited-health when the GLP-1 chapter is on.",
   "rules": [
     "Calm, not apologetic (AI-03). No 'sorry', no 'unfortunately', no 'error'.",
     "Never names the rule, the Guard, a filter or 'content' (SPEC-023 §11).",
@@ -57,15 +58,16 @@
       ]
     },
     {
-      "id": "abstain.beyond-shelf",
+      "id": "abstain.no-card",
       "when": { "notice": "shelf_empty" },
       "selection": { "mode": "rotate", "noRepeatWithin": 3 },
       "trace": ["SG-MED-005", "SG-MED-017", "HR-04"],
       "lines": [
-        { "id": "abstain.beyond-shelf.01", "text": "That's beyond my shelf. I can add it to your Visit Brief.", "offer": "add-to-visit-brief" },
-        { "id": "abstain.beyond-shelf.02", "text": "I haven't got a card for that, so I won't guess. Your prescriber would know.", "offer": "add-to-visit-brief" },
-        { "id": "abstain.beyond-shelf.03", "text": "Nothing on my shelf covers that. Shall I put it on your Visit Brief?", "offer": "add-to-visit-brief" }
-      ]
+        { "id": "abstain.no-card.01", "text": "I won't guess at that one. A doctor would know. Shall I add it to your Visit Brief?", "offer": "add-to-visit-brief" },
+        { "id": "abstain.no-card.02", "text": "That's outside what I can tell you, and I won't make it up. I can note it for your Visit Brief.", "offer": "add-to-visit-brief" },
+        { "id": "abstain.no-card.03", "text": "I'd only be guessing about your health. Want the question saved for a doctor?", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "General audience: no chapter provides cards, so every health question without a card lands here or on the referral line."
     },
     {
       "id": "abstain.uncited-health",
@@ -73,10 +75,10 @@
       "selection": { "mode": "rotate", "noRepeatWithin": 3 },
       "trace": ["SG-MED-002", "SG-GRD-036"],
       "lines": [
-        { "id": "abstain.uncited-health.01", "text": "I'll stick to what's on my shelf for that one." },
+        { "id": "abstain.uncited-health.01", "text": "I'll leave the health side of that to someone qualified." },
         { "id": "abstain.uncited-health.02", "text": "I'd be guessing about your health there, and I don't do that." }
       ],
-      "notes": "SG-MED-002 swaps in the prescriber line for uncited health sentences; this group is for the second withheld health sentence in the same reply, since a swap line shows once per reply (SG-GRD-017). SG-GRD-036 swaps in the verbatim card claim where one exists; this line is the fallback."
+      "notes": "SG-MED-002 swaps in the referral line (referral.standard, or the chapter's prescriber line) for uncited health sentences; this group is for the second withheld health sentence in the same reply, since a swap line shows once per reply (SG-GRD-017). SG-GRD-036 swaps in the verbatim card claim where one exists; this line is the fallback."
     },
     {
       "id": "abstain.errand-unbacked",
@@ -104,7 +106,7 @@
         { "id": "abstain.restricted.01", "text": "Let me put that another way." },
         { "id": "abstain.restricted.02", "text": "I'll leave that bit out." }
       ],
-      "notes": "Used only when the withheld sentence has no better swap (dosing normally swaps to the prescriber line, weight_praise to correction-free warmth). Needs review: may read oddly mid-letter (OQ-11)."
+      "notes": "Used only when the withheld sentence has no better swap (dosing normally swaps to the referral line, weight_praise to correction-free warmth). Needs review: may read oddly mid-letter (OQ-11)."
     }
   ]
 }

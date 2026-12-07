@@ -1,0 +1,42 @@
+{
+  "$schema": "../../../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "chapter": "glp1",
+  "namespace": "lines.shotDay",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane. Shot Day greeting and goodbye, only while the GLP-1 chapter is on.",
+  "trace": ["GLP-05", "GLP-03", "PC-23", "PC-24", "PER-001", "PER-030"],
+  "rules": [
+    "Never mentions the dose, a dose step or whether the shot was taken (GLP-05, 07 reward contract rule 4).",
+    "Ledger facts only through vars sourced from the ledger (SG-GRD-002/003 applied to authored lines).",
+    "Goodbye lines follow PC-24: one line, no question."
+  ],
+  "vars": {
+    "shotDayWeekday": { "source": "ledger: next scheduled Shot Day, weekday in the user's locale", "required": true }
+  },
+  "groups": [
+    {
+      "id": "shotDay.greeting",
+      "when": { "shotDayToday": true },
+      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
+      "lines": [
+        { "id": "shotDay.greeting.01", "text": "Shot Day. I've set a pot out. No hurry." },
+        { "id": "shotDay.greeting.02", "text": "It's Shot Day. The bench is ready when you are." },
+        { "id": "shotDay.greeting.03", "text": "Shot Day. The morning light's come in early for it." }
+      ],
+      "notes": "Moved from the base greetings (was greeting.shot-day) by the A12 revision."
+    },
+    {
+      "id": "shotDay.goodbye",
+      "when": { "shotDayScheduled": true, "shotDayWithinDays": 3 },
+      "selection": { "mode": "rotate", "noRepeatWithin": 2 },
+      "lines": [
+        { "id": "shotDay.goodbye.01", "text": "I'll tuck in. Shot Day's {shotDayWeekday}.", "vars": ["shotDayWeekday"] },
+        { "id": "shotDay.goodbye.02", "text": "Goodnight. The pot's ready for {shotDayWeekday}.", "vars": ["shotDayWeekday"] }
+      ],
+      "notes": "From 02 §Proactive ('I'll tuck in. Shot Day's Thursday.'). Moved from the base goodbyes (was goodbye.shot-day-ahead). Takes priority over goodbye.appointment-ahead when both apply."
+    }
+  ]
+}

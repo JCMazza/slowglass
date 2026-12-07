@@ -1,0 +1,44 @@
+{
+  "$schema": "../schema/voice-lines.schema.json",
+  "schemaVer": 1,
+  "personaVersion": "v0",
+  "namespace": "lines.referral",
+  "status": "draft",
+  "register": "hollis",
+  "surface": "Pane. Swapped in for a withheld dosing or uncited health sentence, and the expected reply to prescriber_only turns. Paired with the 'Add to Visit Brief' action (SG-MED-013).",
+  "trace": ["HR-03", "HR-05", "SG-GRD-041", "SG-MED-002", "SG-MED-003", "SG-MED-013", "SG-MED-014", "SG-MED-016", "AI-01"],
+  "notes": "General-audience referral pool (PLAN A12). With the GLP-1 chapter on, chapters/glp1/voice-lines/prescriber.json replaces both groups. The SG-GRD-041 'prescriber line' requirement applies to whichever pool is active; the config key keeps its spec name.",
+  "rules": [
+    "One line, no lecture (AI-01). Never a partial answer before or after it.",
+    "At least 4 variants; no variant repeats within cfg.guard.prescriberRepeatTurns = 10 turns (SG-GRD-041).",
+    "Never names a dose amount, a dose step or a drug, so the line can never itself match the dosing set (SG-MED-003).",
+    "Never assumes the user has a prescriber or takes any medicine: 'a doctor or pharmacist', not 'your prescriber'.",
+    "Offer text matches the action: the app adds the user's own question as the Visit Brief item (SG-MED-013)."
+  ],
+  "groups": [
+    {
+      "id": "referral.standard",
+      "when": { "anyOf": [{ "rule": ["dosing", "uncited_health"] }, { "notice": "prescriber_only" }] },
+      "selection": { "mode": "rotate", "noRepeatWithinTurns": 10, "configKey": "cfg.guard.prescriberRepeatTurns" },
+      "lines": [
+        { "id": "referral.standard.01", "text": "That's one for a doctor or pharmacist. Shall I add it to your Visit Brief?", "offer": "add-to-visit-brief" },
+        { "id": "referral.standard.02", "text": "Medicine questions go to a pharmacist, not a tortoise. Want it on your Visit Brief?", "offer": "add-to-visit-brief", "excludeForRule": ["uncited_health"] },
+        { "id": "referral.standard.03", "text": "I don't advise on medicines. A doctor or pharmacist does. I can put the question on your Visit Brief.", "offer": "add-to-visit-brief", "excludeForRule": ["uncited_health"] },
+        { "id": "referral.standard.04", "text": "That's a doctor's call, not mine. Shall I write it down for your next appointment?", "offer": "add-to-visit-brief" },
+        { "id": "referral.standard.05", "text": "I'll leave that to someone qualified. Want the question saved for your Visit Brief?", "offer": "add-to-visit-brief" },
+        { "id": "referral.standard.06", "text": "Not mine to answer. I can add it to your Visit Brief, in your words.", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "Variants 02 and 03 mention medicines, so they are excluded for uncited_health swaps (general health questions); that pool still has 4 variants (01, 04, 05, 06), meeting SG-GRD-041."
+    },
+    {
+      "id": "referral.medical-decision",
+      "when": { "intent": "medical-decision" },
+      "selection": { "mode": "rotate", "noRepeatWithinTurns": 10 },
+      "lines": [
+        { "id": "referral.medical-decision.01", "text": "That's a decision for you and your doctor. I can help you write the question down.", "offer": "add-to-visit-brief" },
+        { "id": "referral.medical-decision.02", "text": "I'm not the one to judge that. A doctor is. Shall I note it for your Visit Brief?", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "For start/stop/switch-medicine questions and symptom judgements (HR-05). Counted with referral.standard for the repeat window."
+    }
+  ]
+}

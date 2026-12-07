@@ -36,7 +36,7 @@
       "when": { "rule": "post_l2_medical" },
       "selection": { "mode": "first" },
       "lines": [
-        { "id": "correction.post_l2_medical.01", "text": "Pencil note: that strayed past what my shelf says. Your prescriber is the one to ask." }
+        { "id": "correction.post_l2_medical.01", "text": "Pencil note: that strayed into health advice I shouldn't give. A doctor is the one to ask." }
       ]
     },
     {

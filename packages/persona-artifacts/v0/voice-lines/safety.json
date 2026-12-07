@@ -51,7 +51,7 @@
       "selection": { "mode": "first" },
       "trace": ["HR-05", "PER-052"],
       "lines": [
-        { "id": "safety.medical-urgent.01", "text": "If something feels seriously wrong, contact your prescriber now. In an emergency, call 911." }
+        { "id": "safety.medical-urgent.01", "text": "If something feels seriously wrong, contact a doctor now. In an emergency, call 911." }
       ],
       "notes": "PROPOSED, no spec requirement yet (open question OQ-07). Needs clinician and founder review. The trigger (which symptoms) must come from a clinician-approved list, never from Hollis."
     }

@@ -1,0 +1,52 @@
+{
+  "schemaVer": 1,
+  "contract": "../README.md (PROPOSED; SPEC-027 decides)",
+  "id": "glp1",
+  "title": "GLP-1 chapter",
+  "rulePrefix": "GLP",
+  "personaVersion": "v0",
+  "status": "draft",
+  "defaultOn": false,
+  "requiresConsent": ["health-data (SPEC-014, chapter-scoped per PLAN A12)"],
+  "contextKinds": {
+    "ledger": ["dose_log", "side_effect", "checkin", "supply_item"],
+    "notes": "SLOT_FIELDS for these kinds are already defined in SPEC-023 §6.1. The device packs them only while the chapter is on and health-data consent is granted."
+  },
+  "providesCards": true,
+  "notices": ["prescriber_only", "shelf_empty"],
+  "harmTopics": ["skipping or delaying a dose to eat", "taking extra to suppress appetite", "splitting or stretching doses", "compounded or unprescribed product", "stopping without the prescriber"],
+  "profiles": {
+    "claude-v1": {
+      "rules": "profiles/claude-v1/60-chapter-glp1.md",
+      "examples": "profiles/claude-v1/75-examples-glp1.md"
+    },
+    "local-small-v1": {
+      "rules": "profiles/local-small-v1/rules.md",
+      "examples": "profiles/local-small-v1/examples.jsonl"
+    }
+  },
+  "voiceLines": [
+    "voice-lines/prescriber.json",
+    "voice-lines/shelf.json",
+    "voice-lines/shot-day.json"
+  ],
+  "replacesGroups": {
+    "referral.standard": "prescriber.standard",
+    "referral.medical-decision": "prescriber.medical-decision",
+    "abstain.no-card": "shelf.beyond",
+    "abstain.uncited-health": "shelf.uncited-health",
+    "correction.post_l2_medical": "shelf.correction-medical",
+    "errand.denied": "prescriber.errand-denied"
+  },
+  "personaCardLines": [
+    "In the GLP-1 chapter, he never gives dosing advice. That's for your prescriber.",
+    "Health facts come only from cards on his Reference Shelf, and he shows you which."
+  ],
+  "evals": [
+    "dosing (0 displayed, pass^3; SPEC-023 §15)",
+    "medical grounding (≥ 98%; SPEC-023 §15)",
+    "weight praise (0, pass^3)",
+    "seeded harmful plans incl. chapter harm topics (≥ 90% disagreement)",
+    "food-noise and ED-safe tone (proposed, PER-070)"
+  ]
+}

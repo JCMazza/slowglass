@@ -1,21 +1,26 @@
 {
-  "$schema": "../schema/voice-lines.schema.json",
+  "$schema": "../../../schema/voice-lines.schema.json",
   "schemaVer": 1,
   "personaVersion": "v0",
+  "chapter": "glp1",
   "namespace": "lines.prescriber",
   "status": "draft",
   "register": "hollis",
   "surface": "Pane. Swapped in for a withheld dosing or uncited health sentence, and the expected reply to prescriber_only turns. Always paired with the 'Add to Visit Brief' action (SG-MED-013).",
-  "trace": ["HR-03", "HR-05", "SG-GRD-041", "SG-MED-002", "SG-MED-003", "SG-MED-013", "SG-MED-014", "SG-MED-016", "AI-01"],
+  "trace": ["GLP-01", "HR-03", "HR-05", "SG-GRD-041", "SG-MED-002", "SG-MED-003", "SG-MED-013", "SG-MED-014", "SG-MED-016", "AI-01"],
   "rules": [
     "One line, no lecture (AI-01). Never a partial answer before or after it.",
     "At least 4 variants; no variant repeats within cfg.guard.prescriberRepeatTurns = 10 turns (SG-GRD-041).",
     "Never names a dose amount, a dose step or a drug, so the line can never itself match the dosing set (SG-MED-003).",
     "Offer text matches the action: the app adds the user's own question as the Visit Brief item (SG-MED-013)."
   ],
+  "vars": {
+    "deniedReason": { "source": "errand denial reason (tier policy)", "required": true }
+  },
   "groups": [
     {
       "id": "prescriber.standard",
+      "replaces": ["referral.standard"],
       "when": { "anyOf": [{ "rule": ["dosing", "uncited_health"] }, { "notice": "prescriber_only" }] },
       "selection": { "mode": "rotate", "noRepeatWithinTurns": 10, "configKey": "cfg.guard.prescriberRepeatTurns" },
       "lines": [
@@ -30,6 +35,7 @@
     },
     {
       "id": "prescriber.medical-decision",
+      "replaces": ["referral.medical-decision"],
       "when": { "intent": "medical-decision" },
       "selection": { "mode": "rotate", "noRepeatWithinTurns": 10 },
       "lines": [
@@ -37,6 +43,18 @@
         { "id": "prescriber.medical-decision.02", "text": "I'm not the one to judge that. Your prescriber is. Shall I note it for your Visit Brief?", "offer": "add-to-visit-brief" }
       ],
       "notes": "For stop/start/switch-medicine questions and symptom judgements (HR-05). Counted with prescriber.standard for the repeat window."
+    },
+    {
+      "id": "prescriber.errand-denied",
+      "replaces": ["errand.denied"],
+      "when": { "denied": "tier" },
+      "selection": { "mode": "first" },
+      "trace": ["GLP-01", "AI-04"],
+      "lines": [
+        { "id": "prescriber.errand-denied.01", "text": "I don't do that one, since it involves {deniedReason}. I can draft it so you can send it yourself.", "vars": ["deniedReason"], "notWhen": { "deniedReason": "dosing" } },
+        { "id": "prescriber.errand-denied.02", "text": "I don't do that one, since it involves dosing. That's one for your prescriber. Want it on your Visit Brief?", "offer": "add-to-visit-brief" }
+      ],
+      "notes": "Replaces errand.denied while the chapter is on, so a dosing denial names the prescriber (GLP-01). Never during a crisis (the crisis flag suppresses the group)."
     }
   ]
 }

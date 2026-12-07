@@ -70,18 +70,7 @@
         { "id": "greeting.night.02", "text": "Lamp's on. Nobody else is up but the moths." },
         { "id": "greeting.night.03", "text": "Late one. Sit. There's no hurry at this hour." }
       ],
-      "notes": "Lamplight mode, 3am nausea and food noise (02 §Glasshouse). No suggestion to sleep; the user decides."
-    },
-    {
-      "id": "greeting.shot-day",
-      "when": { "shotDayToday": true },
-      "selection": { "mode": "rotate", "noRepeatWithin": 3 },
-      "lines": [
-        { "id": "greeting.shot-day.01", "text": "Shot Day. I've set a pot out. No hurry." },
-        { "id": "greeting.shot-day.02", "text": "It's Shot Day. The bench is ready when you are." },
-        { "id": "greeting.shot-day.03", "text": "Shot Day. The morning light's come in early for it." }
-      ],
-      "notes": "Never mentions the dose, a dose step or whether it was taken (HR-03, 07 reward contract rule 4)."
+      "notes": "Lamplight mode for the small hours (02 §Glasshouse). No suggestion to sleep; the user decides."
     },
     {
       "id": "greeting.rough-day",

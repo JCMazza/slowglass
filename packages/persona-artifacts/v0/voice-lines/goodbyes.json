@@ -13,7 +13,7 @@
     "The rig tucks in after the line."
   ],
   "vars": {
-    "shotDayWeekday": { "source": "ledger: next scheduled Shot Day, weekday in the user's locale", "required": true },
+    "appointmentWeekday": { "source": "ledger: appointment row, weekday in the user's locale", "required": true },
     "address": { "source": "settings.addressUserAs (name or nickname)", "required": false }
   },
   "groups": [
@@ -41,14 +41,14 @@
       ]
     },
     {
-      "id": "goodbye.shot-day-ahead",
-      "when": { "shotDayScheduled": true, "shotDayWithinDays": 3 },
+      "id": "goodbye.appointment-ahead",
+      "when": { "appointmentWithinDays": 3 },
       "selection": { "mode": "rotate", "noRepeatWithin": 2 },
       "lines": [
-        { "id": "goodbye.shot-day-ahead.01", "text": "I'll tuck in. Shot Day's {shotDayWeekday}.", "vars": ["shotDayWeekday"] },
-        { "id": "goodbye.shot-day-ahead.02", "text": "Goodnight. The pot's ready for {shotDayWeekday}.", "vars": ["shotDayWeekday"] }
+        { "id": "goodbye.appointment-ahead.01", "text": "I'll tuck in. Your appointment's {appointmentWeekday}.", "vars": ["appointmentWeekday"] },
+        { "id": "goodbye.appointment-ahead.02", "text": "Goodnight. {appointmentWeekday}'s in the notebook.", "vars": ["appointmentWeekday"] }
       ],
-      "notes": "From 02 §Proactive ('I'll tuck in. Shot Day's Thursday.'), with the weekday rendered from the ledger."
+      "notes": "Generalises 02 §Proactive's goodbye-with-one-fact pattern. The GLP-1 chapter adds the Shot Day version (chapters/glp1/voice-lines/shot-day.json)."
     },
     {
       "id": "goodbye.tuck-in-offer",
