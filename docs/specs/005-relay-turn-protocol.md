@@ -55,6 +55,23 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 - SG-RELAY-018 (event) When a step after the first carries a valid lease, the relay shall serve it without a Durable Object call.
 - SG-RELAY-019 (unwanted) If the Worker runs in production with `LLM_MODE` other than `prod` or without the HMAC secret, then the relay shall refuse every request with `{kind, code}` and no stream.
 
+### 3.1 Persona and prompt-cache layout (W3-S1; 06 §4.4, §5.6)
+
+- SG-RELAY-020 (ubiquitous) The relay shall select the persona as a versioned, frozen artifact by the request's `personaVersion` and reject an unknown version; while the artifact is a stub it shall be flagged `stub` and carry no Life Chapter content (PLAN A12).
+- SG-RELAY-021 (ubiquitous) The relay shall render the device's per-user block as tagged data at the start of the first user message and never in the system prompt.
+- SG-RELAY-022 (ubiquitous) The relay shall render the tools, the system prompt and the first user message of a session byte-identically on every turn, and the system prompt identically for every user.
+- SG-RELAY-023 (ubiquitous) The relay shall place volatile values (operator notes such as the local time, the tool-choice instruction, the continuation) after the last cache breakpoint.
+
+### 3.2 Device relay provider (`apps/mobile/src/platform/models/relay`, W3-S1)
+
+- SG-RELAY-024 (ubiquitous) The relay provider shall decode the SSE frame union into the normalized model events and pass the model-provider conformance kit.
+- SG-RELAY-025 (ubiquitous) The relay provider shall send the route, persona version, session, UUIDv7 `clientTurnId` and the per-user block as `userBlock`, and refuse any other system text as `InvalidRequest` without a network call.
+- SG-RELAY-026 (ubiquitous) The relay provider shall hand every decoded frame, including `safety`, `quota`, `mood` and the `contSig` of `done` and `error`, to the injected frame observer.
+- SG-RELAY-027 (event) When a `quota` frame arrives, the relay provider shall send its receipt as `prevReceipt` on the next request.
+- SG-RELAY-028 (event) When a turn is continued after a `meta` frame, the relay provider shall send the next step with that frame's lease and the same `clientTurnId`, and shall never replace text already shown.
+- SG-RELAY-029 (unwanted) If a request fails before any `meta` frame, then the relay provider shall resend the same step with the same `clientTurnId`.
+- SG-RELAY-030 (ubiquitous) The relay provider shall end every stream with exactly one typed terminal event (HTTP status, dropped body, step deadline or abort) that the error-copy catalogue maps to user copy.
+
 ## 4. Correctness properties
 
 | ID | Kind | Statement | Validates | Test |
@@ -84,9 +101,17 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 | Stream normalize + frame encode | every chunk | 2,000 tokens | O(bytes) | O(1) carry | ~0.3–1 ms / 400 tokens | BENCH-MODEL-NORMALIZE | pass-through flag |
 | Delta coalescing | every delta | — | O(1) amortized | ≤ 32 B buffer | — | — | — |
 | Cold `/turn` incl. L0 load, 400- and 2,000-token turns | first request per isolate | — | — | — | < 10 ms CPU (spike 3, not yet run) | spike 3 | Workers Paid (founder) |
+| Prompt layout (`buildModelRequest`) | every step | userBlock ≤ 32,000 chars | O(request) | O(userBlock) | — | in `relay/bench/turn-cpu.mjs` | — |
+| Device SSE decode (`SseSplitter` + `decodeFrame`) | every chunk on the phone | 2,000 tokens/turn | O(bytes) | O(longest frame) carry | — | — | — |
+| Device turn ledger | every request | ≤ 16 open turns (Map, insertion-order eviction) | O(1) | O(16) | — | — | — |
+
+`relay/bench/turn-cpu.mjs` in V8 (Windows dev machine, node 24; a proxy, not Workers CPU), W3-S1: cold 400-token turn 12.0–13.0 ms (M0 baseline 11.5–13.6 ms), cold 2,000-token turn 16.2–17.1 ms (baseline 15.0–15.3 ms), warm p50 1.2–1.3 ms / 3.3–3.4 ms; a 250 KB last user message adds ≈ 6 ms cold (18.7 ms), 2.3 ms warm. The turn now also runs the L2 subrequest (fixture provider) and the whole-message L0 scan.
 
 ## 7. Open questions and UNVERIFIED items
 
 - Spike 1 (SSE through the Worker into `expo/fetch` on an Android **release** APK, no buffering) has not run; it needs a release build (W4/W6 on the emulator first).
 - Spike 3 (cold `/turn` CPU on Free) has not run against a deployed Worker (no deploy until "ready"; `wrangler dev` numbers are not representative).
 - Integration tests must read the SSE body before awaiting `waitOnExecutionContext`, or they deadlock (see `relay/src/routes/turn.test.ts`).
+- The persona stub (0.2.0) is shorter than the 512-token minimum cacheable prefix on Haiku/Sonnet 5.5, so breakpoint 1 will not cache until the reviewed persona (PR #4) lands. `cache_read_input_tokens > 0` on turn 2 against dev (06 §5.6) is unverified: no paid call before "ready".
+- The ModelEvent union has no `safety` event, so the device provider reports relay-only frames through an injected observer (SG-RELAY-026). A port event is proposed to O.
+- Consented recipients come from the `ConsentToken` keys; no minter exists yet (packages/privacy), so device tests cover only the empty list.

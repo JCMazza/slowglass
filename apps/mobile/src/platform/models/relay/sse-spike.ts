@@ -21,7 +21,7 @@ function uuid7(now: number): string {
 function body(text: string, now: number): string {
   return JSON.stringify({
     route: 'dev.local',
-    personaVersion: '0.1.0',
+    personaVersion: '0.2.0',
     sessionId: uuid7(now - 1000),
     sessionStartedAt: now - 1000,
     messages: [{ role: 'user', parts: [{ type: 'text', text }] }],

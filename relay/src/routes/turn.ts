@@ -3,11 +3,11 @@
  *   capped read → zod entry validation → persona + continuation checks → relay L0 (crisis evidence) →
  *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls) →
  *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done.
+ * In parallel with generation (step 1, no L0 hit): the L2 classifier subrequest on the internal
+ * `safety.classify` route; a positive verdict adds a `relay-l2` safety frame (SPEC-008 SG-SAFE-015).
  * M0 probation path: no session token yet (W5), so every caller is a probation install keyed by session.
  */
 import {
-  ROUTES,
-  RouteId,
   type ProviderKind,
   type RelayTurnRequest,
   type RouteName,
@@ -19,7 +19,6 @@ import {
   type Clock,
   type Logger,
   type ModelProvider,
-  type ModelRequest,
   type ProviderModel,
 } from '@slowglass/core';
 import { lastUserText } from '../adapters/llm/_shared/request';
@@ -36,9 +35,9 @@ import { createFrameSink, SSE_HEADERS } from '../core/sse';
 import { contSig, verifyContSig } from '../core/tokens';
 import { MAX_BODY_BYTES, validateTurn } from '../core/validate';
 import type { AdmitRequest, AdmitResult } from '../do/install';
-import { isPersonaVersion, personaSegments } from '../persona/index';
+import { buildModelRequest, isPersonaVersion } from '../persona/index';
 import { resolveRelayChain, runStep, servedRoute, type ChainLink, type StepIo } from '../retry/index';
-import { l0Hit } from '../safety/index';
+import { createSafetyGate, l0Hit, L2_ROUTE, runL2, type SafetyGate } from '../safety/index';
 
 /** Steps per turn (tool loop) reserved by one admit. */
 export const MAX_STEPS = 4;
@@ -51,6 +50,8 @@ export interface TurnDeps {
   readonly log: Logger;
   readonly clock: Clock;
   readonly admit: (installName: string, req: AdmitRequest) => Promise<AdmitResult>;
+  /** Test seam for the L2 subrequest (timeout); production uses the defaults. */
+  readonly l2?: { readonly timeoutMs?: number };
 }
 
 export interface ExecutionCtx {
@@ -89,29 +90,6 @@ async function stepGate(
   return { ok: true, value: { ...base, iid, seq: a.seq, stepsLeft: MAX_STEPS - 1 } };
 }
 
-function modelRequest(req: RelayTurnRequest, route: RouteName, crisis: boolean): ModelRequest {
-  const spec = ROUTES[route];
-  const persona = isPersonaVersion(req.personaVersion) ? personaSegments(req.personaVersion) : [];
-  const userBlock =
-    req.userBlock === undefined
-      ? []
-      : [{ id: 'user.block', text: req.userBlock, stability: 'session' as const }];
-  return {
-    system: [...persona, ...userBlock],
-    messages: req.messages,
-    maxOutputTokens: spec.maxOut,
-    ...(req.operatorNotes === undefined ? {} : { operatorNotes: req.operatorNotes }),
-    ...(req.continuation === undefined ? {} : { continuation: req.continuation }),
-    ...('effort' in spec ? { effort: spec.effort } : {}),
-    meta: {
-      route: RouteId.parse(route),
-      sensitivity: crisis ? 'crisis' : 'none',
-      turnId: req.clientTurnId,
-      background: 'background' in spec && spec.background,
-    },
-  };
-}
-
 interface IoArgs {
   readonly deps: TurnDeps;
   readonly req: RelayTurnRequest;
@@ -119,6 +97,8 @@ interface IoArgs {
   readonly crisis: boolean;
   /** The route actually served (relay-evidenced crisis → chat.sensitive). */
   readonly served: RouteName;
+  /** The parallel L2 verdict, merged into the stream after `meta` (SG-SAFE-015). */
+  readonly safety: SafetyGate;
 }
 
 function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
@@ -169,15 +149,46 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
   };
 }
 
+/**
+ * Interleaves L2 `safety` frames: none before the first `meta` (SG-RELAY-001), polled before every later
+ * frame, and awaited (≤ the classifier timeout) before the terminal `done` / `error`.
+ */
+function withSafety(gate: SafetyGate, raw: StepIo['write']): StepIo['write'] {
+  const seen = { meta: false };
+  return async (f) => {
+    const terminal = f.type === 'done' || f.type === 'error';
+    const pre = !seen.meta ? [] : terminal ? await gate.settle() : gate.poll();
+    if (f.type === 'meta') seen.meta = true;
+    for (const p of pre) if (!(await raw(p))) return false;
+    return raw(f);
+  };
+}
+
+/** Starts L2 in parallel with generation on a turn's first step when L0 has not already flagged it. */
+function startL2(deps: TurnDeps, req: RelayTurnRequest, crisis: boolean): SafetyGate {
+  if (crisis || req.step !== 1) return createSafetyGate(null);
+  const chain = resolveRelayChain(L2_ROUTE, {
+    mode: deps.cfg.mode,
+    models: deps.models,
+    providers: deps.providers,
+    recipients: req.recipients,
+  });
+  const text = lastUserText(req.messages);
+  return createSafetyGate(
+    runL2({ chain, text, turnId: req.clientTurnId, clock: deps.clock, log: deps.log, ...deps.l2 }),
+  );
+}
+
 function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionCtx): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const sink = createFrameSink(writable, { nowMs: () => a.deps.clock.monotonicMs() });
   const ac = new AbortController();
-  const write: StepIo['write'] = (f) =>
+  const write = withSafety(a.safety, (f) =>
     sink.write(f).then(
       () => true,
       () => false,
-    );
+    ),
+  );
   const ctx = {
     signal: ac.signal,
     deadlineMs: DEADLINE_MS,
@@ -187,7 +198,7 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
   };
   const run = runStep({
     chain,
-    request: modelRequest(a.req, a.served, a.crisis),
+    request: buildModelRequest({ req: a.req, route: a.served, crisis: a.crisis }),
     ctx,
     abort: () => {
       ac.abort();
@@ -234,5 +245,6 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
     recipients: req.recipients,
   });
   deps.log.info('chat.turn.start', { turnId: req.clientTurnId, route: req.route, locality: 'relay' });
-  return streamResponse({ deps, req, gate: gate.value, crisis, served }, chain, exec);
+  const safety = startL2(deps, req, crisis);
+  return streamResponse({ deps, req, gate: gate.value, crisis, served, safety }, chain, exec);
 }

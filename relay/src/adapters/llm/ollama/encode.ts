@@ -67,13 +67,31 @@ function toChat(m: Message): readonly ChatMessage[] {
     : [{ role: 'assistant', content }];
 }
 
-/** One system message (generic OpenAI-compatible profile, 06 §4.4): persona, user block, then the tail. */
+/**
+ * One system message (generic OpenAI-compatible profile, 06 §4.4): persona and relay-authored segments, then
+ * the tail. The per-user `session` block is device data and never goes here (SG-RELAY-021).
+ */
 function systemText(req: ModelRequest, persona: readonly SystemSegment[], model: ProviderModel): string {
-  return [...persona, ...req.system]
+  return [...persona, ...req.system.filter((s) => s.stability !== 'session')]
     .map((s) => s.text)
     .concat(tailInstructions(req, model.caps))
     .filter((s) => s !== '')
     .join('\n\n');
+}
+
+/** The per-user block opens the first user message, as in the Anthropic layout (06 §5.6). */
+function withUserBlock(req: ModelRequest, chat: readonly ChatMessage[]): readonly ChatMessage[] {
+  const head = req.system
+    .filter((s) => s.stability === 'session')
+    .map((s) => s.text)
+    .join('\n\n');
+  const first = chat[0];
+  if (head === '' || first?.role !== 'user' || !('content' in first)) return chat;
+  const content: string | readonly ContentPart[] =
+    typeof first.content === 'string'
+      ? `${head}\n\n${first.content}`
+      : [{ type: 'text', text: head }, ...first.content];
+  return [{ role: 'user', content }, ...chat.slice(1)];
 }
 
 /** @complexity time O(request) space O(request) */
@@ -88,7 +106,7 @@ export function encodeOllama(
     model: model.providerModelId,
     messages: [
       ...(system === '' ? [] : [{ role: 'system' as const, content: system }]),
-      ...req.messages.flatMap(toChat),
+      ...withUserBlock(req, req.messages.flatMap(toChat)),
     ],
     stream: true,
     stream_options: { include_usage: true },
