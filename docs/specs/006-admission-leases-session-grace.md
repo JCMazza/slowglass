@@ -49,16 +49,27 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 - SG-LIMIT-011 (unwanted) If an install cannot attest, then the relay shall register it on the probation tier with the same model family instead of refusing it.
 - SG-LIMIT-012 (event) When a new install registers, the relay shall grant it 15 Sonnet turns for `chat.sitting` within its first 24 h.
 - SG-LIMIT-013 (unwanted) If the same `(turnId, step)` is admitted twice, then the InstallDO shall reject the duplicate inside the same `admit` call.
-- SG-LIMIT-014 (unwanted) If a turn carries relay-side crisis evidence, then the relay shall debit the separate safety bucket and never refuse the turn.
+- SG-LIMIT-014 (unwanted) If a turn carries relay-side crisis evidence and its install token has a valid HMAC and audience, then the relay shall debit the separate safety bucket and never refuse the turn for quota, for the token's expiry or for the InstallDO's state.
 - SG-LIMIT-015 (unwanted) If a device labels a turn as crisis without relay evidence, then the relay shall meter it as `chat.everyday`.
 - SG-LIMIT-016 (event) When any step of `/v1/turn` arrives, the relay shall verify the install token's HMAC, audience and expiry before the lease check, admission or any model call.
-- SG-LIMIT-017 (unwanted) If the install token is missing, malformed, forged or minted for another audience, then the relay shall answer `network/AttestationFailed` and open no stream.
-- SG-LIMIT-018 (unwanted) If the install token has expired, then the relay shall answer `network/TokenExpired` and open no stream.
+- SG-LIMIT-017 (unwanted) If the install token is missing, malformed, forged or minted for another audience, then the relay shall answer `network/AttestationFailed` (HTTP 401) and open no stream, with or without crisis evidence.
+- SG-LIMIT-018 (unwanted) If the install token has expired and the step carries no relay crisis evidence, then the relay shall answer `network/TokenExpired` (HTTP 401) and open no stream.
 - SG-LIMIT-019 (ubiquitous) The relay shall key the InstallDO by the install id from the verified token, never by a value the client chooses.
-- SG-LIMIT-020 (unwanted) If the relay's ENVIRONMENT is not `dev` and its HMAC key is the public dev key, then the relay shall reject every install token.
+- SG-LIMIT-020 (unwanted) If the relay's ENVIRONMENT is not `dev` and its HMAC key is missing or is the public dev key, then the relay shall refuse to serve and reject every install token.
 - SG-LIMIT-021 (unwanted) If a lease for a later step was minted for a different install, then the relay shall reject it.
 - SG-LIMIT-022 (unwanted) If the InstallDO is unavailable for a turn with relay crisis evidence, then the relay shall still admit the turn with a lease.
 - SG-LIMIT-023 (state) While an install's `crisisUntil` is in the future, the relay shall report its admitted turns as crisis-evidenced, including their later steps (the signed lease carries the evidence, since steps 2..n make no DO call).
+- SG-LIMIT-024 (unwanted) If the install token has expired but its HMAC and audience are valid, and the step carries relay crisis evidence, then the relay shall admit the step with a degraded lease.
+
+Crisis and the token (O decision, 2026-12-07; SG-LIMIT-014, 016, 017, 018 and 024 read together). The relay always verifies the token first (SG-LIMIT-016). What a crisis turn is excused from is the token's *age*, never its *authenticity*:
+
+| Token | No relay crisis evidence | Relay crisis evidence |
+|---|---|---|
+| Valid | admitted | admitted (safety bucket) |
+| Genuine (HMAC and audience valid) but expired | `TokenExpired`, 401, no DO call | admitted, `degraded: true` (SG-LIMIT-024) |
+| Missing, malformed, forged, wrong audience, dev key outside dev | `AttestationFailed`, 401, no DO call | `AttestationFailed`, 401, no DO call |
+
+"Relay crisis evidence" for this rule is what the relay can know without a Durable Object call: L0 on the current message (any step), or the crisis flag signed into the step's lease (steps 2..n; it is set at admission from L0 or the install's live `crisisUntil`, SG-LIMIT-023). On step 1 the stored `crisisUntil` alone does not excuse an expired token, because reading it would cost a DO call on a token failure (SPEC-006/P10); that device refreshes silently and loses nothing. An expired-token crisis step 1 is admitted on the install's own DO (the id is HMAC-proven), so replays are still deduped and W5-S1b's safety bucket can meter it. The refused cases are safe because the crisis card is bundled on the device and never depends on the relay (SG-SAFE-002, SG-NET-040).
 
 ## 4. Correctness properties (06 §5.3; P3 is reserved)
 
@@ -72,7 +83,7 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 | SPEC-006/P7 | model-based | No `quota` refusal for turn k > 1 of an admitted session within the grace | SG-LIMIT-005 | W5 |
 | SPEC-006/P8 | invariant | `rowsWritten == 1` per admitted turn (Workers runtime) | SG-LIMIT-001 | `relay/src/routes/turn.test.ts` |
 | SPEC-006/P9 | invariant | ∀ two installs a ≠ b and any shared `clientTurnId`: admitting on a never changes b's row, seq or ring | SG-LIMIT-019 | `relay/src/admission/admit.test.ts` |
-| SPEC-006/P10 | invariant | ∀ token failure (missing, malformed, forged, wrong audience, expired, dev key outside dev): the gate returns an error before any DO call | SG-LIMIT-016, SG-LIMIT-017, SG-LIMIT-018, SG-LIMIT-020 | `relay/src/admission/admit.test.ts` |
+| SPEC-006/P10 | invariant | ∀ token failure (missing, malformed, forged, wrong audience, dev key outside dev, or expired without relay crisis evidence): the gate returns an error before any DO call; crisis evidence never turns a missing, malformed or forged token into an admit | SG-LIMIT-016, SG-LIMIT-017, SG-LIMIT-018, SG-LIMIT-020, SG-LIMIT-024 | `relay/src/admission/admit.test.ts` |
 
 ## 5. Errors
 
@@ -80,10 +91,12 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 |---|---|---|---|---|
 | Bucket or ink empty at session start | domain / AllowanceDeferred (not an error frame) | after `retryAfterMs` | ink soft-landing card + 988 line | `limit.soft_landing` (to add) |
 | Attestation fails | network / AttestationFailed → probation | none needed | none | `error{network,AttestationFailed}` |
-| Install token missing, malformed, forged or wrong audience | network / AttestationFailed (HTTP 503 until the proposed 401 mapping lands) | re-register (W5-S1b), then retry once | none (ATT-01, silent) | `error{network,AttestationFailed}` |
-| Session token expired | network / TokenExpired | refresh, then retry once | none | `error{network,TokenExpired}` |
-| Duplicate step | validation / SchemaMismatch (M0); SPEC-025 replays as StreamDropped | none | none | `error{validation,…}` |
-| Forged or expired lease | validation / SchemaMismatch | re-admit through normal admission (grace applies) | none | `error{validation,…}` |
+| Install token missing, malformed, forged or wrong audience | network / AttestationFailed (HTTP 401), also for crisis turns | re-register (W5-S1b), then retry once | none (ATT-01, silent); the bundled crisis card needs no relay | `error{network,AttestationFailed}` |
+| Session token expired, no relay crisis evidence | network / TokenExpired (HTTP 401) | refresh, then retry once | none | `error{network,TokenExpired}` |
+| Session token expired, relay crisis evidence | none: admitted with a degraded lease (SG-LIMIT-024) | the device still refreshes in the background | none | none |
+| Duplicate step 1 | the gate returns validation / SchemaMismatch `clientTurnId`; `/v1/turn` answers provider / DuplicateTurn, HTTP 409 (SPEC-005 SG-RELAY-031); SPEC-025 later replays as StreamDropped | the device restarts once under a fresh turn id | none | none |
+| Forged, misbound or wrong-step lease | validation / SchemaMismatch (HTTP 400) | none | CHAT-05 | `error{validation,…}` |
+| Expired or spent lease | the gate returns validation / SchemaMismatch `lease.exp`; `/v1/turn` answers provider / LeaseExpired, HTTP 409 (SPEC-005 SG-RELAY-032) | the device restarts once at step 1 through normal admission (grace applies) | none | none |
 | InstallDO unavailable | network / HttpStatus 503 (crisis turns: admitted anyway, degraded lease with seq 0) | one jittered retry before first byte (W5-S1b) | letter-later + 988 line | `error{network,HttpStatus}` |
 
 ## 6. Complexity budget (relay)
@@ -99,8 +112,10 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 ## 7. Open questions and UNVERIFIED items
 
 - Founder: `INK_RATE` / `INK_CAP`, `GRACE_TURNS` (8), safety bucket ($1/day, 200 turns), `HOUSEHOLD_MAX` (3), probation pool share (5%) and the Sitting allowance (15 turns).
-- Resolved (W5-S1a): the InstallDO is keyed by the verified install id (SG-LIMIT-019), no longer by `probation:${sessionId}`. Wiring into `relay/src/routes/turn.ts` (W3) and `relay/src/index.ts` (O) is a proposed diff in the W5-S1a PR.
-- Install token (W5-S1a): `Authorization: Bearer <token>`, payload `{v, aud, iid, tier, iat, exp}`, 24 h, `aud = slowglass-relay:<ENVIRONMENT>`. Until O adds an `install` token domain to `relay/src/core/tokens.ts`, the token is signed under a key derived from the relay key, so it can never verify as a lease or receipt.
-- Open (O/founder): should a relay-evidenced crisis turn with an *expired* but genuine token be admitted without a refresh round trip? W5-S1a says no (the device refreshes silently, and the bundled crisis card never needs the relay).
+- Resolved (W5-S1a + integration): the InstallDO is keyed by the verified install id (SG-LIMIT-019), no longer by `probation:${sessionId}`, and `/v1/turn` is wired through `admitStep` (`relay/src/routes/turn.ts`); the dev token route is `POST /v1/dev/install-token` (SPEC-005 SG-RELAY-038/039).
+- Install token: `Authorization: Bearer <token>` (header named in `packages/contracts/src/relay/routes.ts`), payload `{v, aud, iid, tier, iat, exp}`, 24 h, `aud = slowglass-relay:<ENVIRONMENT>`, signed under the `install` token domain of `relay/src/core/tokens.ts`, so it can never verify as a lease, receipt or continuation signature, nor the reverse.
+- Resolved (O, 2026-12-07): a relay-evidenced crisis turn with an *expired* but genuine token is admitted with a degraded lease (SG-LIMIT-024); a missing, malformed or forged token is still refused.
+- Open (O/W5): there is no upper bound on how long ago a token may have expired for SG-LIMIT-024. An old install can therefore get crisis-route turns without refreshing, each one a turn that contains an L0 phrase. W5-S1b's safety bucket (SG-LIMIT-014, SPEC-006/P4) is what bounds that spend; until it lands the turns are unmetered, as every turn is in this stub. HMAC key rotation invalidates all older tokens.
+- Open (W5): `relay/src/routes/turn.ts` maps the gate's duplicate and expired-lease validation errors to the typed restart signals; returning the typed codes from `admitStep` / `checkLease` directly would remove that mapping.
 - A replayed crisis turn is still deduped (SG-RELAY-016: the model never runs twice for one turn); SPEC-025 SG-NET-032 turns the duplicate into a StreamDropped replay so the device continues.
 - Whether the Workers Rate Limiting binding is enforced on Free (W5 week-1 spike). Spike 4 (App Attest verify CPU on a cold isolate) needs an iPhone and an Apple account: DEFERRED.

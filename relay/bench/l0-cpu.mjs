@@ -1,13 +1,14 @@
 // BENCH-SAFE-L0-RELAY (SPEC-008): CPU of the relay L0 scan over one last user message, in V8, as a proxy for
 // Workers CPU time. Each size runs in a FRESH node process (cold: first call, nothing JIT-warmed), then 20 warm
 // repeats. The input is ordinary prose with no lexicon phrase, so the whole text is scanned (worst case).
-// Usage: node --import tsx relay/bench/l0-cpu.mjs [chars]   (no args: 8k, 64k and 256k characters)
+// Usage: node --import tsx relay/bench/l0-cpu.mjs [chars]   (no args: 8k, the 64,000-char contract cap
+// of one message (SPEC-005 SG-RELAY-036), and 256k for the history of the numbers before the cap)
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const arg = process.argv[2];
 if (arg === undefined) {
-  for (const n of ['8192', '65536', '262144']) {
+  for (const n of ['8192', '64000', '262144']) {
     const r = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), n], {
       encoding: 'utf8',
     });

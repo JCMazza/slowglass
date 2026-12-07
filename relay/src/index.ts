@@ -5,10 +5,11 @@
  * `.message`, and never re-throws. Static assets (/v1/health, later /v1/config and legal pages) are served
  * by the asset layer before this Worker runs.
  */
-import { EpochMs, ProviderKind, RELAY_ROUTES } from '@slowglass/contracts';
+import { EpochMs, ProviderKind, RELAY_DEV_INSTALL_TOKEN_PATH, RELAY_ROUTES } from '@slowglass/contracts';
 import type { Clock, ModelProvider } from '@slowglass/core';
 import { RELAY_MODELS } from '../config/models';
 import type { AdapterDeps } from './adapters/llm/_shared/deps';
+import { mintDevInstallToken } from './admission/index';
 import { MODEL_FACTORIES, type ManifestProviderKind } from './core/adapters.manifest';
 import { parseEnv, type Env, type RelayConfig } from './core/env';
 import { classifyThrown } from './core/errors';
@@ -70,16 +71,36 @@ function buildDeps(env: Env, cfg: RelayConfig): TurnDeps {
 
 const depsCache = new WeakMap<Env, TurnDeps>();
 
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Dev-only token mint (SPEC-005 SG-RELAY-038/039). Two independent conditions, both required: ENVIRONMENT is
+ * `dev` AND the request host is a loopback address. A Worker deployed without `--env production` still has
+ * ENVIRONMENT=dev, but its public host is never loopback, so the route answers 404 there.
+ */
+function isDevTokenRequest(request: Request, url: URL, cfg: RelayConfig): boolean {
+  return (
+    url.pathname === RELAY_DEV_INSTALL_TOKEN_PATH &&
+    request.method === 'POST' &&
+    cfg.environment === 'dev' &&
+    LOOPBACK_HOSTS.has(url.hostname)
+  );
+}
+
 async function route(request: Request, env: Env, exec: ExecutionCtx): Promise<Response> {
   const cfg = parseEnv(env);
   if (!cfg.ok) return errorResponse(cfg.error);
   const deps = depsCache.get(env) ?? buildDeps(env, cfg.value);
   depsCache.set(env, deps);
-  const { pathname } = new URL(request.url);
-  if (pathname === RELAY_ROUTES.turn.path) {
+  const url = new URL(request.url);
+  if (url.pathname === RELAY_ROUTES.turn.path) {
     return request.method === 'POST'
       ? handleTurn(request, deps, exec)
       : json({ kind: 'validation', code: 'Method' }, 405);
+  }
+  if (isDevTokenRequest(request, url, cfg.value)) {
+    const r = await mintDevInstallToken(cfg.value, clock.now());
+    return r.ok ? json(r.value) : errorResponse(r.error);
   }
   return json({ kind: 'validation', code: 'NotFound' }, 404);
 }

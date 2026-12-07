@@ -1,13 +1,18 @@
 /**
  * POST /v1/turn (owner W3; M0 by O). One model step (06 §5.1, §5.3):
  *   capped read → zod entry validation → persona + continuation checks → relay L0 (crisis evidence) →
+ *   the W5 gate `admitStep`: install-token verify (Authorization: Bearer), then
  *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls) →
  *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done.
- * In parallel with generation (step 1, no L0 hit): the L2 classifier subrequest on the internal
- * `safety.classify` route; a positive verdict adds a `relay-l2` safety frame (SPEC-008 SG-SAFE-015).
- * M0 probation path: no session token yet (W5), so every caller is a probation install keyed by session.
+ * A gate refusal opens no stream: 401 for the token (SPEC-006 SG-LIMIT-017/018), and 409 with a typed
+ * restart signal when this `(clientTurnId, step)` cannot go on (SG-RELAY-031/032).
+ * In parallel with generation (step 1, or a continuation directly after it; no L0 hit): the L2 classifier
+ * subrequest on the internal `safety.classify` route; a positive verdict adds a `relay-l2` safety frame
+ * (SPEC-008 SG-SAFE-015, SG-SAFE-019).
  */
 import {
+  ModelKey,
+  ProviderId,
   type ProviderKind,
   type RelayTurnRequest,
   type RouteName,
@@ -23,12 +28,12 @@ import {
 } from '@slowglass/core';
 import { lastUserText } from '../adapters/llm/_shared/request';
 import {
-  checkLease,
-  LEASE_TTL_MS,
-  mintLease,
+  admitStep,
+  INSTALL_TOKEN_HEADER,
+  mintNextLease,
   mintReceipt,
-  type LeasePayload,
-} from '../admission/lease/index';
+  type LeaseGrant,
+} from '../admission/index';
 import type { RelayConfig } from '../core/env';
 import { errorResponse, readTextCapped } from '../core/http';
 import { createFrameSink, SSE_HEADERS } from '../core/sse';
@@ -59,41 +64,70 @@ export interface ExecutionCtx {
 }
 
 /** A semantically invalid turn; `path` names the offending field (never its value). */
-const invalid = (path: 'clientTurnId' | 'personaVersion' | 'continuation' | 'lease'): AppError => ({
+const invalid = (path: 'personaVersion' | 'continuation'): AppError => ({
   kind: 'validation',
   code: 'SchemaMismatch',
   boundary: 'worker-request',
   paths: [path],
 });
 
-/** Admission (step 1) or lease check (step n) → the lease state for this step. */
+const RELAY_PROVIDER = ProviderId.parse('relay');
+const RELAY_MODEL = ModelKey.parse('relay');
+
+/** A typed, content-free signal that this `(clientTurnId, step)` cannot go on (HTTP 409). */
+const restartSignal = (code: 'DuplicateTurn' | 'LeaseExpired'): AppError => ({
+  kind: 'provider',
+  code,
+  providerId: RELAY_PROVIDER,
+  modelKey: RELAY_MODEL,
+  afterFirstToken: false,
+});
+
+/**
+ * The gate reports a replayed step 1 and an expired or spent lease as validation errors; to the device they
+ * are restart signals, not a broken request (SG-RELAY-031/032). A forged, misbound or wrong-step lease
+ * stays a validation error. @complexity time O(1)
+ */
+function resumeSignal(e: AppError): AppError {
+  if (e.kind !== 'validation' || e.boundary !== 'worker-request') return e;
+  if (e.paths[0] === 'clientTurnId') return restartSignal('DuplicateTurn');
+  if (e.paths[0] === 'lease' && e.paths[1] === 'exp') return restartSignal('LeaseExpired');
+  return e;
+}
+
+interface Gate {
+  readonly grant: LeaseGrant;
+  /** Relay crisis evidence for this step: L0, the install's live `crisisUntil`, or the lease's signed flag. */
+  readonly crisis: boolean;
+}
+
+/** Install-token verify, then admission (step 1) or the install-bound lease check (step n). W5 gate. */
 async function stepGate(
   deps: TurnDeps,
   req: RelayTurnRequest,
-  crisis: boolean,
-): Promise<{ ok: true; value: Omit<LeasePayload, 'step' | 'exp'> } | { ok: false; error: AppError }> {
-  const base = { v: 1 as const, turnId: req.clientTurnId, sessionId: req.sessionId };
-  const nowMs = deps.clock.now();
-  if (req.step > 1) {
-    const r = await checkLease(deps.cfg.hmacKey, req.lease ?? '', { ...base, step: req.step, nowMs });
-    return r.ok ? { ok: true, value: r.value } : r;
-  }
-  const iid = `probation:${req.sessionId}`;
-  const a = await deps.admit(iid, {
+  x: { readonly l0: boolean; readonly authorization: string | null },
+): Promise<{ ok: true; value: Gate } | { ok: false; error: AppError }> {
+  const r = await admitStep(deps, {
+    authorization: x.authorization,
     turnId: req.clientTurnId,
-    step: 1,
     sessionId: req.sessionId,
-    crisisEvidence: crisis,
-    nowMs,
+    step: req.step,
+    lease: req.lease,
+    crisisEvidence: x.l0,
+    maxSteps: MAX_STEPS,
+    nowMs: deps.clock.now(),
   });
-  if (!a.ok) return { ok: false, error: invalid('clientTurnId') }; // duplicate (turnId, step)
-  return { ok: true, value: { ...base, iid, seq: a.seq, stepsLeft: MAX_STEPS - 1 } };
+  if (!r.ok) return { ok: false, error: resumeSignal(r.error) };
+  return { ok: true, value: { grant: r.value.grant, crisis: r.value.crisis } };
 }
 
 interface IoArgs {
   readonly deps: TurnDeps;
   readonly req: RelayTurnRequest;
-  readonly gate: Omit<LeasePayload, 'step' | 'exp'>;
+  readonly gate: LeaseGrant;
+  /** Relay L0 matched this message: the `relay-l0` safety frame follows the first `meta` (SG-SAFE-007). */
+  readonly l0: boolean;
+  /** Any relay crisis evidence (L0, live `crisisUntil`, lease flag): persona and route (SG-LIMIT-023). */
   readonly crisis: boolean;
   /** The route actually served (relay-evidenced crisis → chat.sensitive). */
   readonly served: RouteName;
@@ -109,13 +143,8 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
     contSig: (partial) => contSig(key, a.req.clientTurnId, partial),
     async meta(link: ChainLink) {
       const { stepsLeft } = a.gate;
-      const exp = stepsLeft > 0 ? a.deps.clock.now() + LEASE_TTL_MS : 0; // exhausted lease: already expired
-      const lease = await mintLease(key, {
-        ...a.gate,
-        step: a.req.step + 1,
-        stepsLeft: Math.max(0, stepsLeft - 1),
-        exp,
-      });
+      // An exhausted grant yields a lease that is already expired: the next step gets LeaseExpired.
+      const lease = await mintNextLease(key, a.gate, { step: a.req.step, nowMs: a.deps.clock.now() });
       const servedBy = { modelKey: link.model.modelKey, serverFallback: false };
       const meta: SseFrame = {
         type: 'meta',
@@ -126,7 +155,7 @@ function stepIo(a: IoArgs, write: StepIo['write']): StepIo {
         stepsLeft,
       };
       const safety: SseFrame = { type: 'safety', level: 'crisis', source: 'relay-l0', showCrisisCard: true };
-      const out = firstMeta.pending && a.crisis ? [meta, safety] : [meta];
+      const out = firstMeta.pending && a.l0 ? [meta, safety] : [meta];
       firstMeta.pending = false;
       return out;
     },
@@ -164,9 +193,18 @@ function withSafety(gate: SafetyGate, raw: StepIo['write']): StepIo['write'] {
   };
 }
 
-/** Starts L2 in parallel with generation on a turn's first step when L0 has not already flagged it. */
-function startL2(deps: TurnDeps, req: RelayTurnRequest, crisis: boolean): SafetyGate {
-  if (crisis || req.step !== 1) return createSafetyGate(null);
+/**
+ * Whether this step owes an L2 verdict: a turn's first step, or a continuation directly after it. A
+ * continuation at step 2 means step 1 ended without `done`, so its verdict may never have reached the
+ * device; the relay is stateless, so it classifies again instead of guessing (SG-SAFE-019). Later
+ * continuations and plain tool steps do not run it. @complexity time O(1)
+ */
+const owesL2 = (req: RelayTurnRequest): boolean =>
+  req.step === 1 || (req.step === 2 && req.continuation !== undefined);
+
+/** Starts L2 in parallel with generation when the step owes a verdict and L0 has not already flagged it. */
+function startL2(deps: TurnDeps, req: RelayTurnRequest, l0: boolean): SafetyGate {
+  if (l0 || !owesL2(req)) return createSafetyGate(null);
   const chain = resolveRelayChain(L2_ROUTE, {
     mode: deps.cfg.mode,
     models: deps.models,
@@ -229,14 +267,15 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
   if (!v.ok) return errorResponse(v.error);
   const { req, route } = v.value;
   if (!isPersonaVersion(req.personaVersion)) return errorResponse(invalid('personaVersion'));
-  if (
-    req.continuation !== undefined &&
-    !(await verifyContSig(deps.cfg.hmacKey, req.clientTurnId, req.continuation))
-  )
+  // A continuation is signed for the turn that streamed it; a restarted turn names that turn (SG-RELAY-033).
+  const signedFor = req.restartOf ?? req.clientTurnId;
+  if (req.continuation !== undefined && !(await verifyContSig(deps.cfg.hmacKey, signedFor, req.continuation)))
     return errorResponse(invalid('continuation'));
-  const crisis = l0Hit(lastUserText(req.messages));
-  const gate = await stepGate(deps, req, crisis);
+  const l0 = l0Hit(lastUserText(req.messages));
+  const authorization = request.headers.get(INSTALL_TOKEN_HEADER);
+  const gate = await stepGate(deps, req, { l0, authorization });
   if (!gate.ok) return errorResponse(gate.error);
+  const { grant, crisis } = gate.value;
   const served = servedRoute(route, crisis);
   const chain = resolveRelayChain(served, {
     mode: deps.cfg.mode,
@@ -245,6 +284,6 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
     recipients: req.recipients,
   });
   deps.log.info('chat.turn.start', { turnId: req.clientTurnId, route: req.route, locality: 'relay' });
-  const safety = startL2(deps, req, crisis);
-  return streamResponse({ deps, req, gate: gate.value, crisis, served, safety }, chain, exec);
+  const safety = startL2(deps, req, l0);
+  return streamResponse({ deps, req, gate: grant, l0, crisis, served, safety }, chain, exec);
 }

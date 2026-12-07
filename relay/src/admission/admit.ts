@@ -1,18 +1,22 @@
 /**
  * The /v1/turn admission gate (06 §5.3 steps 1 and 3; SPEC-006; owner W5). W5-S1a stub:
  *   every step:  install-token verify (HMAC, audience, expiry), O(token), 0 DO calls;
+ *                an expired but genuine token is refused with TokenExpired unless the step carries relay
+ *                crisis evidence (L0 on this message, or the crisis flag signed into its lease): that step
+ *                is admitted with a degraded lease (SG-LIMIT-024). A missing, malformed or forged token is
+ *                always refused; the device's bundled crisis card never depends on the relay;
  *   step 1:      InstallDO.admit on the DO named by the VERIFIED install id (never a client value); it always
  *                admits, dedupes (turnId, step) and writes one row; the gate returns the grant and a signed lease;
  *   step n:      lease check bound to that install, 0 DO calls.
  * A token failure returns before any DO call or model call, so the route opens no stream (SPEC-006/P10).
- * Crisis turns are always admitted: if the DO is unreachable they get a degraded lease (seq 0) instead of
- * an error (SG-LIMIT-022). Buckets, receipts, settlement and session grace are W5-S1b.
+ * Crisis turns with a genuine token are always admitted: if the DO is unreachable they get a degraded lease
+ * (seq 0) instead of an error (SG-LIMIT-022). Buckets, receipts, settlement and session grace are W5-S1b.
  */
 import { err, fromPromise, ok, type AppError, type Result, type ValidationError } from '@slowglass/core';
 import type { RelayConfig } from '../core/env';
 import type { AdmitRequest, AdmitResult } from '../do/install';
 import { checkLease, mintNextLease, type LeaseGrant } from './lease/index';
-import { verifyInstallToken, type InstallTier } from './token/index';
+import { readInstallToken, TOKEN_EXPIRED, type InstallTier, type ReadInstall } from './token/index';
 
 export interface AdmissionDeps {
   readonly cfg: Pick<RelayConfig, 'environment' | 'hmacKey'>;
@@ -43,7 +47,10 @@ export interface StepGrant {
   readonly tier: InstallTier;
   /** Relay evidence: L0 on this message, or the install's live `crisisUntil` (SG-LIMIT-023). */
   readonly crisis: boolean;
-  /** Admitted without the InstallDO (crisis turn while the DO was unreachable). */
+  /**
+   * A crisis admit outside the normal path: the InstallDO was unreachable (SG-LIMIT-022), or the install
+   * token had expired (SG-LIMIT-024).
+   */
   readonly degraded: boolean;
 }
 
@@ -65,7 +72,7 @@ const installUnavailable: AppError = { kind: 'network', code: 'HttpStatus', stat
 async function admitFirst(
   deps: AdmissionDeps,
   input: StepInput,
-  install: { readonly iid: string; readonly tier: InstallTier },
+  install: ReadInstall,
 ): Promise<Result<StepGrant, AppError>> {
   const { iid, tier } = install;
   const a = await fromPromise(
@@ -95,30 +102,39 @@ async function admitFirst(
     nextLease: await mintNextLease(deps.cfg.hmacKey, grant, { step: 1, nowMs: input.nowMs }),
     tier,
     crisis,
-    degraded: !a.ok,
+    degraded: !a.ok || install.expired,
   });
 }
 
 /**
- * Admits one /v1/turn step. Errors are taxonomy values the route returns with `errorResponse` (no stream).
- * @complexity time O(token + K) space O(token); DO calls: 1 on step 1, 0 on later steps
+ * An expired but genuine token is honoured only on relay crisis evidence (SG-LIMIT-018, SG-LIMIT-024).
+ * @complexity time O(1)
  */
-export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<Result<StepGrant, AppError>> {
-  const install = await verifyInstallToken(deps.cfg, input.authorization, input.nowMs);
-  if (!install.ok) return install;
-  if (input.step === 1) return admitFirst(deps, input, install.value);
-  if (input.lease === undefined) return err(leaseMissing);
+const refusedAsExpired = (install: ReadInstall, crisis: boolean): boolean => install.expired && !crisis;
+
+/**
+ * Steps 2..n: the install-bound lease check, 0 DO calls. Crisis evidence is L0 on this step or the flag
+ * signed into the lease at admission (SG-LIMIT-023).
+ * @complexity time O(token) space O(token)
+ */
+async function admitLater(
+  deps: AdmissionDeps,
+  input: StepInput,
+  install: ReadInstall,
+): Promise<Result<StepGrant, AppError>> {
+  if (input.lease === undefined)
+    return err(refusedAsExpired(install, input.crisisEvidence) ? TOKEN_EXPIRED : leaseMissing);
   const r = await checkLease(deps.cfg.hmacKey, input.lease, {
     turnId: input.turnId,
     sessionId: input.sessionId,
     step: input.step,
     nowMs: input.nowMs,
-    iid: install.value.iid,
+    iid: install.iid,
   });
+  const crisis = input.crisisEvidence || (r.ok && r.value.crisis === true);
+  if (refusedAsExpired(install, crisis)) return err(TOKEN_EXPIRED);
   if (!r.ok) return r;
   const p = r.value;
-  // Evidence from admission (signed into the lease) or from L0 on this step (SG-LIMIT-023).
-  const crisis = input.crisisEvidence || p.crisis === true;
   const grant: LeaseGrant = {
     v: p.v,
     iid: p.iid,
@@ -131,8 +147,22 @@ export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<
   return ok({
     grant,
     nextLease: await mintNextLease(deps.cfg.hmacKey, grant, { step: input.step, nowMs: input.nowMs }),
-    tier: install.value.tier,
+    tier: install.tier,
     crisis,
-    degraded: false,
+    degraded: install.expired,
   });
+}
+
+/**
+ * Admits one /v1/turn step. Errors are taxonomy values the route returns with `errorResponse` (no stream).
+ * @complexity time O(token + K) space O(token); DO calls: 1 on step 1, 0 on later steps
+ */
+export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<Result<StepGrant, AppError>> {
+  const install = await readInstallToken(deps.cfg, input.authorization, input.nowMs);
+  if (!install.ok) return install;
+  if (input.step > 1) return admitLater(deps, input, install.value);
+  // Step 1: only L0 on this message excuses an expired token. The install's stored `crisisUntil` is not
+  // consulted: a token failure makes no DO call (SPEC-006/P10).
+  if (refusedAsExpired(install.value, input.crisisEvidence)) return err(TOKEN_EXPIRED);
+  return admitFirst(deps, input, install.value);
 }

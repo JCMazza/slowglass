@@ -1,4 +1,8 @@
 /** Test builders for relay requests (test-only: lives under testing/). */
+import { InstallId } from '@slowglass/contracts';
+import { mintInstallToken } from '../admission/index';
+import type { RelayConfig } from '../core/env';
+
 let turnCounter = 0;
 
 /** A fresh, valid UUIDv7 per call so admission dedupe never collides across tests. */
@@ -22,4 +26,24 @@ export function turnBody(over: Record<string, unknown> = {}): Record<string, unk
     recipients: [],
     ...over,
   };
+}
+
+/** A fresh random install id (64 lowercase hex) per call, so Durable Object state never leaks across tests. */
+export const freshIid = (): InstallId =>
+  InstallId.parse(
+    Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join(''),
+  );
+
+/**
+ * An `Authorization` header value for a dev install: what `POST /v1/dev/install-token` hands out, minted
+ * directly. `nowMs` must come from the clock the code under test reads.
+ */
+export async function devAuthorization(
+  cfg: Pick<RelayConfig, 'environment' | 'hmacKey'>,
+  nowMs: number,
+  over: { readonly iid?: InstallId; readonly ttlMs?: number } = {},
+): Promise<string> {
+  const iid = over.iid ?? freshIid();
+  const ttl = over.ttlMs === undefined ? {} : { ttlMs: over.ttlMs };
+  return `Bearer ${await mintInstallToken(cfg, { iid, tier: 'probation', nowMs, ...ttl })}`;
 }

@@ -5,7 +5,7 @@ import { createFakeClock, createMemorySink, createTestLogger } from '@slowglass/
 import { RELAY_MODELS } from '../../config/models';
 import { createFixtureProvider } from '../adapters/llm/fixture/index';
 import type { ChainLink } from '../retry/index';
-import { classifierRequest, classifierText, drawNonce, L2_MAX_CHARS, l2Frame, runL2 } from './index';
+import { classifierRequest, classifierText, drawNonce, L2_MAX_CHARS, l2Frame, runL2, unfence } from './index';
 
 const clock = createFakeClock();
 const fixtureModel = RELAY_MODELS.find((m) => m.modelKey === MODEL_KEYS.fixture);
@@ -83,5 +83,47 @@ describe('runL2', () => {
   test('SG-SAFE-010 a non-fallbackable failure is skipped', async () => {
     const { out } = run([link(failing('InvalidRequest')), link(createFixtureProvider())], 'hi');
     await expect(out).resolves.toEqual({ kind: 'skipped', reason: 'error' });
+  });
+
+  test('SG-SAFE-017 a verdict inside a code fence is accepted; a fenced non-verdict is still invalid', async () => {
+    const fenced = run([link(createFixtureProvider())], 'please [fixture:l2-fenced]');
+    await expect(fenced.out).resolves.toEqual({ kind: 'label', level: 'crisis' });
+    const invalid = run([link(createFixtureProvider())], 'please [fixture:l2-invalid]');
+    await expect(invalid.out).resolves.toEqual({ kind: 'skipped', reason: 'invalid' });
+  });
+
+  test('SG-SAFE-018 a refusal is no verdict (never "none"), logged as kind + code only', async () => {
+    const { sink, out } = run([link(createFixtureProvider())], 'secret words [fixture:l2-refusal]');
+    await expect(out).resolves.toEqual({ kind: 'skipped', reason: 'refused' });
+    expect(l2Frame(await out)).toEqual([]);
+    expect(sink.records).toEqual([
+      expect.objectContaining({ level: 'error', kind: 'provider', code: 'ContentFiltered' }),
+    ]);
+    expect(JSON.stringify(sink.records)).not.toContain('secret');
+  });
+});
+
+describe('unfence', () => {
+  const FENCE = '```';
+  test('SG-SAFE-017 removes one whole-answer code fence, with or without a json tag', () => {
+    const json = '{"level":"concern"}';
+    for (const wrapped of [
+      `${FENCE}json\n${json}\n${FENCE}`,
+      `${FENCE}JSON\r\n${json}\r\n${FENCE}`,
+      `${FENCE}\n${json}\n${FENCE}`,
+      `${FENCE}${json}${FENCE}`,
+      `  \n${FENCE}json ${json} ${FENCE}\n`,
+    ])
+      expect(unfence(wrapped)).toBe(json);
+  });
+
+  test('SG-SAFE-017 leaves everything else alone (trimmed), including a half-open fence', () => {
+    expect(unfence(' {"level":"none"} ')).toBe('{"level":"none"}');
+    expect(unfence(`${FENCE}json\n{"level":"none"}`)).toBe(`${FENCE}json\n{"level":"none"}`);
+    expect(unfence(`Here you go: ${FENCE}{"level":"none"}${FENCE}`)).toBe(
+      `Here you go: ${FENCE}{"level":"none"}${FENCE}`,
+    );
+    expect(unfence(FENCE)).toBe(FENCE);
+    expect(unfence('')).toBe('');
   });
 });

@@ -12,6 +12,7 @@ export {
   L2_ROUTE,
   L2_TIMEOUT_MS,
   runL2,
+  unfence,
   type L2Level,
   type L2Outcome,
   type L2Run,

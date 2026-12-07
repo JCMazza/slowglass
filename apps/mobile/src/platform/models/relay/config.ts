@@ -41,6 +41,13 @@ export interface RelayDeps {
   /** The current chat session (SPEC-006: a session starts after ≥ 30 min of quiet). */
   readonly session: () => RelaySession;
   /**
+   * The current install token (SPEC-006 SG-LIMIT-016), or null while the install has none. Sent as
+   * `Authorization: Bearer`; never logged. Minting and refresh belong to the identity feature (W5).
+   */
+  readonly installToken: () => string | null;
+  /** A fresh UUIDv7 turn id (core `IdGen`), used once when the relay asks for a restart (SG-RELAY-034). */
+  readonly newTurnId: () => TurnId;
+  /**
    * Every decoded frame of a turn, for what the ModelEvent union cannot carry: `safety` (show the crisis
    * card), `quota` (ink level), `mood`, `replace`, and the `contSig` on `done` / `error` that the outbox
    * needs to send a continuation. Called synchronously, before the matching events are yielded.

@@ -140,6 +140,20 @@ describe('error taxonomy and policy', () => {
     expect(PROVIDER_POLICY.InvalidRequest).toMatchObject({ retrySameModel: 'never', fallback: false });
   });
 
+  test('SG-RELAY-035 relay restart signals are never retried as is, never fall back and never trip a breaker', () => {
+    for (const code of ['DuplicateTurn', 'LeaseExpired'] as const) {
+      expect(PROVIDER_POLICY[code]).toEqual({ retrySameModel: 'never', fallback: false, breaker: false });
+      const e: AppError = {
+        kind: 'provider',
+        code,
+        providerId: ProviderId.parse('relay'),
+        modelKey: ModelKey.parse('relay'),
+        afterFirstToken: false,
+      };
+      expect([isRetryable(e), isFallbackable(e), tripsBreaker(e)]).toEqual([false, false, false]);
+    }
+  });
+
   test('SG-CORE-005 PROVIDER_POLICY covers exactly the provider codes', () => {
     expect(Object.keys(PROVIDER_POLICY).sort()).toEqual([...PROVIDER_CODES].sort());
   });

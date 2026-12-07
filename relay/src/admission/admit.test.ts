@@ -5,12 +5,14 @@
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { InstallId } from '@slowglass/contracts';
-import type { Env, RelayConfig } from '../core/env';
+import { DEV_HMAC_KEY, type Env, type RelayConfig } from '../core/env';
 import type { AdmitRequest, AdmitResult } from '../do/install';
 import { uuid7, SESSION } from '../testing/requests';
 import { admitStep, type AdmissionDeps, type StepInput } from './admit';
 import { checkLease } from './lease/index';
-import { mintInstallToken, PUBLIC_DEV_HMAC_KEY } from './token/index';
+import { mintInstallToken } from './token/index';
+
+const PUBLIC_DEV_HMAC_KEY = DEV_HMAC_KEY;
 
 const baseEnv = env as unknown as Env;
 const NOW = 1_765_000_000_000;
@@ -249,6 +251,93 @@ describe('admitStep, crisis turns', () => {
       error: { kind: 'network', code: 'HttpStatus', status: 503 },
     });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('admitStep, crisis turns on an expired token (O decision)', () => {
+  const expiredFor = (iid: InstallId): Promise<string> =>
+    tokenFor(iid, { nowMs: NOW - 2 * HOUR, ttlMs: HOUR });
+
+  test('SG-LIMIT-024 SG-LIMIT-014 an L0 crisis turn on an expired but genuine token is admitted with a degraded lease', async () => {
+    const deps = realDo();
+    const iid = freshIid();
+    const input = step1(await expiredFor(iid), { crisisEvidence: true });
+    const r = await admitStep(deps, input);
+    if (!r.ok) throw new Error('crisis turn refused');
+    expect(r.value).toMatchObject({ crisis: true, degraded: true, grant: { iid, seq: 1, crisis: true } });
+    // Admitted on the install's own DO (so the safety bucket can meter it), and still deduped.
+    expect(deps.calls).toEqual([iid]);
+    expect((await admitStep(deps, input)).ok).toBe(false);
+    const lease = await checkLease(cfg.hmacKey, r.value.nextLease, {
+      turnId: input.turnId,
+      sessionId: SESSION,
+      step: 2,
+      nowMs: NOW + 1,
+      iid,
+    });
+    expect(lease).toMatchObject({ ok: true, value: { step: 2, crisis: true } });
+  });
+
+  test('SG-LIMIT-024 SG-LIMIT-023 later steps ride the signed crisis flag in the lease when the token expires mid-turn', async () => {
+    const deps = realDo();
+    const iid = freshIid();
+    // Step 1 on a valid token with a live crisisUntil (no L0 hit on this message).
+    const live = await tokenFor(iid, { ttlMs: 3 * HOUR });
+    expect((await admitStep(deps, step1(live, { crisisEvidence: true }))).ok).toBe(true);
+    const first = step1(live, { nowMs: NOW + HOUR });
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    expect(r1.value).toMatchObject({ crisis: true, degraded: false });
+    // The token has expired by step 2; the message itself has no L0 hit. The lease's flag admits it.
+    const later = { ...first, step: 2, lease: r1.value.nextLease, authorization: await expiredFor(iid) };
+    const r2 = await admitStep(deps, later);
+    expect(r2).toMatchObject({ ok: true, value: { crisis: true, degraded: true } });
+    expect(deps.calls).toEqual([iid, iid]);
+  });
+
+  test('SG-LIMIT-018 SG-LIMIT-024 SPEC-006/P10 an expired token without relay crisis evidence is refused on every step, with no DO call', async () => {
+    const deps = realDo();
+    const iid = freshIid();
+    const valid = await tokenFor(iid);
+    const first = step1(valid);
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    const expiredAuth = await expiredFor(iid);
+    const tokenExpired = { ok: false, error: { kind: 'network', code: 'TokenExpired' } };
+    expect(await admitStep(deps, step1(expiredAuth))).toMatchObject(tokenExpired);
+    // An ordinary turn's lease carries no crisis flag, so step 2 on an expired token is refused too,
+    // whether the lease is good, missing or forged.
+    const step2 = { ...first, step: 2, authorization: expiredAuth };
+    expect(await admitStep(deps, { ...step2, lease: r1.value.nextLease })).toMatchObject(tokenExpired);
+    expect(await admitStep(deps, step2)).toMatchObject(tokenExpired);
+    expect(await admitStep(deps, { ...step2, lease: 'A'.repeat(64) })).toMatchObject(tokenExpired);
+    expect(deps.calls).toEqual([iid]);
+  });
+
+  test('SG-LIMIT-017 SG-LIMIT-024 SPEC-006/P10 crisis evidence never rescues a missing, malformed, forged or wrong-audience token', async () => {
+    const iid = freshIid();
+    const expiredAuth = await expiredFor(iid);
+    const forged = `${expiredAuth.slice(0, 20)}${expiredAuth[20] === 'A' ? 'B' : 'A'}${expiredAuth.slice(21)}`;
+    const otherKey = `Bearer ${await mintInstallToken(
+      { environment: 'dev', hmacKey: 'another-relay-key-0123456789abcdefghij' },
+      { iid, tier: 'probation', nowMs: NOW - 2 * HOUR, ttlMs: HOUR },
+    )}`;
+    const wrongAud = `Bearer ${await mintInstallToken(
+      { ...cfg, environment: 'production' },
+      { iid, tier: 'probation', nowMs: NOW - 2 * HOUR, ttlMs: HOUR },
+    )}`;
+    for (const authorization of [null, 'Bearer', 'Bearer !!!', forged, otherKey, wrongAud]) {
+      const deps = realDo();
+      const r = await admitStep(deps, step1(authorization, { crisisEvidence: true }));
+      expect(r).toMatchObject({ ok: false, error: { kind: 'network', code: 'AttestationFailed' } });
+      expect(deps.calls).toEqual([]);
+    }
+  });
+
+  test('SG-LIMIT-024 SG-LIMIT-022 an expired token and an unreachable InstallDO together still admit a crisis turn', async () => {
+    const down: AdmissionDeps = { cfg, admit: () => Promise.reject(new Error('do unavailable')) };
+    const r = await admitStep(down, step1(await expiredFor(freshIid()), { crisisEvidence: true }));
+    expect(r).toMatchObject({ ok: true, value: { crisis: true, degraded: true, grant: { seq: 0 } } });
   });
 });
 

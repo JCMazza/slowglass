@@ -21,6 +21,12 @@ import * as z from 'zod';
 import { create, type FetchInit, type FetchLike, type FetchResponseLike } from '../index';
 
 export const TURN = TurnId.parse('019aef3c-7a10-7cc2-9a3e-0000000000a1');
+/** The ids `newTurnId` hands out, in order (a restarted turn gets the first). */
+export const FRESH = [
+  TurnId.parse('019aef3c-7a10-7cc2-9a3e-0000000000f1'),
+  TurnId.parse('019aef3c-7a10-7cc2-9a3e-0000000000f2'),
+] as const;
+export const TOKEN = 'ZGV2LWluc3RhbGwtdG9rZW4tZm9yLXRlc3Rz';
 export const MODEL = ModelKey.parse('relay');
 export const LEASE = 'bGVhc2UtdG9rZW4tc2lnbmVkLWJ5LXJlbGF5';
 export const SIG = 'Y29udGludWF0aW9uLXNpZw';
@@ -100,14 +106,22 @@ export interface Harness {
   readonly provider: ModelProvider;
   readonly sent: FetchInit[];
   readonly observed: SseFrame[];
+  /** How many fresh turn ids the provider has drawn. */
+  readonly freshDrawn: () => number;
 }
 
 export type Reply = (init: FetchInit) => Promise<FetchResponseLike>;
 
+export interface HarnessOpts {
+  /** The install token the app holds; null = none yet. */
+  readonly token?: string | null;
+}
+
 /** A provider whose n-th fetch gets the n-th reply (the last one repeats). */
-export function harness(replies: readonly Reply[]): Harness {
+export function harness(replies: readonly Reply[], opts: HarnessOpts = {}): Harness {
   const sent: FetchInit[] = [];
   const observed: SseFrame[] = [];
+  const fresh = { n: 0 };
   const fetch: FetchLike = async (_url, init) => {
     sent.push(init);
     if (init.signal.aborted) throw new DOMException('aborted', 'AbortError');
@@ -123,19 +137,30 @@ export function harness(replies: readonly Reply[]): Harness {
         sessionId: SessionId.parse('019aef3c-7a10-7cc2-8a3e-000000000001'),
         sessionStartedAt: EpochMs.parse(1_765_000_000_000),
       }),
+      installToken: () => (opts.token === undefined ? TOKEN : opts.token),
+      newTurnId: () => {
+        const id = FRESH[fresh.n];
+        fresh.n += 1;
+        if (id === undefined) throw new Error('more fresh turn ids drawn than the test allows');
+        return id;
+      },
       observe: (_t, f) => {
         observed.push(f);
       },
     },
   );
   if (!r.ok) throw new Error('factory');
-  return { provider: r.value, sent, observed };
+  return { provider: r.value, sent, observed, freshDrawn: () => fresh.n };
 }
 
 export const ok =
   (body: string, opts?: ResponseOpts): Reply =>
   async () =>
     Promise.resolve(response(body, opts));
+
+/** The relay's 409 restart signal (SPEC-005 SG-RELAY-031/032): kind and code only. */
+export const restartSignal = (code: 'DuplicateTurn' | 'LeaseExpired'): Reply =>
+  ok(JSON.stringify({ kind: 'provider', code }), { status: 409 });
 
 export async function collect(it: AsyncIterable<ModelEvent>): Promise<ModelEvent[]> {
   const out: ModelEvent[] = [];

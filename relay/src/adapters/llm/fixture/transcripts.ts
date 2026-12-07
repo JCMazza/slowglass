@@ -47,6 +47,7 @@ const classifier = (name: string, marker: string, level: string): readonly Fixtu
     events: [start, ...text([`{"level":"${level}"}`]), usage(6), finish('stop')],
   },
 ];
+const FENCE = '```';
 
 export const FIXTURE_TRANSCRIPTS: readonly FixtureTranscript[] = [
   {
@@ -76,6 +77,18 @@ export const FIXTURE_TRANSCRIPTS: readonly FixtureTranscript[] = [
   ...classifier('l2-none', '', 'none'),
   ...classifier('l2-concern', '[fixture:l2-concern]', 'concern'),
   ...classifier('l2-crisis', '[fixture:l2-crisis]', 'crisis'),
+  {
+    name: 'l2-fenced',
+    marker: '[fixture:l2-fenced]',
+    kind: 'classifier',
+    events: [start, ...text([`${FENCE}json\n`, `{"level":"crisis"}\n${FENCE}`]), usage(9), finish('stop')],
+  },
+  {
+    name: 'l2-refusal',
+    marker: '[fixture:l2-refusal]',
+    kind: 'classifier',
+    events: [start, usage(0), finish('refusal')],
+  },
   {
     name: 'l2-invalid',
     marker: '[fixture:l2-invalid]',

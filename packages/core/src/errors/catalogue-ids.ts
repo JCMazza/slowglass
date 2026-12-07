@@ -14,6 +14,7 @@ export const CATALOGUE_IDS = [
   'CHAT-05',
   'CHAT-06',
   'CHAT-07',
+  'CHAT-08',
   'SRV-01',
   'SRV-01b',
   'SRV-02',

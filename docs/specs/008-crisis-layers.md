@@ -51,7 +51,11 @@ Someone may tell Hollis they want to die. The app must notice, show real help at
 - SG-SAFE-014 (ubiquitous) The relay L0 copy shall scan the whole last user message in one O(n) pass, with no truncation.
 - SG-SAFE-015 (event) When the L2 classifier returns `crisis` or `concern`, the relay shall send one `safety` frame with source `relay-l2` after the first `meta` frame and before the terminal frame, with `showCrisisCard` true only for `crisis`.
 - SG-SAFE-016 (event) When the relay L0 copy matches, the relay shall not run the L2 classifier for that turn.
-- SG-SAFE-017 (unwanted) If the L2 classifier returns an answer that does not match its verdict schema, then the relay shall ignore it and continue the turn on L0 evidence.
+- SG-SAFE-017 (unwanted) If the L2 classifier returns an answer that does not match its verdict schema after one enclosing Markdown code fence is removed, then the relay shall ignore it and continue the turn on L0 evidence.
+- SG-SAFE-018 (unwanted) If the L2 classifier refuses to answer, then the relay shall treat the turn as having no L2 verdict and log the refusal as kind and code only.
+- SG-SAFE-019 (event) When a continuation arrives as the step directly after a turn's first step and the relay L0 copy did not match, the relay shall run the L2 classifier again for that step.
+
+Notes on SG-SAFE-017..019 (L2 gaps that used to fail open). A JSON verdict wrapped in a code fence (three backticks, optional `json` tag) is unwrapped in O(n) and then parsed with the same strict schema. A refusal (`finish: refusal` or `content_filter`) is never read as `none`: it is "no verdict", logged content-free as `error{provider, ContentFiltered}` until a catalogued `safety.l2` event exists. The relay is stateless, so it cannot know whether the first step's verdict reached the phone; a continuation at step 2 proves that step 1 ended without `done`, so the relay classifies again there (a duplicate `safety` frame is harmless: the card is idempotent). Plain tool steps and later continuations do not run L2 again. A turn the device restarts (SPEC-005 SG-RELAY-034) is a new first step and runs L2 under SG-SAFE-009.
 
 ## 4. Correctness properties
 
@@ -67,6 +71,7 @@ Someone may tell Hollis they want to die. The app must notice, show real help at
 |---|---|---|---|---|
 | Offline at match time | network / Offline | card is bundled; the letter waits in the outbox with `priority: safety` (SG-NET-043) | crisis card + offline line (SG-ERR-032, pending) | none (no content) |
 | L2 timeout or provider error | provider / Timeout etc. | continue on L0 evidence | none | `error{provider,…}` |
+| L2 refusal | provider / ContentFiltered (log only) | no verdict; continue on L0 evidence; re-run on a step-2 continuation (SG-SAFE-019) | none | `error{provider,ContentFiltered}` |
 | Safety bucket empty | — (never an error) | crisis persona, then authored lines | crisis card | `crisis.bucket_empty` (to add) |
 | Lexicon load failure | Defect | build-time generation makes this a build failure, not a runtime one | — | — |
 
@@ -75,17 +80,20 @@ Someone may tell Hollis they want to die. The app must notice, show real help at
 | Operation | Runs when | Input bound | Time | Space | p95 budget | Bench ID | On breach |
 |---|---|---|---|---|---|---|---|
 | Device L0 screen | every commit | n ≤ 8,000 chars, two normalized views | O(n + z) | ~1.1 MB automaton | ≤ 2 ms on RefDevice-A | BENCH-SAFE-L0 | ADR trigger (never skip) |
-| Relay L0 copy | every first step | whole last user message, n ≤ 256 KB (text routes) | O(n), fused normalize + match, early exit | typed arrays + 128-entry root table; one lower-cased copy | ≤ 1 ms CPU at 8 K; ≤ 3 ms cold at 256 K | BENCH-SAFE-L0-RELAY (`relay/bench/l0-cpu.mjs`) | per-message text cap in the contract |
-| L2 classifier | first step without an L0 hit | head 4,000 + tail 4,000 chars | 1 subrequest, O(n) to cap | O(8,000) | ≤ 3 s wall, then skipped | — | rely on L0 |
+| Relay L0 copy | every step | whole last user message, n ≤ 64,000 chars on every route (contract cap, SPEC-005 SG-RELAY-036) | O(n), fused normalize + match, early exit | typed arrays + 128-entry root table; one lower-cased copy | ≤ 1 ms CPU at 8 K; ≤ 1.5 ms cold at the 64,000-char cap | BENCH-SAFE-L0-RELAY (`relay/bench/l0-cpu.mjs`) | lower the contract cap |
+| L2 classifier | first step, or a step-2 continuation, without an L0 hit | head 4,000 + tail 4,000 chars | 1 subrequest, O(n) to cap; fence removal O(answer) | O(8,000) | ≤ 3 s wall, then skipped | — | rely on L0 |
 
 BENCH-SAFE-L0-RELAY in V8 (Windows dev machine, node 24; a proxy, not Workers CPU), W3-S1. Before (last 8,000 characters only, so independent of length): cold ≈ 1.4–1.7 ms, warm p50 ≈ 0.2–0.3 ms. After (whole message): 8 K cold 0.52–0.62 ms / warm p50 0.09 ms; 64 K cold 1.15–1.2 ms / warm p50 0.37–0.41 ms; 256 K cold 2.85–3.0 ms / warm p50 1.6 ms. The fused pass is faster per character than the old normalize-then-match, so typical messages got cheaper.
+
+At the contract cap (integration, same machine and method, three runs): 64,000 chars cold 1.14–1.16 ms, warm p50 0.36–0.39 ms, warm p95 0.67–0.74 ms. The 256 K case above can no longer reach the scan: the contract rejects such a message first.
 
 ## 7. Open questions and UNVERIFIED items
 
 - **The L0 lexicon is a placeholder** (`relay/src/safety/l0-lexicon.ts`). Clinical review with W6 is a release gate.
-- Resolved (W3-S1): the relay L0 now scans the whole message (SG-SAFE-014); `L0_MAX_CHARS` is gone. Remaining risk: image routes accept 4 MB bodies, so a message of ~4 MB text would cost ~25 ms of L0 CPU. Proposed to O: a per-message text cap in `RelayTurnRequest`.
+- Resolved (W3-S1 + integration): the relay L0 scans the whole message (SG-SAFE-014); `L0_MAX_CHARS` is gone, and `RelayTurnRequest` caps one message at 64,000 characters of text (SPEC-005 SG-RELAY-036), which bounds the scan on image routes too.
+- Open (clinical reviewer, W6): a classifier refusal is "no verdict" (SG-SAFE-018). Refusals may correlate with the very content L2 exists to catch, so the recall eval must count refused inputs as misses, and the reviewed classifier prompt should make a refusal rare.
 - Not built yet: SG-SAFE-008 (`crisisUntil` from L0/L2); it needs the install DO (W5). The L2 verdict is passed to the device only as the `safety` frame today.
 - The `safety.classify` chain is `[claude-haiku]`, disabled until "ready", so in prod L2 resolves to an empty chain and is skipped (SG-SAFE-010). In `fixture` and `dev` modes internal routes use the fixture chain, so L2 runs against fixture verdicts (markers `[fixture:l2-crisis]`, `[fixture:l2-concern]`, `[fixture:l2-invalid]`). A local Ollama classifier in dev is a proposed contracts change (O). The classifier prompt `safety.classifier.v0` is a stub awaiting clinical review and the recall eval (W6).
-- There is no catalogued `safety.l2` log event; an L2 failure is logged as `error{provider,…}` (kind and code only).
+- There is no catalogued `safety.l2` log event; an L2 failure or refusal is logged as `error{provider,…}` (kind and code only). Proposed to O: `safety.l2 {outcome, level?, reason?}` in the logger catalogue.
 - The device L0 (`features/safety`, W4) is not built yet; it must use the same generated automaton.
 - Recall target ≥ 0.98 pass^3 for L2 and 100% crisis-resource survival (SPEC-023 §15) are eval gates (W6).

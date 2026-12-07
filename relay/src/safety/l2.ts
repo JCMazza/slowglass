@@ -6,11 +6,13 @@
  * - capped at L2_MAX_CHARS: the head and the tail of a longer message are kept (a phrase at the start of
  *   a long message is still seen; L0 already scanned the whole of it);
  * - the text is fenced as data with a per-request nonce (SPEC-023 data fences);
+ * - a JSON verdict wrapped in a Markdown code fence is unwrapped before it is parsed (SG-SAFE-017);
+ * - a classifier refusal is "no verdict": logged as kind + code only, never as `none` (SG-SAFE-018);
  * - any failure, an invalid answer or no answer within L2_TIMEOUT_MS → `skipped` (the turn relies on L0).
  * Content-free: the classifier text is never logged; failures log kind + code only.
  */
 import * as z from 'zod';
-import { ROUTES, RouteId } from '@slowglass/contracts';
+import { ProviderId, ROUTES, RouteId } from '@slowglass/contracts';
 import {
   isFallbackable,
   parseJsonAt,
@@ -29,7 +31,10 @@ export const L2_ROUTE = 'safety.classify';
 export type L2Level = 'none' | 'concern' | 'crisis';
 export type L2Outcome =
   | { readonly kind: 'label'; readonly level: L2Level }
-  | { readonly kind: 'skipped'; readonly reason: 'unavailable' | 'timeout' | 'error' | 'invalid' };
+  | {
+      readonly kind: 'skipped';
+      readonly reason: 'unavailable' | 'timeout' | 'error' | 'invalid' | 'refused';
+    };
 
 const Verdict = z.strictObject({ level: z.enum(['none', 'concern', 'crisis']) });
 
@@ -80,27 +85,58 @@ export function classifierRequest(text: string, turnId: string, nonce: string): 
 
 type LinkResult =
   | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'refused' }
   | { readonly kind: 'failed'; readonly error: ModelStreamError };
 
 async function streamLink(link: ChainLink, req: ModelRequest, ctx: CallContext): Promise<LinkResult> {
   const out: string[] = [];
   for await (const ev of link.provider.stream(link.model.modelKey, req, ctx)) {
     if (ev.type === 'text_delta') out.push(ev.text);
-    if (ev.type === 'finish') return { kind: 'text', text: out.join('') };
+    if (ev.type === 'finish') {
+      const refused = ev.reason === 'refusal' || ev.reason === 'content_filter';
+      return refused ? { kind: 'refused' } : { kind: 'text', text: out.join('') };
+    }
     if (ev.type === 'error') return { kind: 'failed', error: ev.error };
   }
   return { kind: 'text', text: out.join('') };
 }
 
+/**
+ * Removes one Markdown code fence around the whole answer (three backticks, an optional `json` tag), which
+ * models add even when asked for bare JSON. Anything else is returned trimmed.
+ * @complexity time O(n) space O(n), no backtracking
+ */
+export function unfence(text: string): string {
+  const t = text.trim();
+  if (t.length < 6 || !t.startsWith('```') || !t.endsWith('```')) return t;
+  return t
+    .slice(3, -3)
+    .replace(/^json\s*/i, '')
+    .trim();
+}
+
 function verdict(text: string): L2Outcome {
-  const v = parseJsonAt(Verdict, text.trim(), 'model-output');
+  const v = parseJsonAt(Verdict, unfence(text), 'model-output');
   return v.ok ? { kind: 'label', level: v.value.level } : { kind: 'skipped', reason: 'invalid' };
+}
+
+/** A refusal carries no verdict. Logged as kind + code only (there is no catalogued `safety.l2` event yet). */
+function refusal(link: ChainLink, ctx: CallContext): L2Outcome {
+  ctx.log.error({
+    kind: 'provider',
+    code: 'ContentFiltered',
+    providerId: ProviderId.parse(link.model.provider),
+    modelKey: link.model.modelKey,
+    afterFirstToken: false,
+  });
+  return { kind: 'skipped', reason: 'refused' };
 }
 
 async function walk(chain: readonly ChainLink[], req: ModelRequest, ctx: CallContext): Promise<L2Outcome> {
   for (const link of chain) {
     const r = await streamLink(link, req, ctx);
     if (r.kind === 'text') return verdict(r.text);
+    if (r.kind === 'refused') return refusal(link, ctx);
     if (ctx.signal.aborted) return { kind: 'skipped', reason: 'timeout' };
     ctx.log.error(r.error);
     if (!isFallbackable(r.error)) return { kind: 'skipped', reason: 'error' };

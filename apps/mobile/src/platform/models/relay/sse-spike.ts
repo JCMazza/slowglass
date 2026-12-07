@@ -6,8 +6,14 @@
  * beyond frame types and character counts. Owner: O (M0 spike); W3 keeps or deletes it.
  */
 import { fetch } from 'expo/fetch';
-import { SseFrame } from '@slowglass/contracts';
+import {
+  INSTALL_TOKEN_HEADER,
+  INSTALL_TOKEN_SCHEME,
+  RELAY_DEV_INSTALL_TOKEN_PATH,
+  SseFrame,
+} from '@slowglass/contracts';
 import { fromPromise, parseJsonAt } from '@slowglass/core';
+import * as z from 'zod';
 import { ms, type SpikeReport, type SseSpikeOptions } from '../../../shared/lib/dev-spikes';
 
 /** A UUIDv7 from the wall clock plus Math.random (spike only: ids need uniqueness, not secrecy). */
@@ -77,13 +83,30 @@ class Tally {
   }
 }
 
+const DevToken = z.object({ token: z.string().min(16).max(1024) });
+
+/**
+ * A dev install token from the relay's dev-only route (SPEC-005 SG-RELAY-038). The route answers only on a
+ * loopback host, so the emulator must reach `wrangler dev` through `adb reverse` (origin http://localhost:<port>),
+ * not through 10.0.2.2. Empty when it cannot be minted: the turn then fails with 401 and the spike reports it.
+ */
+async function devAuthorization(origin: string): Promise<Readonly<Record<string, string>>> {
+  const res = await fromPromise(
+    async () => (await fetch(`${origin}${RELAY_DEV_INSTALL_TOKEN_PATH}`, { method: 'POST' })).text(),
+    () => 'fetch-failed' as const,
+  );
+  const parsed = res.ok ? parseJsonAt(DevToken, res.value, 'http') : res;
+  return parsed.ok ? { [INSTALL_TOKEN_HEADER]: `${INSTALL_TOKEN_SCHEME} ${parsed.value.token}` } : {};
+}
+
 export async function runSseSpike(o: SseSpikeOptions): Promise<SpikeReport> {
+  const auth = await devAuthorization(o.origin);
   const t0 = performance.now();
   const res = await fromPromise(
     () =>
       fetch(`${o.origin}/v1/turn`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...auth },
         body: body(o.text, Date.now()),
       }),
     (e) => (e instanceof Error ? e.message.slice(0, 80) : 'fetch-failed'),
