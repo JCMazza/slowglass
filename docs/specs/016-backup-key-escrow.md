@@ -45,7 +45,7 @@ Escrow must never put BK anywhere that is not end-to-end encrypted. It must neve
 - SG-BACKUP-003 (unwanted) If a backup key is not exactly 32 bytes, then the key escrow shall refuse it before any native call.
 - SG-BACKUP-004 (ubiquitous) The key escrow shall validate every native answer at the boundary and treat anything that is not lowercase hex or null as an error, never as a key.
 - SG-BACKUP-005 (ubiquitous) The key escrow shall map native failures by class only: unavailable is `NotSupported`, bad input is `KeyInvalidated`, and any other failure is a retryable code, never `KeyMissing`.
-- SG-BACKUP-006 (optional) Where the build is a dev build, the key escrow drill shall round-trip a random 32-byte value in the `drill` slot locally, without cloud backup, and delete it.
+- SG-BACKUP-006 (optional) Where the build is a dev build, the key escrow drill shall round-trip a random 32-byte value in the `drill` slot locally, without cloud backup, and delete it. The drill shall never write or delete the `bk` slot.
 - SG-BACKUP-007 (unwanted) If the native module is not in the binary, then the app shall use the `none` adapter, which stores nothing and finds nothing.
 - SG-BACKUP-008 (ubiquitous) The native module shall never log or include key bytes in an error message.
 

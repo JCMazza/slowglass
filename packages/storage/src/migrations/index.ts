@@ -39,11 +39,15 @@ export function isAdditiveStatement(sql: string): boolean {
   return ADDITIVE.test(s) && !ADD_NOT_NULL_WITHOUT_DEFAULT.test(s);
 }
 
-/** Every REFERENCES clause names its ON DELETE action (see ./types.ts). */
+/**
+ * Every REFERENCES clause names its ON DELETE action (see ./types.ts). Counts every REFERENCES keyword, so a
+ * clause in a shape the pattern does not know (`REFERENCES t (id)`, `REFERENCES t`) is refused, not skipped.
+ */
 export function foreignKeysDeclareOnDelete(sql: string): boolean {
   const s = sql.replace(/\s+/gu, ' ');
-  const refs = [...s.matchAll(/REFERENCES \w+\(\w+\)( ON DELETE (?:CASCADE|SET NULL))?/gu)];
-  return refs.every((m) => m[1] !== undefined);
+  const all = s.match(/\bREFERENCES\b/giu)?.length ?? 0;
+  const declared = s.match(/\bREFERENCES \w+ ?\(\w+\) ON DELETE (?:CASCADE|SET NULL)\b/gu)?.length ?? 0;
+  return all === declared;
 }
 
 /**

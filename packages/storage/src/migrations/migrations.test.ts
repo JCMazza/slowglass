@@ -67,6 +67,14 @@ describe('migration journal', () => {
   test('SG-STORE-026 a foreign key without ON DELETE is refused', () => {
     expect(foreignKeysDeclareOnDelete('a INTEGER REFERENCES b(id)')).toBe(false);
     expect(foreignKeysDeclareOnDelete('a INTEGER REFERENCES b(id) ON DELETE CASCADE')).toBe(true);
+    // Shapes the pattern does not recognise are refused, never skipped.
+    expect(foreignKeysDeclareOnDelete('a INTEGER REFERENCES b (id)')).toBe(false);
+    expect(foreignKeysDeclareOnDelete('a INTEGER REFERENCES b')).toBe(false);
+    expect(foreignKeysDeclareOnDelete('a INTEGER references b(id)')).toBe(false);
+    expect(foreignKeysDeclareOnDelete('a INTEGER REFERENCES b (id) ON DELETE SET NULL')).toBe(true);
+    expect(
+      foreignKeysDeclareOnDelete('a INTEGER REFERENCES b(id) ON DELETE CASCADE, c INTEGER REFERENCES d(id)'),
+    ).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * Key-escrow drill (dev builds only; SPEC-016 lite SG-BACKUP-006). Exercises the native module on this device
  * with a throwaway 32-byte value in the `drill` slot: presence, E2E availability, a local-only round trip,
- * delete, and the port's refusal to store without E2E. Evidence for the Dec 12 key-escrow go/no-go.
+ * delete, and the port's refusal to store without E2E (checked without writing: the real `bk` slot is never used). Evidence for the Dec 12 key-escrow go/no-go.
  * The bytes are random test bytes, not a real key, and are deleted at the end. Owner: W2.
  */
 import { getRandomBytes } from 'expo-crypto';
@@ -38,13 +38,28 @@ async function deletes(escrow: LabelledEscrow): Promise<Check> {
   return { pass, line: `${mark(pass)} delete` };
 }
 
-/** With E2E on, the port stores (and cleans up); without it, it must refuse (SG-BACKUP-002). */
-async function portGate(native: KeyEscrowNative, os: 'ios' | 'android', e2e: boolean): Promise<Check> {
-  const port = createKeyEscrow(native, os);
-  const r = await port.store(getRandomBytes(32));
-  if (r.ok) await port.destroy();
-  const pass = e2e ? r.ok : !r.ok && r.error.code === 'NotSupported';
-  return { pass, line: `${mark(pass)} port store: ${r.ok ? 'stored (E2E)' : `refused (${r.error.code})`}` };
+/**
+ * The port's E2E gate against this device's real answer (SG-BACKUP-002), without ever touching the `bk` slot:
+ * a dev phone may hold a real escrowed backup key there, and a drill must not overwrite or delete it. Only
+ * the E2E question reaches the native module; `store` is intercepted and merely recorded.
+ */
+export async function portGate(native: KeyEscrowNative, os: 'ios' | 'android', e2e: boolean): Promise<Check> {
+  let reached = false;
+  const guarded: KeyEscrowNative = {
+    isEndToEndEncryptionAvailable: () => native.isEndToEndEncryptionAvailable(),
+    store: () => {
+      reached = true;
+      return Promise.resolve(null);
+    },
+    retrieve: () => Promise.resolve(null),
+    remove: () => Promise.resolve(false),
+  };
+  const r = await createKeyEscrow(guarded, os).store(getRandomBytes(32));
+  const pass = e2e ? r.ok && reached : !r.ok && r.error.code === 'NotSupported' && !reached;
+  return {
+    pass,
+    line: `${mark(pass)} port gate: ${r.ok ? 'would store (E2E)' : `refused (${r.error.code})`}`,
+  };
 }
 
 export async function runEscrowDrill(os: 'ios' | 'android'): Promise<SpikeReport> {

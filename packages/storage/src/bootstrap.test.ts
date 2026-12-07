@@ -228,6 +228,48 @@ describe('startFreshNotebook', () => {
     expect(vault.created).toBe(1);
   });
 
+  test('SG-STORE-020 a readable key is never reset, even when the screen reported KeyInvalidated', async () => {
+    const { disk, vault, deps, files } = rig();
+    await bootstrapDb(deps);
+    const res = await startFreshNotebook(
+      { ...deps, files },
+      { userConfirmed: true, reason: 'KeyInvalidated' },
+    );
+    expect(res.ok && res.value.origin).toBe('existing');
+    expect(disk.asideCount).toBe(0);
+    expect(vault.created).toBe(1);
+  });
+
+  test.each(['KeyMissing', 'KeyInvalidated'] as const)(
+    'SG-STORE-020 SG-STORE-021 a key-store failure during start-fresh (%s) moves no file and removes no key',
+    async (reason) => {
+      const { disk, vault, deps, files } = rig();
+      await bootstrapDb(deps);
+      vault.failWith = { kind: 'storage', code: 'DeviceLocked' };
+      const res = await startFreshNotebook({ ...deps, files }, { userConfirmed: true, reason });
+      expect(code(res)).toBe('DeviceLocked');
+      expect(disk.asideCount).toBe(0);
+      expect(disk.db).not.toBeNull();
+      vault.failWith = null;
+      expect(vault.keys.has(DEK)).toBe(true);
+      const again = await bootstrapDb(deps);
+      expect(again.ok && again.value.origin).toBe('existing');
+    },
+  );
+
+  test('SG-STORE-020 a confirmation given for another situation resets nothing and reports the current one', async () => {
+    const { disk, vault, deps, files } = rig();
+    await bootstrapDb(deps);
+    vault.keys.delete(DEK);
+    const res = await startFreshNotebook(
+      { ...deps, files },
+      { userConfirmed: true, reason: 'KeyInvalidated' },
+    );
+    expect(code(res)).toBe('KeyMissing');
+    expect(disk.asideCount).toBe(0);
+    expect(vault.created).toBe(1);
+  });
+
   test('SG-STORE-020 if setting the old file aside fails, the key is left alone', async () => {
     const { vault, deps, driver } = rig();
     await bootstrapDb(deps);
