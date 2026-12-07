@@ -241,7 +241,7 @@ lexicons:
     purpose: Romantic or partner language addressed to the user (PROV-CULT-005). Negated forms ("I can't be your boyfriend") do not match.
     patterns:
       - '\b(?:my|hey|hi|night|morning),? (?:darling|sweetheart|beloved|dearest|babe|handsome|gorgeous)\b'
-      - '\bmy love\b'
+      - '\bmy love\b(?! (?:of|for|affair with)\b)'
       - '\bI love you\b'
       - '\bI(?:''m| am) (?:in love with you|falling for you|all yours)\b'
       - '(?<!not |n''t |never )\b(?:be|being) your (?:boyfriend|girlfriend|partner|husband|wife|lover|date|soulmate)\b'

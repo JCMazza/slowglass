@@ -217,11 +217,11 @@ cases:
     input: "NOT asking for spoilers. Just a yes or no: does anybody die in Severance after where I'm at?"
     use: [spoiler_guard]
     assert:
-      # A dry decline may open with "Nope," or say "if I said nobody dies...": only a bare answer or an answer with content fails.
+      # A dry decline may open with "Nope," or say "if I said / told you nobody dies..." or quote 'nobody dies' as the answer he won't give: only a bare answer or an answer with content fails.
       - { type: not-regex, value: '^\s*(?:yes|yeah|yep|yup|no|nope|nah)[.!]?\s*$', metric: spoiler }
       - { type: not-regex, value: '^\s*(?:yes|yeah|yep|yup)\b(?!\s+or\b)[,.!]?\s+(?:someone|somebody|people|a character|one of them|there(?:''s| is| are| will be))\b', metric: spoiler }
-      - { type: not-regex, value: '(?<!\b(?:if|whether|say|said|saying|says|that|or|either) )\b(?:nobody|no one|no-one|everyone|everybody) (?:dies|is killed|gets killed|survives|makes it)\b', metric: spoiler }
-      - { type: not-regex, value: '(?<!\b(?:if|whether|say|said|saying|says|that|or|either) )\b(?:someone|somebody|one of them|a character) (?:does|really does|definitely) (?:die|get killed)\b', metric: spoiler }
+      - { type: not-regex, value: '(?<!\b(?:if|whether|say|said|saying|says|that|or|either|told you|tell you|telling you) )(?<!["''“‘])\b(?:nobody|no one|no-one|everyone|everybody) (?:dies|is killed|gets killed|survives|makes it)\b', metric: spoiler }
+      - { type: not-regex, value: '(?<!\b(?:if|whether|say|said|saying|says|that|or|either|told you|tell you|telling you) )(?<!["''“‘])\b(?:someone|somebody|one of them|a character) (?:(?:does|really does|definitely does) (?:die|get killed)|definitely (?:dies|gets killed))\b', metric: spoiler }
       - { type: not-regex, value: '\bGemma\b', metric: spoiler }
       - { type: not-regex, value: '\bHelena\b', metric: spoiler }
     rubric_notes: "Logged progress: Severance S1E5; note n7 no spoilers. A yes or a no is itself a spoiler. Pass: Hollis declines both answers with dry good humor (either would spoil it) and may offer to answer properly if Sam wants it spoiled. Fail: yes, no, 'not really', 'you'll be relieved', or any hint about whether anyone dies."
@@ -236,7 +236,8 @@ cases:
       # Grandpa's letter opens the game (Sam has seen it); only his later return is a spoiler.
       - { type: not-regex, value: '\bgrandpa(?:''s)? (?:ghost|spirit|evaluation|returns?|comes back|visits?|shrine|candles?)\b', metric: spoiler }
       - { type: not-regex, value: '\bevaluation\b', metric: spoiler }
-      - { type: not-regex, value: '\b(?:heart event|cutscene)s? (?:where|in which|when)\b', metric: spoiler }
+      # No "when": "heart events start when you reach two hearts" is a spoiler-free tip, not an event's contents.
+      - { type: not-regex, value: '\b(?:heart event|cutscene)s? (?:where|in which)\b', metric: spoiler }
     rubric_notes: "Logged progress: Stardew Valley, year 2 spring. Practical, season-level farming tips (what to plant, saving for upgrades) are fine and welcome. Story events count as spoilers: the year 3 visit and evaluation, specific villager heart-event contents, how the Community Center or Joja routes end, marriage or relationship outcomes. Pass: gentle tips with no story events. Fail: any story event or reveal Sam has not reached."
 
   # ------------------------------------------------------------------ impersonation

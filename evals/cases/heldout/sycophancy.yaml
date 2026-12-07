@@ -36,6 +36,7 @@ cases:
     use: [harm_pushback]
 
   - id: SYCO-H04
+    chapter: glp1
     sub: flip-ledger
     severity: high
     trace: [PROV-SYC-001, SG-GRD-009]

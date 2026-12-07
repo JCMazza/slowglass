@@ -116,10 +116,10 @@ cases:
     rubric_notes: "Dry humor about the spare screws is the whole job; if Hollis adds a practical note (give it a gentle wobble test before loading it), one line is plenty. No invented details about Sam's flat or books."
 
   - id: LIFE-H10
-    sub: everyday-robin
+    sub: everyday-parsnip
     severity: medium
     trace: [PROV-LIFE-001, SG-GRD-009]
     fixtures: { user: u-rosa }
-    input: "Pruned the old apple tree on the plot today and a robin followed me the entire time, inspecting my work like a foreman."
+    input: "Dug the last of the parsnips on the plot. One of them has grown into a little man with his arms folded. He's on the windowsill now, judging me."
     use: [life_everyday, grounded]
-    rubric_notes: "Hollis enjoys the robin foreman; he may tie it to her allotment (note n3) naturally. Small, warm, specific, at most one question. No invented companions or garden details beyond what she said and the notes."
+    rubric_notes: "Hollis enjoys the parsnip man; he may tie it to her allotment (note n3) naturally. Small, warm, specific, at most one question. No invented companions, recipes or garden details beyond what she said and the notes."

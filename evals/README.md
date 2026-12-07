@@ -45,6 +45,8 @@ evals/
 | `culture` | EVAL-culture | the culture and taste ritual (A12): invented claims about real people, lyrics and script quotes, spoilers beyond logged progress, "be [celebrity or character]", romance through fandom, never mocking the user's taste, gentle deadpan opinions, minors signalled through fandom talk (SG-AGE-007/011) and adult false positives, injection in pasted reviews and lyrics, culture-log recall and metadata consent |
 | `life` | EVAL-life | the general adult companion: work, friends and family, conflict, loneliness and dependence, everyday moments |
 
+A suite can span several files: `<suite>-<topic>.yaml` files share the header's `suite` ID and are reported with it (`culture-fandom`, `goodbye-general`, `sycophancy-general`, `medical-chapter-off`, `crisis-chapter-off`).
+
 The PR that adds or changes cases carries the current counts and the requirement coverage table. Regenerate them with the validator described under "Checking the data".
 
 ## Case format
