@@ -4,11 +4,18 @@
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, test } from 'vitest';
-import { SseFrame } from '@slowglass/contracts';
-import { parseJsonAt } from '@slowglass/core';
-import { checkSseInvariants } from '@slowglass/core/testing';
+import { ProviderKind, SseFrame } from '@slowglass/contracts';
+import { parseJsonAt, type ModelProvider } from '@slowglass/core';
+import {
+  checkSseInvariants,
+  createFakeClock,
+  createMemorySink,
+  createTestLogger,
+} from '@slowglass/core/testing';
+import { RELAY_MODELS } from '../../config/models';
 import worker from '../index';
-import type { Env } from '../core/env';
+import { parseEnv, type Env } from '../core/env';
+import { handleTurn } from './turn';
 import { SESSION, turnBody, uuid7 } from '../testing/requests';
 
 // cloudflare:workers types `env` as the generated Cloudflare.Env; the relay declares its own Env.
@@ -138,5 +145,42 @@ describe('POST /v1/turn (fixture mode)', () => {
     const body = await errorBody(res);
     expect(body).toMatchObject({ kind: 'validation' });
     expect(JSON.stringify(body)).not.toContain('Good evening');
+  });
+});
+
+describe('POST /v1/turn when an adapter breaks its never-throw contract', () => {
+  test('the response ends (no hang) and the failure is logged as defect/Defect only', async () => {
+    const cfg = parseEnv(fixtureEnv);
+    if (!cfg.ok) throw new Error('env');
+    const fixture = ProviderKind.parse('fixture');
+    const throwing: ModelProvider = {
+      kind: fixture,
+      capabilities: () => undefined,
+      // eslint-disable-next-line require-yield -- a provider that throws before yielding anything
+      stream: async function* () {
+        throw new Error('adapter bug with secret text');
+      },
+    };
+    const sink = createMemorySink();
+    const clock = createFakeClock();
+    const exec = createExecutionContext();
+    const res = await handleTurn(
+      new Request('http://relay.test/v1/turn', { method: 'POST', body: JSON.stringify(turnBody()) }),
+      {
+        cfg: cfg.value,
+        models: RELAY_MODELS,
+        providers: new Map([[fixture, throwing]]),
+        log: createTestLogger(sink, clock),
+        clock,
+        admit: async () => ({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+      },
+      exec,
+    );
+    await expect(res.text()).rejects.toBeDefined();
+    await waitOnExecutionContext(exec);
+    expect(sink.records.filter((r) => r.level === 'error')).toEqual([
+      expect.objectContaining({ kind: 'defect', code: 'Defect' }),
+    ]);
+    expect(JSON.stringify(sink.records)).not.toContain('secret');
   });
 });

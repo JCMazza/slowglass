@@ -13,7 +13,15 @@ import {
   type RouteName,
   type SseFrame,
 } from '@slowglass/contracts';
-import type { AppError, Clock, Logger, ModelProvider, ModelRequest, ProviderModel } from '@slowglass/core';
+import {
+  Defect,
+  type AppError,
+  type Clock,
+  type Logger,
+  type ModelProvider,
+  type ModelRequest,
+  type ProviderModel,
+} from '@slowglass/core';
 import { lastUserText } from '../adapters/llm/_shared/request';
 import {
   checkLease,
@@ -187,10 +195,17 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
     io: stepIo(a, write),
     log: a.deps.log,
   })
-    .then(() => sink.close())
-    .catch(() => {
-      ac.abort();
-    });
+    .then(
+      () => sink.close(),
+      // runStep never throws by contract; if an adapter broke that, stop the upstream and end the response
+      // so the device's outbox takes over instead of waiting on an open stream. Logged as defect/Defect.
+      () => {
+        ac.abort();
+        a.deps.log.error(new Defect('turn step threw'));
+        return sink.abort();
+      },
+    )
+    .catch(() => undefined); // close/abort after the client left: nothing more to do
   exec.waitUntil(run);
   return new Response(readable, { headers: SSE_HEADERS });
 }

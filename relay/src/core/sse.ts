@@ -23,6 +23,8 @@ export const SSE_HEADERS = {
 export interface FrameSink {
   write(frame: Frame): Promise<void>;
   close(): Promise<void>;
+  /** Ends the response abnormally (pending deltas dropped): the device sees a dropped stream, not a hang. */
+  abort(): Promise<void>;
 }
 
 export interface CoalesceOptions {
@@ -76,6 +78,10 @@ export function createFrameSink(
     async close() {
       await flush();
       await writer.close();
+    },
+    async abort() {
+      state.pending = '';
+      await writer.abort(new Defect('turn step failed'));
     },
   };
 }
