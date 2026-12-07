@@ -16,7 +16,7 @@ import { freshIid, turnBody, uuid7 } from '../testing/requests';
 import { storedInstall } from '../testing/stored';
 import { handleChallenge } from './challenge';
 import { handleRefresh, type RefreshDeps } from './refresh';
-import { handleRegister, type RegisterDeps } from './register';
+import { addressBlock, handleRegister, type RegisterDeps } from './register';
 
 const baseEnv = env as unknown as Env;
 const fixtureEnv: Env = { ...baseEnv, LLM_MODE: 'fixture' };
@@ -79,6 +79,7 @@ function deps(startMs = NOW) {
     clock,
     log: createTestLogger(sink, clock),
     registration: (day, req) => baseEnv.SPEND.getByName(`${day}:${uuid7()}`).registration(req),
+    windowCount: (day, req) => baseEnv.SPEND.getByName(`${day}:${uuid7()}`).windowCount(req),
     registerInstall: (name, req) => baseEnv.INSTALL.getByName(name).register(req),
     refreshInstall: (name, req) => baseEnv.INSTALL.getByName(name).refresh(req),
   };
@@ -320,5 +321,84 @@ describe('POST /v1/refresh', () => {
     const res = await handleRefresh(request('/v1/refresh', { auth: `Bearer ${reg.token}` }), d);
     expect(res.status).toBe(200);
     expect((await stored(reg.installId))?.lastSeen).toBeGreaterThanOrEqual(before + DAY_MS);
+  });
+});
+
+describe('the registration window is per network block and does not reset at midnight', () => {
+  const { warmPerWindow, windowMs } = RELAY_LIMITS.registration;
+  const WARM = RELAY_LIMITS.tiers.probation.capMicros;
+  const COLD = RELAY_LIMITS.coldStartMicros;
+  const group = (): string => uuid7().replaceAll('-', '').slice(-4);
+
+  test('SG-LIMIT-030 an IPv6 address is counted as its /64; an IPv4 address as itself', () => {
+    expect(addressBlock('2001:db8:abcd:12:1::1')).toBe('2001:db8:abcd:12::/64');
+    expect(addressBlock('2001:0DB8:ABCD:0012:ffff:ffff:ffff:ffff')).toBe('2001:db8:abcd:12::/64');
+    expect(addressBlock('2001:db8:abcd:13::1')).toBe('2001:db8:abcd:13::/64');
+    expect(addressBlock('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressBlock('[2001:db8::1]')).toBe('2001:db8:0:0::/64');
+    expect(addressBlock('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+    expect(addressBlock('::1')).toBe('0:0:0:0::/64');
+    expect(addressBlock('203.0.113.7')).toBe('203.0.113.7');
+    expect(addressBlock('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(addressBlock('unknown')).toBe('unknown');
+  });
+
+  test('SG-LIMIT-030 installs registered from many addresses of one IPv6 /64 share one window: past it they start cold', async () => {
+    const prefix = `2001:db8:${group()}:${group()}`;
+    const tokens: number[] = [];
+    for (let k = 0; k < warmPerWindow + 2; k += 1) {
+      const r = await register(`${prefix}:${group()}:${group()}::${String(k + 1)}`);
+      tokens.push((await stored(r.installId))?.tokens ?? -1);
+    }
+    expect(tokens).toEqual([...Array.from({ length: warmPerWindow }, () => WARM), COLD, COLD]);
+    // The /64 next door is another caller.
+    const other = await register(`2001:db8:${group()}:${group()}::1`);
+    expect((await stored(other.installId))?.tokens).toBe(WARM);
+  });
+
+  test('SG-LIMIT-030 a window that began before UTC midnight is still counted after it', async () => {
+    // A midnight after today, so no alarm of the day instances is due while the test runs.
+    const midnight = (Math.floor(Date.now() / DAY_MS) + 3) * DAY_MS;
+    const { d, clock } = deps(midnight - 20 * 60_000);
+    const run = uuid7();
+    const shared: RegisterDeps = {
+      ...d,
+      registration: (day, req) => baseEnv.SPEND.getByName(`${day}:${run}`).registration(req),
+      windowCount: (day, req) => baseEnv.SPEND.getByName(`${day}:${run}`).windowCount(req),
+    };
+    const startOf = async (ip: string): Promise<number> => {
+      const issued = ChallengeResponse.parse(
+        await (await handleChallenge(request('/v1/challenge'), d)).json(),
+      );
+      const body = { v: 1, challenge: issued.challenge };
+      const res = await handleRegister(request('/v1/register', { body, ip }), shared);
+      expect(res.status).toBe(200);
+      return (await stored(RegisterResponse.parse(await res.json()).installId))?.tokens ?? -1;
+    };
+    const ip = `2001:db8:${group()}:${group()}::7`;
+    for (let k = 0; k < warmPerWindow; k += 1) expect(await startOf(ip)).toBe(WARM);
+    // 00:05 the next day: the same caller is still inside its hour, so it starts cold. Nobody else does.
+    clock.set(midnight + 5 * 60_000);
+    expect(await startOf(ip)).toBe(COLD);
+    expect(await startOf(`2001:db8:${group()}:${group()}::7`)).toBe(WARM);
+    // Once the window that began at 23:40 has lapsed, nothing is carried over.
+    const other = `198.51.100.${String(1 + (Date.now() % 200))}`;
+    clock.set(midnight - 10 * 60_000);
+    for (let k = 0; k < warmPerWindow; k += 1) await startOf(other);
+    clock.set(midnight - 10 * 60_000 + windowMs);
+    expect(await startOf(other)).toBe(WARM);
+  });
+
+  test('SG-LIMIT-030 if the day before cannot be read, registration still works and nothing is carried', async () => {
+    const midnight = (Math.floor(Date.now() / DAY_MS) + 5) * DAY_MS;
+    const { d } = deps(midnight + 60_000);
+    const down: RegisterDeps = { ...d, windowCount: () => Promise.reject(new Error('down')) };
+    const issued = ChallengeResponse.parse(await (await handleChallenge(request('/v1/challenge'), d)).json());
+    const res = await handleRegister(
+      request('/v1/register', { body: { v: 1, challenge: issued.challenge } }),
+      down,
+    );
+    expect(res.status).toBe(200);
+    expect((await stored(RegisterResponse.parse(await res.json()).installId))?.tokens).toBe(WARM);
   });
 });

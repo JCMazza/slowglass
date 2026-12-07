@@ -205,3 +205,48 @@ describe('SpendDO registration window', () => {
     expect(after).toEqual([{ count: 1 }]);
   });
 });
+
+describe('SpendDO registration window: one caller cannot use up the day', () => {
+  const { warmPerWindow, windowMs } = RELAY_LIMITS.registration;
+  const key = (n: number): string => n.toString(16).padStart(32, '0');
+
+  test('SG-LIMIT-030 only warm starts count toward the day: a caller past its own window takes nothing from anyone else', async () => {
+    const day = window();
+    const today = Date.now();
+    for (let k = 0; k < warmPerWindow + 40; k += 1)
+      await day.registration({ ipKey: key(1), nowMs: today + k });
+    const rows = await runInDurableObject(day, (_do, state) =>
+      state.storage.sql.exec("SELECT count FROM reg WHERE k = '*'").toArray(),
+    );
+    expect(rows).toEqual([{ count: warmPerWindow }]);
+    expect(await day.registration({ ipKey: key(2), nowMs: today + 100 })).toEqual({ warm: true });
+  });
+
+  test('SG-LIMIT-030 registrations carried over from a window that began before midnight count against the window', async () => {
+    const day = window();
+    const today = Date.now();
+    const carried = warmPerWindow - 1;
+    expect(await day.registration({ ipKey: key(4), nowMs: today, carried })).toEqual({ warm: true });
+    expect(await day.registration({ ipKey: key(4), nowMs: today + 1, carried })).toEqual({ warm: false });
+    expect(await day.registration({ ipKey: key(5), nowMs: today + 2, carried: warmPerWindow })).toEqual({
+      warm: false,
+    });
+  });
+
+  test('SG-LIMIT-030 windowCount reads a running window and writes nothing, not even on a day with no registration', async () => {
+    const empty = window();
+    expect(await empty.windowCount({ ipKey: key(6), nowMs: Date.now() })).toEqual({ count: 0 });
+    const left = await runInDurableObject(empty, async (_do, state) => ({
+      tables: state.storage.sql.exec("SELECT name FROM sqlite_master WHERE name = 'reg'").toArray().length,
+      alarm: await state.storage.getAlarm(),
+    }));
+    expect(left).toEqual({ tables: 0, alarm: null });
+    const day = window();
+    const today = Date.now();
+    for (let k = 0; k < 3; k += 1) await day.registration({ ipKey: key(6), nowMs: today + k });
+    expect(await day.windowCount({ ipKey: key(6), nowMs: today + 10 })).toEqual({ count: 3 });
+    expect(await day.windowCount({ ipKey: key(7), nowMs: today + 10 })).toEqual({ count: 0 });
+    // The window has lapsed: nothing is carried.
+    expect(await day.windowCount({ ipKey: key(6), nowMs: today + windowMs })).toEqual({ count: 0 });
+  });
+});

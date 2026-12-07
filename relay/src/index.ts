@@ -97,6 +97,7 @@ function buildDeps(env: Env, cfg: RelayConfig): Deps {
     log,
     preFilter: preFilter(env),
     registration: (day, req) => env.SPEND.getByName(day).registration(req),
+    windowCount: (day, req) => env.SPEND.getByName(day).windowCount(req),
     registerInstall: (name, req) => install(name).register(req),
     refreshInstall: (name, req) => install(name).refresh(req),
   };
