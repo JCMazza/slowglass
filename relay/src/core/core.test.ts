@@ -12,9 +12,13 @@ const envOf = (vars: Record<string, string>): Env => ({ ...bindings, ...vars }) 
 const KEY = 'k'.repeat(40);
 
 describe('env guard (LLM_MODE production guard)', () => {
-  test('dev defaults to the public dev HMAC key and dev mode', () => {
-    const r = parseEnv(envOf({}));
+  test('dev uses the public dev HMAC key and dev mode', () => {
+    const r = parseEnv(envOf({ ENVIRONMENT: 'dev' }));
     expect(r.ok && r.value.mode).toBe('dev');
+  });
+  test('SG-RELAY-019 a missing ENVIRONMENT fails closed instead of running as dev', () => {
+    const r = parseEnv(envOf({}));
+    expect(!r.ok && r.error.paths).toEqual(['ENVIRONMENT']);
   });
   test('SG-RELAY-019 production refuses LLM_MODE dev and fixture', () => {
     for (const mode of ['dev', 'fixture']) {
