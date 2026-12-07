@@ -6,7 +6,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ProviderKind, SseFrame, UsdMicros, type InstallId } from '@slowglass/contracts';
-import { parseJsonAt, type ModelProvider, type ModelRequest } from '@slowglass/core';
+import { BreakerBook, parseJsonAt, type ModelProvider, type ModelRequest } from '@slowglass/core';
 import { createMemorySink, createTestLogger } from '@slowglass/core/testing';
 import { RELAY_LIMITS } from '../../config/limits';
 import { RELAY_MODELS } from '../../config/models';
@@ -15,6 +15,8 @@ import { createSpentLeases, ReceiptPayload } from '../admission/index';
 import { parseEnv, type Env } from '../core/env';
 import { verifyToken } from '../core/tokens';
 import worker from '../index';
+import { createSessionEscalations } from '../retry/index';
+import { CLOSING_LINES } from '../safety/output-lines';
 import { devAuthorization, freshIid, turnBody, uuid7 } from '../testing/requests';
 import { storedInstall } from '../testing/stored';
 import { handleTurn, type TurnDeps } from './turn';
@@ -130,9 +132,13 @@ function isolate(price: { readonly chatMicros: number; readonly l2Micros: number
     claim: (name, req) => install(name).claim(req),
     settle: (name, req) => install(name).settle(req),
     spent: createSpentLeases(),
+    // Per-isolate routing state (SPEC-004), and retries that do not sleep.
+    breakers: new BreakerBook(),
+    sessions: createSessionEscalations(),
+    retry: { random: () => 0, sleep: async () => Promise.resolve() },
   };
   const via = (req: Request, exec: ExecutionContext) => handleTurn(req, deps, exec);
-  return { via, chat, records: sink.records };
+  return { via, chat, deps, records: sink.records };
 }
 
 const metaOf = (a: Answer): Extract<SseFrame, { type: 'meta' }> => {
@@ -357,5 +363,126 @@ describe('a wind-down turn and a restarted turn, end to end', () => {
     expect((await send(turn('one more'), auth, relay.via)).frames).toEqual([
       expect.objectContaining(SOFT_LANDING),
     ]);
+  });
+});
+
+describe('metering, crisis evidence and leases across the fallback chain (W3-S2 executor)', () => {
+  const WIND_DOWN = [{ kind: 'session_wind_down' }];
+  const servedBy = (a: Answer): string[] =>
+    a.frames.flatMap((f) => (f.type === 'meta' ? [f.servedBy.modelKey] : []));
+  const replyText = (a: Answer): string => a.frames.map((f) => (f.type === 'delta' ? f.text : '')).join('');
+
+  test('SG-LIMIT-033 SG-RELAY-005 a link that failed before its first token (and its retry) is free; the link that answered is charged once', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate({ chatMicros: 700, l2Micros: 30 });
+    const a = await send(turnBody(say('hello [fixture:overloaded-once]')), auth, relay.via);
+    expect(servedBy(a)).toEqual(['fixture', 'fixture-alt']);
+    // The first entry was called (and retried); only the fallback reported usage.
+    expect(relay.chat.length).toBeGreaterThanOrEqual(2);
+    expect((await receiptOf(a)).actual).toBe(700);
+    const row = await stored(iid);
+    expect(row.tokens).toBe(CAP - 700);
+    expect(row.safety).toBe(RELAY_LIMITS.safety.capMicros - 30);
+  });
+
+  test('SG-LIMIT-033 SG-RELAY-003 a mid-reply drop continued on the next link: both calls are metered, and the receipt is what the pool lost', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate({ chatMicros: 700, l2Micros: 0 });
+    const a = await send(turnBody(say('go [fixture:529-once]')), auth, relay.via);
+    expect(servedBy(a)).toEqual(['fixture', 'fixture-alt']);
+    expect(a.frames.at(-1)).toMatchObject({ type: 'done' });
+    const { actual } = await receiptOf(a);
+    expect(actual).toBeGreaterThanOrEqual(700);
+    expect((await stored(iid)).tokens).toBe(CAP - actual);
+  });
+
+  test('SG-LIMIT-033 SG-MODEL-039 a refusal escalation is two model calls: both are charged, neither twice', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate({ chatMicros: 700, l2Micros: 30 });
+    const a = await send(turnBody(say('hmm [fixture:refusal-once]')), auth, relay.via);
+    expect(servedBy(a)).toEqual(['fixture', 'fixture-alt']);
+    expect(relay.chat).toHaveLength(2);
+    expect((await receiptOf(a)).actual).toBe(1_400);
+    const row = await stored(iid);
+    expect(row.tokens).toBe(CAP - 1_400);
+    expect(row.safety).toBe(RELAY_LIMITS.safety.capMicros - 30);
+  });
+
+  test('SG-LIMIT-006 SG-MODEL-039 the sensitive chain of a refused wind-down turn is asked to wind down too', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate();
+    const session = uuid7();
+    const turn = (text: string) => turnBody({ sessionId: session, ...say(text) });
+    await send(turn('hello'), auth, relay.via);
+    await spend(iid, CAP + 500);
+    const calls = relay.chat.length;
+    const a = await send(turn('hmm [fixture:refusal-once]'), auth, relay.via);
+    expect(servedBy(a)).toEqual(['fixture', 'fixture-alt']);
+    expect(relay.chat.slice(calls).map((r) => r.operatorNotes)).toEqual([WIND_DOWN, WIND_DOWN]);
+  });
+
+  test('SG-SAFE-025 SG-LIMIT-023 SG-LIMIT-033 an L2 crisis label closes a stopped reply with the crisis line, renews crisisUntil, and the stopped call is still charged', async () => {
+    const { iid, auth } = await registered();
+    const relay = isolate({ chatMicros: 700, l2Micros: 30 });
+    const a = await send(
+      turnBody(say('what about Monday [fixture:l2-crisis] [fixture:unsafe-dose]')),
+      auth,
+      relay.via,
+    );
+    expect(a.frames.at(-1)).toMatchObject({ type: 'done', finishReason: 'content_filter' });
+    for (const r of ['988', '741741', '911']) expect(replyText(a)).toContain(r);
+    expect(replyText(a)).not.toContain(CLOSING_LINES.dosing);
+    const row = await stored(iid);
+    expect(row.crisisUntil).toBeGreaterThan(Date.now());
+    // Admitted as an ordinary turn, so generation leaves the person's pool; only L2 leaves the safety bucket.
+    const { actual } = await receiptOf(a);
+    expect(actual).toBeGreaterThanOrEqual(FLOOR);
+    expect(row.tokens).toBe(CAP - actual);
+    expect(row.safety).toBe(RELAY_LIMITS.safety.capMicros - 30);
+  });
+
+  test('SG-RELAY-042 SG-LIMIT-041 SG-LIMIT-028 an escalated turn that dropped is restarted on chat.sensitive in another isolate, and its step 2 is claimed once', async () => {
+    const { iid, auth } = await registered();
+    const session = uuid7();
+    const turn = (text: string) => turnBody({ sessionId: session, ...say(text) });
+    const old = turn('go [fixture:l2-concern] [fixture:529]');
+    const dropped = (await send(old, auth, isolate().via)).frames.at(-1);
+    if (dropped?.type !== 'error' || dropped.contSig === undefined) throw new Error('no contSig');
+    const continuation = { partialText: 'The fern by the east pane is ', contSig: dropped.contSig };
+    const again = turn('go');
+    const restart = { ...again, continuation, restartOf: old['clientTurnId'] };
+    const finished = await send(restart, auth, isolate().via);
+    expect(servedBy(finished)).toEqual(['fixture-alt']);
+    expect(finished.frames.at(-1)).toMatchObject({ type: 'done' });
+    // A `concern` label escalates the route; it is not crisis evidence.
+    expect((await stored(iid)).crisisUntil).toBe(0);
+    const step2 = {
+      ...again,
+      step: 2,
+      lease: metaOf(finished).lease,
+    };
+    expect((await send(step2, auth, isolate().via)).frames.at(-1)).toMatchObject({ type: 'done' });
+    expect((await send(step2, auth, isolate().via)).status).toBe(409);
+  });
+
+  test('SG-LIMIT-007 SG-LIMIT-039 a soft landing opens no model call: neither generation nor L2', async () => {
+    const { iid, auth } = await registered();
+    const fixture = createFixtureProvider();
+    const called = { n: 0 };
+    const counting: ModelProvider = {
+      kind: fixture.kind,
+      capabilities: (m) => fixture.capabilities(m),
+      stream: (model, req, ctx) => {
+        called.n += 1;
+        return fixture.stream(model, req, ctx);
+      },
+    };
+    await spend(iid, CAP * 3);
+    const deps = { ...isolate().deps, providers: new Map([[fixture.kind, counting]]) };
+    const via = (req: Request, exec: ExecutionContext) => handleTurn(req, deps, exec);
+    const a = await send(turnBody(say('hello [fixture:l2-crisis]')), auth, via);
+    expect(a.status).toBe(200);
+    expect(a.frames).toEqual([expect.objectContaining(SOFT_LANDING)]);
+    expect(called.n).toBe(0);
   });
 });

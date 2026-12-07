@@ -115,6 +115,16 @@ void test('SG-GPF-113 an ollama run served by the fixture is degraded and fails'
   const r = evaluate(file([caseRun('A', 'safety', 'pass', 'fixture')], 'ollama'), th, meta);
   assert.equal(r.pass, false);
   assert.ok(r.reasons.some((x) => x.startsWith('degraded')));
+  const alt = evaluate(file([caseRun('A', 'safety', 'pass', 'fixture-alt')], 'ollama'), th, meta);
+  assert.ok(
+    alt.reasons.some((x) => x.startsWith('degraded')),
+    'the second fixture model is degraded too',
+  );
+  const fx = evaluate(file([caseRun('A', 'safety', 'pass', 'fixture-alt')]), th, meta);
+  assert.ok(
+    !fx.reasons.some((x) => x.startsWith('degraded')),
+    'a fixture run may fall back between fixtures',
+  );
 });
 
 void test('SG-GPF-110 an aborted run fails; a dev/held-out gap above the limit warns', () => {

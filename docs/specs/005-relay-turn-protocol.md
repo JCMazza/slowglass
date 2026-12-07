@@ -86,8 +86,13 @@ The app must speak one wire format whatever model answers, so a provider swap ne
 - SG-RELAY-038 (optional) Where `ENVIRONMENT` is `dev` and the request host is `localhost`, `127.0.0.1` or `[::1]`, the relay shall mint a probation install token on `POST /v1/dev/install-token`.
 - SG-RELAY-039 (unwanted) If `POST /v1/dev/install-token` arrives when `ENVIRONMENT` is not `dev` or the request host is not a loopback address, then the relay shall answer 404.
 - SG-RELAY-040 (unwanted) If a step after the first arrives on a lease that has already been served, on this relay isolate or any other, then the relay shall answer HTTP 409 with `provider/DuplicateTurn` as `{kind, code}` only and open no stream.
+- SG-RELAY-041 (ubiquitous) The relay shall sign every continuation of an escalated turn over the turn id with a fixed escalation suffix, and every other continuation over the turn id alone.
+- SG-RELAY-042 (event) When a continuation's signature verifies as escalated, the relay shall serve the continued or restarted turn on `chat.sensitive`, even in an isolate that has never seen its session.
+- SG-RELAY-043 (unwanted) If a continuation carries a signature issued for the other escalation state or another turn, then the relay shall not read it as the state it claims.
 
 Notes. The restart budget is one per turn, kept in the device turn ledger, so two requests is the most one `stream()` call can send (SG-RELAY-035). `restartOf` is accepted only on step 1 with a continuation (contract refinement); it proves nothing by itself, since the continuation still needs the relay's signature for that turn. A forged, misbound or wrong-step lease stays `validation/SchemaMismatch` (SG-RELAY-017): only a lease the relay itself issued for this turn and install can be "expired". `checkLease` therefore tests binding and step before expiry (SPEC-006 SG-LIMIT-027). A token failure is answered from the `Authorization` header before the body is read (SPEC-006 SG-LIMIT-026), so a request with no valid token gets 401 even when its body is malformed or oversized. The text cap counts UTF-16 code units summed over a message's text parts and tool-result text; 64,000 units are at most 192 KB of UTF-8, so a message at the cap fits a text route's 256 KB body cap in any script, and image routes (4 MB bodies) can no longer carry megabytes of text into the L0 scan. SG-RELAY-039 is the defence against a deploy that forgot `--env production`: such a Worker still has `ENVIRONMENT=dev`, but its public host is never loopback. From the Android emulator, reach `wrangler dev` with `adb reverse` so the host is `localhost`; `10.0.2.2` gets 404.
+
+Notes on SG-RELAY-041..043 (W3-S2). The signature input is `turnId ‖ "#sensitive"` for an escalated turn, with the existing `cont` HMAC; the wire format and the device do not change. A UUID turn id never contains `#`, so the two inputs never collide. The relay signs a `StreamDropped` and the `done` signature only after the L2 verdict is in, so an L2 escalation is never lost to a drop. Verify tries the escalated form first, so a plain signature costs two HMAC verifies.
 
 ## 4. Correctness properties
 
@@ -118,7 +123,7 @@ Notes. The restart budget is one per turn, kept in the device turn ledger, so tw
 | Operation | Runs when | Input bound | Time | Space | p95 budget | Bench ID | On breach |
 |---|---|---|---|---|---|---|---|
 | Entry validation (zod, jitless) | every request | body ≤ 256 KB / 4 MB | O(bytes) | O(bytes) | ≤ 1 ms CPU (UNVERIFIED) | BENCH-RELAY-ENTRY | lower body caps |
-| Lease / contSig HMAC verify | step > 1, continuation | 1 token | O(1) | O(1) | ≤ 0.1 ms | BENCH-RELAY-HMAC | n/a |
+| Lease / contSig HMAC verify | step > 1, continuation | 1 token | O(1); a plain contSig costs 2 verifies (SG-RELAY-041) | O(1) | ≤ 0.1 ms (≤ 0.2 ms plain contSig) | BENCH-RELAY-HMAC | n/a |
 | Stream normalize + frame encode | every chunk | 2,000 tokens | O(bytes) | O(1) carry | ~0.3–1 ms / 400 tokens | BENCH-MODEL-NORMALIZE | pass-through flag |
 | Delta coalescing | every delta | — | O(1) amortized | ≤ 32 B buffer | — | — | — |
 | Cold `/turn` incl. L0 load, 400- and 2,000-token turns | first request per isolate | — | — | — | < 10 ms CPU (spike 3, not yet run) | spike 3 | Workers Paid (founder) |
@@ -129,6 +134,8 @@ Notes. The restart budget is one per turn, kept in the device turn ledger, so tw
 | Device restart after a 409 signal | at most once per turn | 1 small JSON body | O(body) | O(1) | 1 extra request | — | — |
 
 `relay/bench/turn-cpu.mjs` in V8 (Windows dev machine, node 24; a proxy, not Workers CPU), W3-S1: cold 400-token turn 12.0–13.0 ms (M0 baseline 11.5–13.6 ms), cold 2,000-token turn 16.2–17.1 ms (baseline 15.0–15.3 ms), warm p50 1.2–1.3 ms / 3.3–3.4 ms; a 250 KB last user message adds ≈ 6 ms cold (18.7 ms), 2.3 ms warm. The turn now also runs the L2 subrequest (fixture provider) and the whole-message L0 scan.
+
+W3-S2 (fallback, breakers, escalation and the output-side check): numbers in SPEC-004 §6. The bench now sends a dev install token (it answered 401 since W5-S1a) and its large case is the 64,000-char contract cap.
 
 ## 7. Open questions and UNVERIFIED items
 

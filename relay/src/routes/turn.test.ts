@@ -89,7 +89,8 @@ describe('POST /v1/turn (fixture mode)', () => {
     expect(isStream(res)).toBe(true);
     const fs = await frames(res);
     expect(checkSseInvariants(fs, { continuedAfterError: false })).toEqual([]);
-    expect(fs.map((f) => f.type)).toEqual(['meta', 'delta', 'delta', 'usage', 'quota', 'done']);
+    // Text is released per sentence by the output check (SG-SAFE-020) and coalesced on the wire: one delta here.
+    expect(fs.map((f) => f.type)).toEqual(['meta', 'delta', 'usage', 'quota', 'done']);
     expect(fs[0]).toMatchObject({ type: 'meta', step: 1, stepsLeft: 3, servedBy: { modelKey: 'fixture' } });
     const text = fs.map((f) => (f.type === 'delta' ? f.text : '')).join('');
     expect(text).toBe('Good evening. The lamps are lit in the glasshouse, and the kettle is nearly there.');

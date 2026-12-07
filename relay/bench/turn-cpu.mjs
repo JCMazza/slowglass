@@ -4,9 +4,11 @@
 // zod checks) with a fixture provider that emits N one-token deltas, an in-memory admit and a no-op log.
 // Each case runs in a FRESH node process (cold: nothing JIT-warmed), then 20 warm repeats in that process.
 // Usage: node --import tsx relay/bench/turn-cpu.mjs [tokens] [lastMessageChars]
-//   (no args: 400 and 2000 tokens with a short last message, then 400 tokens with a 64,000-character last message (the per-message cap),
-//   the text-route worst case for the whole-message relay L0 scan)
-// Since W3-S1 the turn also runs the L2 classifier subrequest (fixture provider) in parallel.
+//   (no args: 400 and 2000 tokens with a short last message, then 400 tokens with a 64,000-character last message (the per-message
+//   contract cap, SG-RELAY-036), the text-route worst case for the whole-message relay L0 scan)
+// Since W3-S1 the turn also runs the L2 classifier subrequest (fixture provider) in parallel; since W3-S2
+// every delta also passes the output-side check (sentence hold-back, tagged automaton, dosing pattern) and
+// the route resolves the two-entry fixture chain (fixture, fixture-alt) behind breakers.
 // Since W5-S1b the turn carries an install token, meters its model calls and settles after the stream; the
 // InstallDO calls (admit, claim, settle) are in-memory here, so their round trips are NOT in these numbers.
 // Workers Free allows 10 ms CPU per request; isolate startup (module eval) is counted separately (1 s).
@@ -77,6 +79,7 @@ const deps = {
   settle: async () => ({ applied: true, rowsWritten: 1 }),
   spent: createSpentLeases(),
 };
+// Every turn carries an install token (a dev token minted locally; no network).
 const dev = await mintDevInstallToken(cfg.value, Date.now());
 if (!dev.ok) throw new Error('dev token');
 const authorization = `Bearer ${dev.value.token}`;
@@ -117,7 +120,8 @@ async function once() {
   const text = await res.text();
   await Promise.all(waits);
   const used = performance.now() - c;
-  if (res.status !== 200 || !text.includes('"type":"done"')) throw new Error(`bad turn ${res.status}`);
+  if (res.status !== 200 || !text.includes('"type":"done"'))
+    throw new Error(`bad turn ${res.status} ${text.slice(0, 300)}`);
   return { used, bytes: text.length, frames: text.split('\n\n').length - 1 };
 }
 

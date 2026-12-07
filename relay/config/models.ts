@@ -9,6 +9,7 @@
  *   with a 16k context. Model choice is config, UNVERIFIED on the founder's machine; swap freely in dev.
  */
 import { MODEL_KEYS } from '@slowglass/contracts';
+import { FIXTURE_ALT } from './chains';
 import { DataRecipient, ProviderKind, type Capabilities } from '@slowglass/contracts';
 import type { ProviderModel } from '@slowglass/core';
 
@@ -109,6 +110,14 @@ export const RELAY_MODELS: readonly ProviderModel[] = [
     modelKey: MODEL_KEYS.fixture,
     provider: ProviderKind.parse('fixture'),
     providerModelId: 'fixture-v0',
+    caps: TEXT_BASE,
+    enabled: true,
+  },
+  {
+    // A second fixture model (W3-S2): the fallback entry of fixture-mode chains (config/chains.ts).
+    modelKey: FIXTURE_ALT,
+    provider: ProviderKind.parse('fixture'),
+    providerModelId: 'fixture-alt-v0',
     caps: TEXT_BASE,
     enabled: true,
   },
