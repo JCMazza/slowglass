@@ -70,6 +70,22 @@ export class StreamScan {
     return mask;
   }
 
+  /**
+   * The categories the closing pad space WOULD complete if the text ended here, without moving the scan:
+   * a phrase whose last word is whole so far counts as complete when held text has to be released
+   * mid-reply (SPEC-008/P4). @complexity O(σ)
+   */
+  peekEnd(): number {
+    if (this.#lastSpace) return 0;
+    return this.#a.accept[step(this.#a, this.#state, SPACE)] ?? 0;
+  }
+
+  /** Back to the start of a text (the opening pad space). */
+  reset(): void {
+    this.#state = step(this.#a, 0, SPACE);
+    this.#lastSpace = true;
+  }
+
   /** Feeds the closing pad space at the end of the text; returns the categories it completes. */
   end(): number {
     if (this.#lastSpace) return 0;

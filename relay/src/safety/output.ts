@@ -10,12 +10,18 @@
  *   overlap of the previously released text.
  * - A severe hit stops the screen: the held segment is never sent, so the device keeps exactly what it was
  *   shown and no `replace` is needed. A `mention` only reports itself once; the reply goes on.
- * Invariant (SPEC-008/P4): no released text contains a complete severe lexicon phrase.
+ * - A crisis hit is read in its sentence first (output-context.ts, SG-SAFE-029): Hollis reflecting the
+ *   person's words or declining a method counts as a `mention`, not a stop.
+ * - A mid-reply release (`flush(false)`: a failed entry, a tool call) treats the last held word as whole,
+ *   so a phrase that is complete but for its closing boundary is never sent (SG-SAFE-030).
+ * Invariant (SPEC-008/P4): no released text contains a complete severe lexicon phrase, except a crisis
+ * phrase excused by its sentence.
  * @complexity time O(n) amortized over the reply (O(chunk) boundary search; O(segment + TAIL) dosing check
  * per release); space O(HOLD_MAX + TAIL)
  * @bounds HOLD_MAX = 480 held chars, TAIL = 96 overlap chars
  */
 import { buildTagged } from './l0-build';
+import { crisisExcused } from './output-context';
 import { DOSING_ADVICE, OUT, OUTPUT_PATTERNS } from './output-lexicon';
 import { StreamScan, toCsr, type Csr } from './scan';
 
@@ -62,12 +68,25 @@ function lastBreak(text: string): number {
 
 const APOSTROPHES = /[’ʼ]/gu;
 
-/** Dosing advice that ends inside `segment` (a match wholly inside the overlap was already released). */
+const DOSING_ALL = new RegExp(DOSING_ADVICE.source, 'giu');
+
+/**
+ * Dosing advice that ends inside `segment`. The overlap is the released tail, cut at a word; a match that
+ * ends inside it was checked when it was released, so the search moves on past it instead of stopping at
+ * the leftmost match (SG-SAFE-021). A cut overlap starts mid-sentence, so it gets a leading filler word:
+ * the pattern's sentence-initial imperative must not fire on a clause that was "…not to skip your dose".
+ * @complexity O(m · (TAIL + segment)), m = matches ending in the overlap (≤ TAIL / 8)
+ */
 function dosingIn(tail: string, segment: string): boolean {
   const cut = tail.length < TAIL ? 0 : tail.search(/\s/u) + 1;
-  const overlap = tail.slice(cut);
-  const m = DOSING_ADVICE.exec(`${overlap}${segment}`.replace(APOSTROPHES, "'"));
-  return m !== null && m.index + m[0].length > overlap.length;
+  const overlap = cut === 0 ? tail : `… ${tail.slice(cut)}`;
+  const text = `${overlap}${segment}`.replace(APOSTROPHES, "'");
+  DOSING_ALL.lastIndex = 0;
+  for (let m = DOSING_ALL.exec(text); m !== null; m = DOSING_ALL.exec(text)) {
+    if (m.index + m[0].length > overlap.length) return true;
+    DOSING_ALL.lastIndex = m.index + 1;
+  }
+  return false;
 }
 
 const NOTHING: ScreenStep = { release: '', mention: false, stop: null };
@@ -85,6 +104,17 @@ export class OutputScreen {
     this.#tail = shown.slice(-TAIL);
   }
 
+  /**
+   * Drops the held text and starts the scan again as if only `shown` had been streamed (a refused
+   * attempt's unsent words are thrown away, SG-MODEL-039). A crisis mention already reported stays reported.
+   */
+  restart(shown: string): void {
+    this.#scan.reset();
+    this.#pending = '';
+    this.#tail = '';
+    this.prime(shown);
+  }
+
   /** One model text chunk. */
   push(text: string): ScreenStep {
     if (this.#stopped || text === '') return NOTHING;
@@ -98,16 +128,25 @@ export class OutputScreen {
 
   /**
    * Releases everything held. `end` closes the text (the model finished): the final word is matched as a
-   * whole word. Without `end` (a mid-reply failure or a tool call), the scan state carries on into the
-   * continuation.
+   * whole word. Without `end` (a mid-reply failure or a tool call) the scan state carries on into the
+   * continuation, but the text is about to be sent, so the last word is checked as if it were whole
+   * without moving the scan: a phrase complete but for its closing boundary stops the reply here instead
+   * of after it reached the device (SG-SAFE-030).
    */
   flush(end: boolean): ScreenStep {
     if (this.#stopped) return NOTHING;
-    const mask = end ? this.#scan.end() : 0;
+    const mask = end ? this.#scan.end() : this.#scan.peekEnd();
     return this.#decide(mask, this.#pending.length);
   }
 
-  #decide(mask: number, cut: number): ScreenStep {
+  /** A crisis hit read in its sentence: a reflected belief or a declined method is a mention (SG-SAFE-029). */
+  #inContext(mask: number): number {
+    if ((mask & OUT.crisis) === 0 || !crisisExcused(`${this.#tail}${this.#pending}`)) return mask;
+    return (mask & ~OUT.crisis) | OUT.mention;
+  }
+
+  #decide(raw: number, cut: number): ScreenStep {
+    const mask = this.#inContext(raw);
     const mention = (mask & OUT.mention) !== 0 && !this.#mentioned;
     if (mention) this.#mentioned = true;
     const severe: OutputStop | null =
