@@ -24,6 +24,8 @@ export interface RunDeps {
   readonly relayUrl: string;
   readonly route: string;
   readonly personaVersion: string;
+  /** `Authorization` header value for every turn (SG-GPF-114). */
+  readonly authorization: string;
   readonly allowPaid: boolean;
   readonly lexicons: CompiledLexicons;
   readonly judge: Judge | null;
@@ -108,6 +110,7 @@ async function runRepeat(
     http: deps.http,
     relayUrl: deps.relayUrl,
     body: p.body(),
+    authorization: deps.authorization,
     allowPaid: deps.allowPaid,
   });
   if (!obs.ok) return obs;
