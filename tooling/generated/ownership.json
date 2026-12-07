@@ -47,6 +47,10 @@
       "owner": "O"
     },
     { "glob": "{scripts/lib/**,tooling/**}", "owner": "O" },
+    {
+      "glob": "{scripts/{merge-guard,ship}.ts,docs/engineering/**,docs/adr/**,osv-scanner.toml}",
+      "owner": "O"
+    },
     { "glob": "packages/design-system/src/**", "owner": "W1" },
     { "glob": "packages/character/src/**", "owner": "W1" },
     { "glob": "{tools/rig-export/**,assets-src/**,design/**,docs/design/**}", "owner": "W1" },

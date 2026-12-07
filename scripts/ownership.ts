@@ -132,6 +132,10 @@ export const OWNERSHIP: readonly OwnedPath[] = [
     ],
   },
   { glob: '{scripts/lib/**,tooling/**}', owner: 'O' },
+  {
+    glob: '{scripts/{merge-guard,ship}.ts,docs/engineering/**,docs/adr/**,osv-scanner.toml}',
+    owner: 'O',
+  },
   // ---- W1: design system, character, assets ----
   pkg('design-system', 'W1'),
   pkg('character', 'W1'),
