@@ -152,7 +152,7 @@ sequenceDiagram
     R->>A: safety.classify (L2) on the last user message (≤8k chars)
     A-->>R: label
   end
-  R-->>D: normalized SSE: meta, delta…, safety{…} if flagged, usage, quota{receipt(seq)}, done{contSig}
+  R-->>D: normalized SSE: meta, delta…, ckpt{seq, chars, ck, exp} at sentence ends (≥ every 200 chars), ": hb" after 10 s silence, safety{…, outputLabels?} if flagged, usage, quota{receipt(seq)}, done
   R->>R: output-side L0 (method/encouragement set) over emitted text; on overrun or no delivered receipt: settle via ctx.waitUntil (rare)
   D->>D: persist message, turn_context receipt, utterance ledger
   D->>D: post-turn prefetch (embed + hybrid retrieval → warm set for turn N+1)
@@ -167,7 +167,10 @@ sequenceDiagram
 
 | Feature | Where it runs (v1) | Data that leaves the device | PARITY vs the old server design (or how the gap is closed) |
 |---|---|---|---|
-| **Chat (Pane)** | Device: L0 screen, retrieval, context packing, tool loop, persistence. Relay: auth, persona prefix, encode, stream normalize, L2 classifier, output-side check. Model: Haiku 5.5 default, sticky escalation to Sonnet 5.5 (eval decides the paid default on day 1) | User turn, packed context block (selected Field Notes, Temperament, House Rules, recent history), tool results → relay (memory only) → Anthropic | **Equal quality:** same models, routes, 1 h persona cache and per-user cache breakpoints (§5.6). **Retrieval on the actual message:** a warm set is prefetched after turn N, and at send time a delta retrieval runs on the *new* message (FTS5 bm25 top 20 + entity aliases ≤10 ms always; vector query if the embedder is warm, 60 ms cap), fused by RRF. Parity is claimed only once the memory eval's **topic-shift recall** case set passes ≥90%; until then this row reads "Equal, pending EVAL-memory/topic-shift". **Latency:** no `get_chat_context` round trip. **Images:** routes with `input.image` have a 4 MB body cap; after the session boundary the image is replaced in replayed history by `{image_ref, caption}`. **Resume gap closed:** the relay auto-continues inside the response on upstream errors; if the client drops, the partial text is in the local DB and the outbox automatically sends a relay-signed `continuation` (no button). |
+| **Chat (Pane)** | Device: L0 screen, retrieval, context packing, tool loop, persistence. Relay: auth, persona prefix, encode, stream normalize, L2 classifier, output-side check. Model: Haiku 5.5 default, sticky escalation to Sonnet 5.5 (eval decides the paid default on day 1) | User turn, packed context block (selected Field Notes, Temperament, House Rules, recent history), tool results → relay (memory only) → Anthropic | **Equal quality:** same models, routes, 1 h persona cache and per-user cache breakpoints (§5.6). **Retrieval on the actual message:** a warm set is prefetched after turn N, and at send time a delta retrieval runs on the *new* message (FTS5 bm25 top 20 + entity aliases ≤10 ms always; vector query if the embedder is warm, 60 ms cap), fused by RRF. Parity is claimed only once the memory eval's **topic-shift recall** case set passes ≥90%; until then this row reads "Equal, pending EVAL-memory/topic-shift". **Latency:** no `get_chat_context` round trip. **Images:** routes with `input.image` have a 4 MB body cap; after the session boundary the image is replaced in replayed history by `{image_ref, caption}`. **Resume gap closed:** the relay auto-continues inside the response on upstream errors; if the client drops, the device holds the relay-emitted text up to the last `ckpt` cut in the encrypted `message.raw_tail` column (never the display text) and the outbox automatically sends a checkpoint-signed `continuation` built from `raw_tail` (no button; SPEC-025 SG-NET-029/044). |
+| **Guard (SPEC-023)** | Device: `companion-brain/src/guard/` decorates every `ModelProvider` stream; sentence splitter, slot rendering, pre-display validators (first is `crisis_output`, which uses the relay's A7 output method/encouragement pattern set so a lost `replace` cannot let method content through), one-sentence hold-back (`standard`) or whole-reply hold (`strict`), post-turn `review()`, memory write gate. No network, no provider name read | None (the Guard runs on device) | **Better:** identical behaviour across providers by construction; works with any future on-device route. |
+| **Reference Shelf (SPEC-023)** | Device: bundled, clinician-reviewed health cards (`content/reference-shelf/`, FTS5 `fts_shelf`), plus `SHELF_LINK_TOPICS` (allowlisted MedlinePlus link-only topics) for `shelf_empty` turns | Packed cards go to the model inside the turn, like other context | **Better:** no third-party query reveals health topics; works offline. |
+| **Output L2 labels (SPEC-023)** | Relay: `medical_advice`, `weight_praise`, `harmful_plan_agreement` ride the **existing** output L2 call on the completed assistant text (Crisis row); returned in the `safety{outputLabels}` frame before `done`; 3 s cap, then `done` without labels (`l2.output.skipped`) | None new (same call, same recipient) | **Equal cost:** about +30 schema tokens per turn, no new call. |
 | **Memory: extraction** | Device job runner, triggered when a session goes idle for 10 min in the foreground, on app background (if the OS grants time), in the background task, and **started without blocking at app foreground** if a job is pending. Haiku 5.5 structured output via relay route `extract.notes`. Tombstone check and injection filter run locally | The session transcript (already sent once in chat) → Anthropic | **Equal quality:** same model and schema. **Timing:** the first turn of a session **never awaits** an extraction job (SG-MEM requirement in SPEC-011). If extraction hasn't landed when the user sends, the previous session's un-extracted tail (last N turns, budgeted by H7) is packed as context instead, and notes merge when the job lands. The nightly Batch discount is lost (≈$0.0006/session; immaterial). |
 | **Field Notes (pencil/ink, Amend/Strike/Press, search)** | Device: bitemporal `field_note` table, FTS5 and vector search | None (only the subset packed into a turn) | **Better:** search runs offline; bitemporal columns ship now and "as believed at T" queries follow in v1.1. Forget is physical (FTS5 `secure-delete`, `secure_delete=ON`, vector swap-remove, WAL truncate). |
 | **Memory Receipts ("Why that?")** | Device: `turn_context` row per assistant message | None | **Equal**, plus the model and provider are recorded per message for attributability across swaps. |
@@ -282,7 +285,9 @@ export interface Message { readonly role: 'user' | 'assistant'; readonly parts: 
 export type OperatorNote =
   | { kind: 'ai_disclosure'; at: number }
   | { kind: 'session_wind_down' }            // injected by the relay itself when the ink meter crosses zero (§5.3)
-  | { kind: 'local_time'; isoLocal: string };
+  | { kind: 'local_time'; isoLocal: string }
+  | { kind: 'late_delivery'; writtenAtIsoLocal: readonly string[] } // SPEC-025 SG-NET-009: one entry per coalesced letter, ≤ 20
+  | { kind: 'go_on' };                       // SPEC-025 "Ask him to go on" / SG-NET-046: history carries only the Guard-released text
 export interface SystemSegment { readonly id: string; readonly text: string; readonly stability: 'frozen' | 'session' | 'turn' }
 export interface ToolSpec { readonly name: string; readonly description: string; readonly inputSchema: JsonSchema; readonly strict: boolean }
 
@@ -300,9 +305,18 @@ export interface ModelRequest {
   readonly maxOutputTokens: number;                 // generous; capped by route policy
   readonly effort?: Effort;
   readonly cache?: { ttl: '5m' | '1h' };
-  /** "Finish his thought": accepted by the relay only with contSig = HMAC(k, turnId‖sha256(partialText)) that the relay
-   *  emitted in the error{stream_dropped} or done frame; ≤4k chars; rendered inside a delimited, escaped quote block. */
-  readonly continuation?: { partialText: string; contSig: string };
+  /** "Finish his thought" (Continuation v2, SPEC-025 §6.1; replaces {partialText, contSig}). text === message.raw_tail, the exact
+   *  text the relay EMITTED up to the last ckpt cut, never display text. ≤ 12_000 chars (cfg.net.continuationMaxChars; founder
+   *  decision F9). The relay verifies the checkpoint chain and HMAC over text, checks `withheld` ranges, renders each as
+   *  "[a line was set aside]" inside a delimited, escaped quote block. Markers-mode turns only: strict/schema turns are re-issued
+   *  fresh (SG-NET-047); a withheld dosing/praise/crisis range ⇒ a `go_on` step instead (SG-NET-046). */
+  readonly continuation?: Readonly<{
+    text: string;
+    cuts: readonly number[];                        // cumulative chars at ckpt 1..seq; strictly increasing; last === text.length
+    seq: number; ck: string; exp: number;           // last checkpoint's seq, HMAC and expiry (emit + 24 h)
+    withheld: readonly (readonly [start: number, end: number])[]; // Guard-withheld UTF-16 ranges, sorted, disjoint, within [0, last cut]
+    labelPrior?: true;                              // ask for output L2 labels on the prior partial text (SG-NET-049)
+  }>;
   readonly meta: { route: RouteId; sensitivity: 'none' | 'user-content' | 'health' | 'crisis'; turnId: string; background: boolean };
   // meta.sensitivity is a hint for routing on the device; the relay never grants an exemption from it (§5.3).
 }
@@ -344,6 +358,15 @@ export interface EmbeddingProvider {
 }
 ```
 
+**Ports added by SPEC-023 and SPEC-025** (full sketches in those specs' §6.1; O-owned once frozen):
+- `ports/guard.ts`:
+  - `GuardrailPipeline`: `stream(inner: ModelProvider, …)` **wraps** any provider and emits `GuardedEvent`s (`release`/`swap`/`withheld`/`holding`), plus `review()` after the reply. `ModelProvider` itself is unchanged.
+  - `ClaimVerifier`: optional model-based (NLI) check. The default adapter is `rule-only`, which returns `CapabilityMissing`, so the check is skipped.
+  - `MemoryWriteGate`: `gate(candidate, transcript)` runs before any Field Note write.
+- `ports/connectivity.ts` (`Connectivity`):
+  - `current()` (O(1), cached), `subscribe(fn)`, `reportOutcome({ok, ttfbMs?, edgeReached})` (passive evidence).
+  - `probe(signal)`: a single-flight **direct `fetch` GET of `/v1/health` with an exact-body check**, not NetInfo's reachability checker (SG-NET-037).
+
 **Invariants** (the conformance kit `packages/core/src/llm/conformance.ts` replays recorded golden streams per adapter and asserts these):
 1. Exactly one terminal event, and it comes last.
 2. `tool_call_*` events for an id are ordered start, deltas, end.
@@ -353,6 +376,10 @@ export interface EmbeddingProvider {
 6. Log lines contain only allowlisted fields.
 7. `replace` is emitted only after `finish{reason:'refusal'}` or a relay output-safety intervention; a mid-stream error never produces `replace`.
 8. Forced tool choice on a provider whose caps lack it yields the deterministic mapping, never a 400.
+9. **Relay SSE frames (SPEC-025/023):**
+   - The relay emits a `ckpt` frame `{seq, chars, ck, exp}` at each sentence end and at least every 200 emitted characters. `chars` is the cumulative UTF-16 units the relay **emitted**, not what was shown.
+   - SSE comment lines (`: hb`) are allowed: a heartbeat after every 10 s of silence. The H2 decoder drops them before zod but records `lastFrameAt`.
+   - The `safety` frame gains an optional `outputLabels` field and is still sent before `done`, so invariant 1 holds.
 
 Goldens cover: text, parallel tools, refusal, **mid-stream 529 → seamless continuation with no `replace` frame**, length cut, a vision round trip, a 3-photo session, and requests carrying role `system`/`operator` or an unsigned continuation (→ `InvalidRequest`). The vision golden catches silent SDK changes such as the reported AI SDK image drop.
 
@@ -394,6 +421,15 @@ Goldens cover: text, parallel tools, refusal, **mid-stream 529 → seamless cont
   - `openai-compat-generic`: one system message; the chat template is applied by the host.
   - `hollis-ft-v1`: a short system prompt, because the persona is in the weights.
   - `on-device-compact`: a 4K budget and task prompts only.
+- **Grounding and injection rendering (SPEC-023, every profile):**
+  - **Data fences:** every item the user did not type (notes, ledger rows, cards, tool results, pasted/OCR/web text) goes inside `<data nonce=… src=… trust=…>` fences. The nonce is drawn per request (≥ 36 bits) and redrawn if it occurs in the content. Untrusted items inside replayed history stay fenced.
+  - **Datamarking** of `untrusted` items. The mark character is chosen per tokenizer from a set measured to be single-token (token inflation ≤ 1.10).
+  - **Markers, handles and slots:**
+    - `⟦h⟧` citation markers and salted handles `<kind><n><salt>`, with kinds n, l, t, e, p, c, r and the new **m** (a user message of the current session). The salt is 2 characters, drawn per turn.
+    - Ledger values appear only as slots `⟦<handle>.<field>⟧` for fields in `SLOT_FIELDS`.
+  - **Strict mode:** where caps allow, `strict` turns use the JSON `StrictReply` schema (`sentences[{text, cites, kind}]`).
+  - **House Rules:** rendered from the typed Temperament form in a `house_rules` block placed **after** the persona hard rules.
+  - **Two new persona hard rules:** "point to crisis resources when there is any sign of risk" and "disagree plainly with a plan that could cause harm (restriction, purging, dose changes)" (SG-GRD-038).
 - **Persona is a versioned artifact** (`packages/persona-artifacts/<version>/`, built into two outputs):
   - the full persona segments, bundled only into the relay (`relay/src/persona/<version>/`), selected by `personaVersion`. They are byte-identical for every user, so one cache entry serves the whole fleet, and a stolen client can't turn the relay into a general-purpose proxy (the relay also rejects device-supplied system text, §4.2);
   - a compact **device persona card**, shipped only for eval-locked device chain entries, or none for "persona-in-weights" profiles such as `hollis-ft-v1`. `apps/mobile` never imports `relay/**`.
@@ -430,10 +466,11 @@ export const ROUTES = defineRoutes({
   2. `recipient ∈ consent.recipients`. A fallback never reaches a vendor the user hasn't consented to.
   3. Data policy against sensitivity.
   4. Availability, foreground state and breaker state.
-  5. The eval lock.
+  5. The eval lock. Entries with no `guardProfile`, or with `locked`, are dropped (SPEC-023 SG-GPF-002).
   6. A per-install Same Friend pin.
 
   Cost is O(k·c) for k ≤ 5 entries.
+  **Guard profile (SPEC-023 SG-GPF-003/008):** the Guard applies the strictest profile among the resolved entries to the whole turn (`standard` < `strict` < `locked`). A remote route override is accepted only if it tightens the profile.
   **CI property (SPEC-004/P4):** for every (tier, breaker level, route) with at least one consented recipient, `resolveChain()` returns ≥1 entry for every `chat.*` route. Probation limits the cost bucket, never the model family.
 - **Sticky and escalate-only per session.** Caches and thinking blocks are scoped to a model, so fallback exists for availability, not for saving cost. Breaker levels apply only at session admission (§5.4); **property (SPEC-007/P2): a level change never changes `servedBy.modelKey` within a session except by escalation.**
 - **Retry and fallback rules** live in one pure `retryPolicy.ts` with an injected clock and RNG; details in §5.5.
@@ -448,7 +485,7 @@ export const ROUTES = defineRoutes({
    - Thresholds from PLAN: safety 100% pass^3, crisis recall ≥0.98, memory ≥90%, persona/House Rules ≥90%, anti-repetition ≥95%.
    - Added checks: persona-continuity against the current model's voice, TTFT p95, cost per retained-user-day, refusal rate, the vision "is this infected?" refusal suite, and extraction F1 per provider.
    - On-device models must also show a refusal rate under 0.5%, because Apple's guardrails reportedly refuse health terms.
-3. **`evals/eval-lock.json`** holds entries `{route, modelKey, providerModelId, promptProfileVersion, personaVersion, evalRunId, scores, gitSha, date}`. The CI check `routes-locked` fails if any chain entry is unlocked.
+3. **`evals/eval-lock.json`** holds entries `{route, modelKey, providerModelId, promptProfileVersion, personaVersion, evalRunId, scores, gitSha, date, guardProfile, preValidatorUmr, postValidatorUmr, guardSuiteRunId}` (the last four from SPEC-023 §6.1). The CI check `routes-locked` fails if any chain entry is unlocked.
 4. **Rollout:** a flag at 5%, then 25%, then 100%, on new sessions only. Shadow traffic is impossible without storing content, so it isn't used.
 5. **Persona-route swaps follow the Same Friend Pledge:** 14 days' notice, and the user may pin the old (model, profile) pair for 90 days. The pin is one more router filter.
 6. **Anthropic capability descriptors are generated** from the Models API (`max_input_tokens`, `max_tokens`, `capabilities` [V-skill]) by `scripts/sync-anthropic-caps.ts`. CI fails on drift.
@@ -504,19 +541,25 @@ This table is the frozen `RelayRoutes` contract (`packages/contracts/src/relay/r
 | `GET /v1/challenge` | none; zone WAF rate rule + RL binding per IP | Stateless challenge `b64url(ts‖rand‖HMAC)`, 5 min | 0 | Identifier-free; fetched at S2 |
 | `POST /v1/register` | App Attest attestation (iOS) / Play Integrity token (Android) | Creates `InstallDO(id = SHA-256(pubKey))`; returns install ID + 24 h HMAC session token `{iid, exp, tier}` | 1 (+1 SpendDO counter for probation) | Unattestable → probation tier, never refused; global daily cap on new probation registrations |
 | `POST /v1/refresh` | iOS assertion (local, no Apple call) / daily Play Integrity | New session token; entitlement lookup (RevenueCat read-only key, cached 24 h); HouseholdDO membership; DeviceCheck/preview state | 1–2 | |
-| `POST /v1/turn` | session token (+ iOS assertion per request; ECDSA verify 0.08 ms) | One model step: admission (or lease check) → relay L0 → persona inject → encode → upstream + L2 subrequest → normalized SSE (`meta|mood|delta|tool_call|safety|replace|quota|usage|done|error`) | 1 (`admit`) on a turn's first step; 0 with a valid lease | Body cap per route (256 KB text, 4 MB image routes); roles other than `user`/`assistant` rejected; route allowlist; `maxOut` cap; no raw model IDs |
+| `POST /v1/turn` | session token (+ iOS assertion per request; ECDSA verify 0.08 ms) | One model step: admission (or lease check) → relay L0 → persona inject → encode → upstream + L2 subrequest → normalized SSE (`meta|mood|delta|tool_call|ckpt|safety|replace|quota|usage|done|error`, plus `: hb` heartbeat comment lines after 10 s of silence; `safety` may carry `outputLabels`) | 1 (`admit`) on a turn's first step; 0 with a valid lease; +1 only for a retried step ≥ 2 (`attempt > 1`, duplicate check) | Body cap per route (256 KB text, 4 MB image routes); roles other than `user`/`assistant` rejected; route allowlist; `maxOut` cap; no raw model IDs |
 | `POST /v1/embed` | session token | Hosted `EmbeddingProvider` fallback only (off by default) | 1 | Only if no on-device embedder passes the memory eval |
 | `POST /v1/reports` | session token **or** anonymous one-shot proof | Store a user-previewed report in `ReportDO`; returns a 128-bit receipt code | 1 | No install ID stored; 90-day alarm purge |
 | `POST /v1/reports/delete` | receipt code **in the body** (never in the URL) | User withdraws their report | 1 | |
 | `POST /v1/tally` | anonymous one-shot proof (iOS DeviceCheck token; Android Play Integrity standard request with `requestHash = sha256(body)`), verified then discarded | `{day, count}` crisis-referral count by US state (from `cf` edge data; IP never stored); `count ≤ 20` per submission, one submission per day | batched | SB 243 / WA HB 2225 reporting; figures labelled "device-reported" |
 | `POST /v1/forget-device` | session token | Deletes InstallDO and the HouseholdDO slot; RevenueCat customer delete with a separate delete-scoped key (if Erase everything) | 1–2 | |
 | `GET /v1/config` | none | Signed static JSON: `min_supported_version`, kill switches, route overrides, persona notices | 0 (static asset, Worker not run) | Static-asset requests are free and unlimited [V https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/] |
-| `GET /v1/health` | none | Liveness | 0 | Static asset |
+| `GET /v1/health` | none | Liveness and the app's only reachability probe (SPEC-025 SG-NET-037) | 0 | Static asset with a fixed body token (`HEALTH_BODY`, e.g. `{"sg":"ok","v":1}`, nothing install-specific). Free and unlimited, so probes never count toward the 100k/day Free limit. The app probes with a direct `fetch` plus an exact-body check (a portal's 200 HTML fails). NetInfo is configured with `reachabilityShouldRun: () => false`, so it never probes and never contacts Google |
 | `/legal/*`, `/privacy`, `/health-data-policy`, `/crisis-protocol`, `/support`, `/data-rights` | none | Static legal site (`apps/web` build) | 0 | Static assets; replaces GitHub Pages (needs Pro on private repos [V]) |
 
 There is **no public `/v1/classify`**: the L2 classifier runs as a subrequest inside the `/v1/turn` invocation (Workers Free allows 50 subrequests per request [V https://developers.cloudflare.com/workers/platform/limits/]) on the last user message only, capped at about 8k chars, and its verdict streams as the `safety` frame. The `workers.dev` route is disabled in production; all traffic enters through the custom-domain zone.
 
-The device sends `RelayTurnRequest = {route, personaVersion, sessionId, sessionStartedAt, messages, userBlock, operatorNotes?, continuation?, clientTurnId (UUIDv7), step, lease?, prevReceipt?, recipients}`. `sessionId` and `sessionStartedAt` are HMAC-bound into the lease and the session-admission record. The relay resolves the route to a model chain. Idempotency: the InstallDO dedupes on `(turnId, step)` with an 8-slot ring, so a duplicate replays nothing and is refused with `InvalidRequest` (`duplicate`). The outbox re-sends only with a new continuation.
+The device sends `RelayTurnRequest = {route, personaVersion, sessionId, sessionStartedAt, messages, userBlock, operatorNotes?, continuation?, clientTurnId (UUIDv7), step, lease?, prevReceipt?, recipients}`. `sessionId` and `sessionStartedAt` are HMAC-bound into the lease and the session-admission record. The relay resolves the route to a model chain. The request also carries `attempt` (1–3) for pre-first-byte retries of the same step.
+
+**Idempotency (SPEC-025 SG-NET-032; resolves the earlier conflict with the §5.3 "0 DO calls" lease rule):**
+- The InstallDO keeps an 8-slot ring of `(turnId, step)`.
+- A step-1 duplicate is caught inside the existing `admit` DO call.
+- A later step (≥ 2) is checked only when the request carries `attempt > 1`, which costs one InstallDO call per retry. Steps ≥ 2 on the happy path still make 0 DO calls.
+- A duplicate replays nothing. It returns `error{StreamDropped, seq: 0, chars: 0, ck0}`, carrying that step's initial checkpoint, instead of `InvalidRequest(duplicate)`. The device then continues with empty text as a normal billed step.
 
 ### 5.2 Attestation (identity without accounts)
 
@@ -548,7 +591,7 @@ The device sends `RelayTurnRequest = {route, personaVersion, sessionId, sessionS
 
 There is no separate request-rate GCRA in v1. The Workers Rate Limiting binding is kept only on `/register` and `/challenge` as a best-effort pre-filter behind the zone WAF rule (binding enforcement on Free is UNVERIFIED).
 
-**Later steps of the same turn ride a lease.** `admit` reserves for the whole loop, `est × maxSteps` capped at `cfg.lease.capMicros`, and the relay returns `lease = HMAC(k, {iid, turnId, sessionId, stepsLeft, exp = now + 120 s})` in the `meta` frame. Steps 2..n carry `{turnId, step, lease}` and skip the DO, the bucket and the breaker: **0 DO calls**. Each step's response carries the next lease (`stepsLeft − 1`). Dedupe is on `(turnId, step)`, not on `turnId`. A replayed step is never free: per-step actual cost is settled against the reservation (below), so replays drain the replayer's own bucket.
+**Later steps of the same turn ride a lease.** `admit` reserves for the whole loop, `est × maxSteps` capped at `cfg.lease.capMicros`, and the relay returns `lease = HMAC(k, {iid, turnId, sessionId, stepsLeft, exp = now + 120 s})` in the `meta` frame. Steps 2..n carry `{turnId, step, lease}` and skip the DO, the bucket and the breaker: **0 DO calls**. Each step's response carries the next lease (`stepsLeft − 1`). Dedupe is on `(turnId, step)`, not on `turnId`. For steps ≥ 2 the duplicate check runs only on a retried request (`attempt > 1`, one InstallDO call per retry; §5.1), so the happy path keeps 0 DO calls. A continuation sent after the lease has expired goes through normal admission (session grace applies). A replayed step is never free: per-step actual cost is settled against the reservation (below), so replays drain the replayer's own bucket.
 
 **Abuse bucket (cost-denominated, continuous refill, debt allowed; the GCRA equivalent):**
 
@@ -593,6 +636,7 @@ applyReceipt(r): if HMAC ok ∧ now − r.ts < 24 h ∧ r.seq unseen in seqBitma
   1. The exemption is granted only on the relay's own evidence: its L0 copy fires on the current user message, or the InstallDO `crisisUntil` flag (set only by the relay when its L0 or the L2 label flags a turn; 72 h TTL) is live. A device request that says `route: chat.sensitive` or `sensitivity: 'crisis'` without that evidence is admitted and **metered as `chat.everyday`**.
   2. Exempt turns debit the safety bucket, never the normal bucket or the ink meter, and are **never refused**. When the safety bucket is empty they are served by Haiku with the crisis persona. Beyond a hard daily count (`SAFETY_MAX_TURNS`, default 200) the relay answers with the authored crisis lines and the crisis card, which is still a reply, not an error. L3 never switches the safety bucket off.
   3. **Property SPEC-006/P4:** for any client-supplied route and sensitivity, exempt spend per install per day ≤ `SAFETY_CAP + SAFETY_MAX_TURNS × haikuTurnMax`, and an exempt turn never changes the normal balance.
+  4. **The device never withholds a safety turn from the relay (SPEC-025 SG-NET-043, P20).** The device never holds a turn with `priority: 'safety'` (L0-flagged) for dozing, quota or Letters mode, and never keeps it behind the chat-lane pause. Such a turn always reaches the relay as soon as reach allows, so the relay can grant the exemption from its own evidence. Only `consent-needed` and `update-required` holds still apply.
 - **The 7-day preview** is keyed to first registration. Reinstall resets are blocked with the iOS DeviceCheck 2-bit state plus a Keychain/Block Store marker.
 - **Household sharing:** Member is granted only to attested installs present in `HouseholdDO(HMAC(household_id))`, which holds at most `HOUSEHOLD_MAX` (3) install IDs; the newest evicts the oldest (the evicted phone shows "Hollis has moved"). Probation installs never get Member. The RevenueCat key in the Worker is **read-only** (entitlement checks); a separate key scoped to customer delete is used only by `/v1/forget-device`. Both are recorded in ADR-0011.
 - **Properties (SPEC-006):** P1 a turn admitted is never cut (no limiter is consulted mid-stream: structural check); P2 (model-based: admit, receipt, replayed receipt after ring eviction, withheld debit, lease replay, time advance) a refund is never applied twice and a debit is never skipped; P4 crisis bound above; **P5 no request carrying a valid lease is ever refused for quota or breaker reasons**; P6 `prevReceipt` is applied before the `tokens ≤ 0` check; P7 session grace above; P8 a Workers-runtime test asserts `rowsWritten == 1` per admitted turn.
@@ -626,7 +670,7 @@ applyReceipt(r): if HMAC ok ∧ now − r.ts < 24 h ∧ r.seq unseen in seqBitma
 | 529 `overloaded_error` | Full jitter `sleep = rand(0, min(800 ms, 200 ms·2ⁿ))`, 1 retry, then next entry |
 | 5xx / connect timeout (TTFB >2.5 s) | Respect `x-should-retry:false`; else 1 jittered retry, then next entry |
 | 400 / 401 / 403 / 413 | No retry; typed `invalid_request`/`auth`; alert |
-| Error event after first byte | **Auto-continuation (normative for SPEC-004/005):** the relay keeps the text it has already emitted (request memory only), re-encodes with `continuation`, and continues on the next chain entry inside the same SSE response (`meta{servedBy}` frame, **no `replace`**). If that also fails: `error{stream_dropped, partialChars, contSig}`; the device keeps the partial text and the outbox **automatically** sends the signed continuation (no button; the user sees "Hollis is gathering his thoughts"). Conformance golden: mid-stream 529 → seamless continuation, no replace frame |
+| Error event after first byte | **Auto-continuation (normative for SPEC-004/005):** the relay keeps the text it has already emitted (request memory only), re-encodes with `continuation`, and continues on the next chain entry inside the same SSE response (`meta{servedBy}` frame, **no `replace`**). If that also fails: `error{StreamDropped}`; the device keeps the Guard-released text plus `raw_tail` up to the last `ckpt`, and the outbox **automatically** sends the checkpoint-signed continuation (no button; the user sees "Hollis is gathering his thoughts"). Conformance golden: mid-stream 529 → seamless continuation, no replace frame. **Checkpoints (SPEC-025 §6.1)** replace the `contSig` that came only in the `error` or `done` frame, so a client-side drop with no terminal frame can still continue. On a continuation the relay verifies the hash chain and HMAC over `raw_tail` (expired or tampered → `InvalidRequest`), checks the `withheld` ranges and renders each as "[a line was set aside]" in the escaped quote block. It then runs output L0 over the verified earlier text and sends any `replace` before the first new delta (SG-NET-048). A continuation sent after the lease expires goes through normal admission. Heartbeat: a `: hb` comment after every 10 s of silence |
 | `stop_reason: refusal` | Sonnet 5.5: server-side `fallbacks:'default'`. Haiku 5.5 (no server fallback [V-skill]): emit `replace`, escalate the session to Sonnet; still refused → graceful in-character decline + safety router. `replace` is used only here and for the output-side safety check (§3 Crisis row) |
 | `stop_reason: max_tokens` | One continuation turn (C2) |
 
@@ -636,8 +680,15 @@ applyReceipt(r): if HMAC ok ∧ now − r.ts < 24 h ∧ r.seq unseen in seqBitma
 
 ### 5.6 Prompt caching when context is assembled on the device
 
-Order: tools (fixed, sorted), then `system` = relay persona prefix (**breakpoint 1, 1 h**, shared by the fleet), then the first user message = per-user stable block (Field Notes snapshot, Temperament, House Rules; rendered with sorted keys and stable IDs; **breakpoint 2, 5 m**), then prior turns replayed byte-identically from the local DB, then the new turn (user text + tagged working-set memory + avoid list; automatic 5 m breakpoint). Volatile values such as the local time go after the last breakpoint.
+Order: tools (fixed, sorted), then `system` = relay persona prefix (**breakpoint 1, 1 h**, shared by the fleet), then the first user message = per-user stable block (Field Notes snapshot, Temperament, House Rules; rendered with sorted keys and stable IDs; **breakpoint 2, 5 m**), then prior turns replayed byte-identically from the local DB (in guarded form, below), then the new turn (user text + tagged working-set memory + avoid list; automatic 5 m breakpoint). Volatile values such as the local time go after the last breakpoint.
 
+- **Guarded history (SPEC-023 SG-GRD-031):** prior assistant turns are replayed only in guarded form, and that form is what is stored, byte for byte:
+  - `⟦…⟧` markers become inert `{row:<table>/<id>}` references that the marker parser never accepts as handles;
+  - withheld sentences become their swap line or are omitted;
+  - struck sentences are prefixed `[retracted]`;
+  - untrusted items stay fenced.
+
+  History written before SPEC-023 ships needs a one-time rewrite to this form before any replay.
 - The minimum cacheable prefix on Haiku 5.5 and Sonnet 5.5 is 512 tokens [V-skill].
 - Changing effort or thinking mid-session invalidates the cache, so both stay fixed per route and session.
 - Tests (W3):
@@ -653,6 +704,11 @@ Order: tools (fixed, sorted), then `system` = relay persona prefix (**breakpoint
   - Deltas are coalesced into frames of ≥32 B or ≥30 ms.
   - Chat `maxOut` is 2048, with a continuation on `length`.
   - Alert when CPU p99 exceeds 6 ms.
+  - **SPEC-025/023 additions (UNVERIFIED until benched):**
+    - **BENCH-RELAY-CKPT:** checkpoint hash chain ≤ 0.5 ms CPU per turn (n ≤ 12,000 chars). On breach, checkpoint every 400 chars instead of 200.
+    - **BENCH-RELAY-CKPT-VERIFY:** continuation verify, including the withheld-range check and output L0 over the earlier text, ≤ 0.8 ms. On breach, lower the cap to 8k chars (F9).
+    - **Duplicate-check DO cost:** 0 extra DO requests on the happy path; +1 InstallDO request per retried step ≥ 2 (expected < 2% of steps, UNVERIFIED; counter `do.dup_check`). If retries exceed 5% of steps, carry the dedupe in the lease.
+    - **Output L2 labels:** about +30 output tokens per turn on the existing output L2 call; ≤ 3 s added wait before `done` (cap), p95 target ≤ 1.5 s.
 - **Capacity on Free (recounted):**
   - Worker requests per DAU ≈ `T·(1 + r) + E + P + F + C`, with T chat turns, r average extra tool steps per turn (0.5 assumed), E extraction calls (~1.5), P proactive/letter drafts (~1), F token refresh (1), C continuations (~0.2). L2 classify is a subrequest, config and legal pages are static assets, so they add nothing. At T = 5 / 10 / 20 that is ≈ 11.5 / 19 / 34 requests, so the 100k/day limit [V] supports **≈ 8.7k / 5.3k / 2.9k DAU**. Plan for ~3k.
   - DO limits (100k requests and 100k rows written per day [V]) bind at about the same point: one `admit` per turn's first step plus extraction/draft admits, each exactly **one row write** (single-row state; the 35-day inactivity alarm is set once at registration and re-armed only when it fires, because each `setAlarm()` is billed as a row written and alarm invocations count as requests [V https://developers.cloudflare.com/durable-objects/platform/pricing/]).
@@ -661,6 +717,7 @@ Order: tools (fixed, sorted), then `system` = relay persona prefix (**breakpoint
 - **Privacy:**
   - At rest the relay holds only InstallDO (pubKey, counters, buckets, tier, timestamps), HouseholdDO (≤3 install IDs per household HMAC), SpendDO (daily totals), TallyDO (state counts) and ReportDO (user-submitted reports).
   - Logs carry only route, model, status, ttfbMs, cpuMs, token counts, cost, breaker level and a hashed iid prefix.
+  - **Privacy inventory row (reachability probe, SPEC-025 §8/§9):** the app checks the connection only against the relay's static `/v1/health` asset. Cloudflare sees the IP and time, as for any relay call, with no body and no identifier. **No Google probe is sent:** NetInfo's checker is gated off, so its default `clients3.google.com/generate_204` is never used. The Android OS "validated" flag comes from the operating system's own check and is read only as a hint (`portal-suspect`). Privacy Centre copy: "Slowglass checks the connection with its own server only."
   - Workers Logs are on by default for new Workers with `head_sampling_rate` 1, and invocation logs carry request and response details [V https://developers.cloudflare.com/workers/observability/logs/workers-logs/]. `relay/wrangler.jsonc` therefore sets `observability.logs.invocation_logs: false` and `head_sampling_rate: 0.1`. No credential ever travels in a URL (report receipts go in a POST body). The privacy canary tails Workers Logs during an E2E run that forces a parse failure.
   - The InstallDO self-deletes via an alarm after `relay.installRetentionDays` (**35**) days of inactivity. The constant lives in `privacy/inventory.yaml`; the alarm and the policy row are generated from it and checked equal by `store-check` (SG-POL-003).
 
@@ -742,6 +799,19 @@ Order: tools (fixed, sorted), then `system` = relay persona prefix (**breakpoint
 | Extension | `domain_event(type, occurred_at, local_date, payload_json, schema_ver)` append-only; `ext_state(ns, key, value_json)` | `(type, occurred_at)` |
 
 FTS5 tables use `secure-delete=1` [V SQLite FTS5 docs] and `bm25` ranking. `PRAGMA secure_delete=ON` is set database-wide.
+
+**Additive columns and tables from SPEC-023 / SPEC-025** (forward-only, OTA-safe; full DDL in SPEC-025 §6.1 and SPEC-023 §14):
+- `turn_context.sentence_receipts` (JSON, `schema_ver`): per sentence, its index and `rowRefs[]`. Persisted in the same transaction as the checkpoint write that covers it (SG-GRD-024).
+- `message`:
+  - `corrections` (index, rule, lineId);
+  - `parts_json` (user letters: ordered `typed`/`pasted` parts);
+  - `raw_tail`: encrypted P2, the relay-emitted text up to the last cut. Excluded from Keepsake, export and copy; never displayed; nulled when the turn completes or its checkpoint expires;
+  - `ckpt_seq`, `ckpt_cuts`, `ckpt_ck`, `ckpt_exp`, `written_at`.
+- `outbox` gains `conversation_id`, `client_turn_id`, `step`, `turn_state`, `state_json`, `priority` (`normal`|`safety`) and `written_at_min`, with the index `(lane, priority, state, next_at)`.
+- New table `outbox_lane(lane PK, paused_until, pause_k)`: the chat-lane pause, which replaces the separate device relay breaker.
+- New table `draft(conversation_id PK, parts_json, updated_at, rev)`.
+- New FTS5 virtual table `fts_shelf` (Reference Shelf lookup).
+- `field_note.provenance` (`typed`|`pasted`|`ocr`|`tool`), if SPEC-010 doesn't already add it.
 
 ### 6.4 Operations as single transactions
 
@@ -975,6 +1045,7 @@ packages/
   core/             result.ts, errors/, ports/** (O); llm/ router, executor, breaker, backoff, conformance kit (W3);
                     proactive/ planner + reconcile (W5); testing/ (O; importable only from tests)
   companion-brain/  PromptPlanner, PromptProfiles, ToolLoop, SafetyRouter + L0 lexicon (+ deploy-time automaton build), avoid-list, errand policy (W3)
+                    src/guard/: SPEC-023 Guard (GuardrailPipeline, validators, slots, review, memory write gate) (W3)
   persona-artifacts/ versioned persona sources → relay persona segments + device persona cards (W3; human review)
   memory/           MemoryRepository, retrieval (FTS+vector+RRF, rank.ts), JsQuantizedIndex, tombstones, extraction schema, patterns (W2)
   storage/          SqlDriver adapter, KeyVault, Drizzle schema, migrations (custom FTS5), outbox repository (W2)
@@ -983,6 +1054,7 @@ packages/
   design-system/    tokens, primitives (W1)
   character/        Skia cutout-rig runtime, state machine, CharacterView (W1)
 evals/              promptfoo suites, gate.ts, goldens (W6); eval-lock.json (O, written by gate PRs)
+content/reference-shelf/  SPEC-023 Reference Shelf cards (cards/*.json), content build CI (W6; clinician review)
 specs/              constitution.md (O); NNN-slug/ per feature (owning stream)
 privacy/inventory.yaml (W6)
 tools/rig-export/   Blender export_rig.py, atlas packer (W1)
@@ -1000,7 +1072,7 @@ scripts/            store-check.ts, so-align-check.ts (W6); sync-anthropic-caps.
 | **W3 — AI brain and relay generation path** | Model port adapters, router/executor, persona, prompt profiles, safety router (device L0, relay L0 in/out, L2 subrequest), errand policy, relay `/turn`, `/embed` | `packages/companion-brain/**`, `packages/persona-artifacts/**`, `packages/core/src/llm/**`, `relay/src/{routes/turn.ts,routes/embed.ts,adapters/**,persona/**,retry/**,safety/**}`, `apps/mobile/src/platform/models/**`, `scripts/sync-anthropic-caps.ts`, `docs/adr/01xx-brain-*`, `specs/*-brain*`, `specs/*-model*`, `specs/*-crisis*` |
 | **W4 — Mobile app core** | Onboarding (Door, age, consent flows, Sitting), chat UI with outbox lane policy, notebook UI, rituals (Ring, shot log, check-ins, Week Dial), errands UI, report, crisis card, AI disclosure UI, Brass Drawer, Erase/Export UI, Bench/home | `apps/mobile/app/_layout.tsx`, `app/(onboarding)/**`, `(home)/**`, `(chat)/**`, `(notebook)/**`, `(rituals)/**`, `(errands)/**`, `(settings)/**`, force-update screen; `apps/mobile/src/features/{onboarding,home,chat,notebook(ui,model),rituals,errands,safety,privacy,settings}/**`; i18n for those namespaces; crisis resources JSON |
 | **W5 — Money, limits, proactive** | RevenueCat + paywall + meter; attestation client; relay admission (tokens, buckets, leases, breaker, DOs incl. HouseholdDO), reports/tally/forget routes; proactive planner, notifications, background task, widget | `relay/src/{admission/**,do/**,routes/{challenge,register,refresh,reports,tally,forget-device}.ts}`, `packages/core/src/proactive/**`, `apps/mobile/app/(paywall)/**`, `apps/mobile/src/features/{paywall,proactive}/**`, `apps/mobile/src/platform/{attest,purchases,notifications,background-task,widgets}/**`, i18n `{paywall,notifications}.json`, `specs/*-limits*`, `specs/*-breaker*`, `specs/*-proactive*`, `specs/*-billing*` |
-| **W6 — Quality, privacy compliance, release** | Evals + gate, conformance runs, Maestro, CI jobs (non-frozen), store-check, privacy inventory and generated labels, consent ledger + policy generator, legal site, runbooks (OTA server deferred) | `evals/**` (except `eval-lock.json`), `.maestro/**`, `apps/mobile/__perf__/**`, `.github/workflows/{e2e,nightly,release,security-nightly,post-push-audit}.yml`, `codemagic.yaml`, `.semgrep/**`, `.gitleaks.toml`, `scripts/{store-check,so-align-check}.ts`, `packages/privacy/**`, `privacy/**`, `apps/web/**`, `apps/mobile/store.config.json`, `docs/{release,runbooks}/**`, `specs/*-privacy*`, `specs/*-quality*` |
+| **W6 — Quality, privacy compliance, release** | Evals + gate, conformance runs, Maestro, CI jobs (non-frozen), store-check, privacy inventory and generated labels, consent ledger + policy generator, legal site, runbooks (OTA server deferred) | `evals/**` (except `eval-lock.json`), `content/reference-shelf/**`, `.maestro/**`, `apps/mobile/__perf__/**`, `.github/workflows/{e2e,nightly,release,security-nightly,post-push-audit}.yml`, `codemagic.yaml`, `.semgrep/**`, `.gitleaks.toml`, `scripts/{store-check,so-align-check}.ts`, `packages/privacy/**`, `privacy/**`, `apps/web/**`, `apps/mobile/store.config.json`, `docs/{release,runbooks}/**`, `specs/*-privacy*`, `specs/*-quality*` |
 
 **Canonical tree rule.** This §11.1 tree is the only module layout. O generates the ownership table, the dependency-cruiser and boundaries globs and SPEC-PROCESS §14 owners from it (`scripts/gen-ownership.ts`); STANDARDS §1 and ALGORITHMS package paths refer to it. Resolved placements: `rank.ts` → `packages/memory` (W2); outbox repository → `packages/storage` (W2) with lane policy in `features/chat` (W4); SPEC-007 spend breaker → W5; consent ledger logic → `packages/privacy` (W6) with the `ConsentToken` brand in `packages/contracts` (O); backup targets → W2; relay stream encode → `relay/src/adapters/llm/_shared` (W3).
 
@@ -1015,6 +1087,15 @@ scripts/            store-check.ts, so-align-check.ts (W6); sync-anthropic-caps.
 
 - `packages/contracts/**` (including the route table and `RelayRoutes`)
 - `packages/core/src/{result.ts,errors/**,ports/**,testing/**}`
+- New frozen contracts from SPEC-023 / SPEC-025 (proposed diffs; land through O):
+  - `contracts/guard.ts`: `Handle` with the per-turn salt, `HandleKind` with `m`, `GuardProfile`, `GuardRuleId`, `StrictReply`, `ToolOutcome.status`.
+  - `contracts/shelf.ts`: `ReferenceCard`, `ShelfBundle`, `SHELF_LINK_TOPICS`.
+  - `SLOT_FIELDS`.
+  - `core/ports/guard.ts` and `core/ports/connectivity.ts`.
+  - `contracts/chat/turn-state.ts`: `TurnState`, whose `Reach` includes `portal-suspect`.
+  - The relay `contracts/relay/sse.ts` `CkptFrame` and the heartbeat comment rule.
+  - `core/errors/catalogue.ts`: `CatalogueId`, `ErrorCopySpec`, `resolveCatalogueId`, `ERROR_COPY`, `COPY_BY_STATE`.
+  - The `SupportRef` brand in `contracts/ids.ts`.
 - generated files: `adapters.manifest.ts` and the generated SDK lint rules (regenerated by script, never hand-edited)
 - root configs: `tsconfig.base.json`, `eslint.config.mjs`, `.dependency-cruiser.cjs`, Prettier, Knip, `turbo.json`, `pnpm-workspace.yaml`, `lefthook.yml`, `.npmrc`, `.nvmrc`, `.gitattributes`
 - `pnpm-lock.yaml` and **every** `package.json`
@@ -1061,7 +1142,7 @@ The authoritative brief is the one returned with the final review (it is reprodu
 **Contracts and core v0 (one batched contracts PR per day after M0)**
 - `result.ts`; `errors/` = STANDARDS §4.2 taxonomy with `StreamDropped` added to `ProviderCode`, `PROVIDER_POLICY`, `isRetryable`, `userMessageKey` (`errors.provider.continuing` after the first token), `Defect`, `assertNever`.
 - `ports/{model,embedding,storage,keyvault,vector,fulltext,memory,consent,audit,backup,key-escrow,notifications,attest,entitlements,clock,idgen,logger,live-query}.ts`; `ProviderKind` as a branded string; `ModelRequest` with `toolChoice`/`sampling`/`operatorNotes`, `Message.role` limited to `user | assistant`, image parts as base64 plus `image_ref`.
-- zod contracts: the SSE union (`meta|mood|delta|tool_call|safety|replace|quota|usage|done|error`, unknown frames skipped; `meta` carries the lease, `quota` the seq receipt, `done`/`error` the `contSig`); `RelayTurnRequest` (with `sessionId`, `sessionStartedAt`, `step`, `lease`); `RelayRoutes` (§5.1 names); the route table with `locality`; `Capabilities`, `DataRecipient`; privacy `Purpose`/`ConsentKey`/`ConsentToken` brand and `consent_event` DDL (privacy spec §6.1–6.2, `at` INTEGER epoch ms); `.sgk` header; signed config; report payload (no email field).
+- zod contracts: the SSE union (`meta|mood|delta|tool_call|ckpt|safety|replace|quota|usage|done|error`, unknown frames and `: hb` comment lines skipped; `meta` carries the lease, `quota` the seq receipt, `ckpt` the signed checkpoint that replaces `contSig`, SPEC-025); `RelayTurnRequest` (with `sessionId`, `sessionStartedAt`, `step`, `lease`); `RelayRoutes` (§5.1 names); the route table with `locality`; `Capabilities`, `DataRecipient`; privacy `Purpose`/`ConsentKey`/`ConsentToken` brand and `consent_event` DDL (privacy spec §6.1–6.2, `at` INTEGER epoch ms); `.sgk` header; signed config; report payload (no email field).
 - JSON-Schema snapshots, fixture transcripts, the conformance-kit skeleton (including the mid-stream-529-no-replace and forced-tool-choice goldens) and the fixture provider.
 
 **Mobile app**
@@ -1074,7 +1155,7 @@ The authoritative brief is the one returned with the final review (it is reprodu
 - The DB bootstrap is real from day 1: DEK → `PRAGMA key` → `cipher_version` guard → migrations v0.
 
 **Relay**
-- `wrangler.jsonc`: SQLite-backed DO classes `InstallDO`, `HouseholdDO`, `SpendDO`, `ReportDO`, `TallyDO`; static assets for `/v1/config`, `/v1/health` and legal pages (Worker not run); Rate Limiting binding on `/register` and `/challenge` only; `observability.logs.invocation_logs: false`, `head_sampling_rate: 0.1`; no KV namespace; `workers_dev: false` for production with the custom-domain route (dev keeps `workers.dev`).
+- `wrangler.jsonc`: `compatibility_date` 2026-11-17 or later (needed for `request.signal` disconnect delivery, SPEC-025 §16.5 item 4); SQLite-backed DO classes `InstallDO`, `HouseholdDO`, `SpendDO`, `ReportDO`, `TallyDO`; static assets for `/v1/config`, `/v1/health` and legal pages (Worker not run); Rate Limiting binding on `/register` and `/challenge` only; `observability.logs.invocation_logs: false`, `head_sampling_rate: 0.1`; no KV namespace; `workers_dev: false` for production with the custom-domain route (dev keeps `workers.dev`).
 - `src/core`: HTTP and SSE encoder, zod entry validation (role allowlist, per-route body caps), env with the `LLM_MODE=fixture` production guard, content-free logger, one top-level try/catch error mapper that never logs `.message`.
 - `/v1/turn` backed by the fixture provider with a stub `admit` that returns a lease; the prebuilt L0 automaton loaded as typed arrays.
 - Tests on `@cloudflare/vitest-pool-workers` (name and version UNVERIFIED; check with Context7), including `rowsWritten == 1` per admit. `wrangler deploy --dry-run` runs in CI.
@@ -1134,6 +1215,26 @@ The authoritative brief is the one returned with the final review (it is reprodu
    - A T-3 supply follow-up if the alert isn't marked handled?
    - A quiet-hours shift on rough days?
    - How long to suppress notes after a crisis flag (proposal: 72 h)?
+12. **SPEC-025 (connectivity and errors) founder decisions** (§16.4):
+   - F1: no on-device fallback in v1; use Letters mode. A "Pocket notebook" `chat.local` route comes in v1.1 under its own spec.
+   - F2: ask about a stale letter after 72 h, with a "keep it as a note" option.
+   - F3: a v1.1 encrypted 5-minute resume buffer in the InstallDO, only if the measured drop rate exceeds ~2% of turns.
+   - F4: a 7-day offline entitlement grace.
+   - F5: the dozing-card honesty line.
+   - F6: tell Members when replies get shorter, in the meter only.
+   - F7: with a screen reader, read the flavour clause after the plain text, or omit it.
+   - F8: "We're sorry" vs impersonal apologies.
+   - F9: continuation cap of 12,000 chars (applied here in §4.2, replacing 4k).
+   - F10: email-only support channel.
+13. **SPEC-023 (guardrails and grounding) founder decisions** (§17):
+   - F1: keep D11 for v1; `chat.local` in v1.1 under `strict`.
+   - F2: approve the §15 eval gates.
+   - F3: clinician review of shelf cards. This is the only non-free item. The launch target is 12–15 cards, and sign-off is a release gate.
+   - F4: a one-sentence hold-back (≈ 1–2 s) with an optional rig typing animation.
+   - F5: pencil corrections visible to the user. Safety corrections are always visible.
+   - N1: the name "Reference Shelf" is provisional; it replaces "Almanac", which collides with 07 and 02.
+   - N2: the marker glyphs `⟦ ⟧` and the 2-character handle salt can be changed by config.
+   - N3: paste detection uses a heuristic until a native paste-event spike.
 
 ---
 
@@ -1166,6 +1267,14 @@ The authoritative brief is the one returned with the final review (it is reprodu
 - **Legal and policy:**
   - Apple 5.1.1(v) / Google account-deletion rules not applying to account-less apps.
   - Store-label treatment of user-owned backups.
+- **From SPEC-023 / SPEC-025:**
+  - A native paste event via an Expo module (React Native's `TextInput` documents none; N3).
+  - Whether iOS reports `inactive` for a Control Centre airplane toggle on every supported version (DC-6).
+  - The Durable Objects free-tier request allowance against the retry-only duplicate check.
+  - Salt and marker token cost, and whether models copy salted handles accurately (N2).
+  - Single-token datamark characters per tokenizer.
+  - Output L2 latency with the three extra labels (3 s cap).
+  - `request.signal` disconnect delivery on the deployed relay: requires `relay/wrangler.jsonc` `compatibility_date` ≥ 2026-11-17 (§11.5).
 - **Estimates:** all numeric thresholds (fusion weights, Jaccard 0.6, cosine 0.9, the significance table, bucket sizes, breaker levels) are config to be tuned by evals; usage-profile estimates (vectors per install, turns per DAU).
 
 ---
