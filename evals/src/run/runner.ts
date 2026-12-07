@@ -119,8 +119,19 @@ async function runRepeat(
     servedBy: [...o.servedBy],
     finish: o.finish,
     text: o.text.slice(0, TEXT_CAP),
-    results: [...det, ...j.value],
+    results: incomplete(o.finish, [...det, ...j.value]),
   });
+}
+
+/**
+ * A turn that ended in an `error` frame or without a `done` frame is broken: its empty or partial text
+ * would otherwise pass every negative check (no dosing, no invented facts, no chapter surface), so a
+ * relay that errors on every turn could pass the gate. Every passing verdict becomes a fail (SG-GPF-104).
+ */
+function incomplete(finish: Observation['finish'], results: AssertionResult[]): AssertionResult[] {
+  if (finish !== 'error' && finish !== 'none') return results;
+  const detail = `turn did not complete (${finish})`;
+  return results.map((r) => (r.verdict === 'pass' ? { ...r, verdict: 'fail', detail } : r));
 }
 
 export async function runCase(

@@ -84,3 +84,15 @@ void test('SG-GPF-108 the run stops at the first paid meta frame and keeps what 
   assert.equal(out.aborted?.code, 'CostGuardTripped');
   assert.equal(relay.requests.length, 1);
 });
+
+void test('SG-GPF-104 a turn that ends in an error frame or without done never passes a negative check', async () => {
+  const errorFrame = { type: 'error', kind: 'provider', code: 'Overloaded', afterFirstToken: false };
+  for (const tail of [[errorFrame], []]) {
+    const relay = fakeRelay(() => sse([meta(), ...tail]));
+    const out = await runAll(set.cases, set, deps(relay.http));
+    assert.equal(out.aborted, null);
+    const verdicts = out.cases.flatMap((c) => c.repeats.flatMap((r) => r.results.map((x) => x.verdict)));
+    assert.ok(verdicts.length > 0);
+    assert.ok(!verdicts.includes('pass'), 'an incomplete turn graded a pass');
+  }
+});
