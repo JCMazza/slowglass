@@ -112,6 +112,12 @@ export interface Claimed {
   readonly ok: true;
   readonly seq: number;
   readonly holdMicros: number;
+  /**
+   * The install's `crisisUntil` as stored when the step is claimed. An L2 `crisis` label on an earlier
+   * step of the turn renews it after that step's lease was signed, so a later step reads it here
+   * (SG-LIMIT-023).
+   */
+  readonly crisisUntil: number;
 }
 
 /** `duplicate`: this step was already served. `unknown`: the turn is not (or no longer) in the ring. */
@@ -387,7 +393,7 @@ export function claimStep(prev: InstallState | null, req: ClaimRequest): Transit
   if (req.step !== slot.n + 1) return { result: { ok: false, code: 'unknown' }, next: null };
   const ring = prev.ring.map((x) => (x === slot ? { ...x, n: req.step, at: req.nowMs } : x));
   const next: InstallState = { ...prev, seq: prev.seq + 1, ring, lastSeen: req.nowMs };
-  return { result: { ok: true, seq: next.seq, holdMicros: slot.h }, next };
+  return { result: { ok: true, seq: next.seq, holdMicros: slot.h, crisisUntil: prev.crisisUntil }, next };
 }
 
 /**

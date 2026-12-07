@@ -68,7 +68,7 @@ export interface StepGrant {
   /** Signed lease for the next step (SG-LIMIT-002). */
   readonly nextLease: string;
   readonly tier: InstallTier;
-  /** Relay evidence: L0 on this message, or the install's live `crisisUntil` (SG-LIMIT-023). */
+  /** Relay evidence: L0 on this message, the lease flag, or the install's live `crisisUntil` (SG-LIMIT-023). */
   readonly crisis: boolean;
   /**
    * A crisis admit outside the normal path: the InstallDO was unreachable (SG-LIMIT-022), or the install
@@ -183,6 +183,8 @@ interface Claim {
   readonly holdMicros: number;
   /** Served without the InstallDO's record (a degraded crisis step). */
   readonly degraded: boolean;
+  /** The install's stored `crisisUntil` at the claim; 0 when the step was served without its record. */
+  readonly crisisUntil: number;
 }
 
 /**
@@ -205,18 +207,23 @@ async function claimOnce(
   );
   if (c.ok && c.value.ok) {
     deps.spent.spend(key);
-    return ok({ seq: c.value.seq, holdMicros: c.value.holdMicros, degraded: false });
+    const { seq, holdMicros, crisisUntil } = c.value;
+    return ok({ seq, holdMicros, degraded: false, crisisUntil });
   }
   const refusal = notClaimed(c, x.crisis && p.seq === 0, x.crisis);
   if (refusal !== null) return err(refusal);
   // Check and record in one synchronous call, after the await: of parallel requests exactly one passes.
   // No InstallDO record means no seq of its own: 0, the "no row" marker, never an earlier step's seq.
-  return deps.spent.spend(key) ? ok({ seq: DEGRADED.seq, holdMicros: 0, degraded: true }) : err(duplicate);
+  return deps.spent.spend(key)
+    ? ok({ seq: DEGRADED.seq, holdMicros: 0, degraded: true, crisisUntil: DEGRADED.crisisUntil })
+    : err(duplicate);
 }
 
 /**
- * Steps 2..n: the install-bound lease check, then the single-use claim. Crisis evidence is L0 on this step
- * or the flag signed into the lease at admission (SG-LIMIT-023).
+ * Steps 2..n: the install-bound lease check, then the single-use claim. Crisis evidence is L0 on this step,
+ * the flag signed into the lease at admission, or the install's live `crisisUntil` as the claim returns it
+ * (SG-LIMIT-023). Only the first two can excuse an expired token or an unreachable InstallDO: the third
+ * is known only once the claim has answered.
  * @complexity time O(token + K) space O(token); 1 DO call
  */
 async function admitLater(
@@ -233,13 +240,16 @@ async function admitLater(
     nowMs: input.nowMs,
     iid: install.iid,
   });
-  const crisis = input.crisisEvidence || (r.ok && r.value.crisis === true);
-  if (refusedAsExpired(install, crisis)) return err(TOKEN_EXPIRED);
+  const known = input.crisisEvidence || (r.ok && r.value.crisis === true);
+  if (refusedAsExpired(install, known)) return err(TOKEN_EXPIRED);
   if (!r.ok) return r;
   const p = r.value;
   // Claimed only now that the step is otherwise admitted, so a refused request does not spend the lease.
-  const claimed = await claimOnce(deps, p, { crisis, nowMs: input.nowMs });
+  const claimed = await claimOnce(deps, p, { crisis: known, nowMs: input.nowMs });
   if (!claimed.ok) return claimed;
+  // An L2 `crisis` label on an earlier step renewed `crisisUntil` after this lease was signed: the claim
+  // reads it, so this step and the leases it mints are crisis-evidenced too (SG-LIMIT-023).
+  const crisis = known || claimed.value.crisisUntil > input.nowMs;
   const windDown = p.windDown === true;
   const flag = leaseFlags(crisis, windDown);
   const { v, iid, turnId, sessionId, stepsLeft } = p;

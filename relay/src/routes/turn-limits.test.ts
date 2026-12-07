@@ -441,6 +441,75 @@ describe('metering, crisis evidence and leases across the fallback chain (W3-S2 
     expect(row.safety).toBe(RELAY_LIMITS.safety.capMicros - 30);
   });
 
+  test('SG-LIMIT-023 SG-SAFE-025 SG-MODEL-040 an L2 crisis label on step 1 reaches step 2 on another isolate: sensitive route, crisis persona, crisis closing line', async () => {
+    const { iid, auth } = await registered();
+    const body = turnBody(say('what about Monday [fixture:l2-crisis] [fixture:unsafe-dose]'));
+    const first = await send(body, auth, isolate().via);
+    expect(first.frames.some((f) => f.type === 'safety' && f.source === 'relay-l2')).toBe(true);
+    expect((await stored(iid)).crisisUntil).toBeGreaterThan(Date.now());
+    // Step 2 owes no L2 run, L0 misses the message, and its lease was signed before the verdict.
+    const other = isolate();
+    const second = await send({ ...body, step: 2, lease: metaOf(first).lease }, auth, other.via);
+    expect(servedBy(second)).toEqual(['fixture-alt']);
+    expect(other.chat.map((r) => r.meta.sensitivity)).toEqual(['crisis']);
+    expect(second.frames.at(-1)).toMatchObject({ type: 'done', finishReason: 'content_filter' });
+    for (const r of ['988', '741741', '911']) expect(replyText(second)).toContain(r);
+    expect(replyText(second)).not.toContain(CLOSING_LINES.dosing);
+    // The lease step 2 mints carries the evidence on: step 3 is served though the InstallDO is unreachable.
+    const down: TurnDeps = { ...isolate().deps, claim: () => Promise.reject(new Error('do unavailable')) };
+    const third = await send({ ...body, step: 3, lease: metaOf(second).lease }, auth, (req, exec) =>
+      handleTurn(req, down, exec),
+    );
+    expect(third.status).toBe(200);
+    expect(third.frames.at(-1)).toMatchObject({ type: 'done' });
+  });
+
+  test('SG-LIMIT-042 SG-SAFE-016 a classifier call that times out without a usage report is still charged to the safety bucket', async () => {
+    const { iid, auth } = await registered();
+    const base = isolate({ chatMicros: 700, l2Micros: 30 });
+    const fixture = base.deps.providers.get(ProviderKind.parse('fixture'));
+    if (fixture === undefined) throw new Error('no fixture provider');
+    const price = {
+      inPerMTok: 1,
+      outPerMTok: 5,
+      cacheReadPerMTok: 0.1,
+      cacheWrite5mPerMTok: 1.25,
+      cacheWrite1hPerMTok: 2,
+    };
+    // A priced classifier that never answers: the stream ends only when the relay aborts it.
+    const slow: ModelProvider = {
+      kind: fixture.kind,
+      capabilities: (m) => {
+        const caps = fixture.capabilities(m);
+        return caps === undefined ? undefined : { ...caps, price };
+      },
+      stream: async function* (model, req, ctx) {
+        if (req.meta.route !== 'safety.classify') {
+          yield* fixture.stream(model, req, ctx);
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          ctx.signal.addEventListener('abort', () => {
+            resolve();
+          });
+        });
+      },
+    };
+    const deps: TurnDeps = { ...base.deps, providers: new Map([[slow.kind, slow]]), l2: { timeoutMs: 20 } };
+    const a = await send(turnBody(say('the fern is thriving')), auth, (req, exec) =>
+      handleTurn(req, deps, exec),
+    );
+    expect(a.frames.at(-1)).toMatchObject({ type: 'done' });
+    expect(a.frames.some((f) => f.type === 'safety')).toBe(false);
+    const row = await stored(iid);
+    // The classifier prompt and the fenced message, at $1 per million input tokens: not free.
+    const charged = RELAY_LIMITS.safety.capMicros - row.safety;
+    expect(charged).toBeGreaterThanOrEqual(100);
+    expect(charged).toBeLessThan(1_000);
+    // Generation is unaffected: its report leaves the person's pool.
+    expect(row.tokens).toBe(CAP - 700);
+  });
+
   test('SG-RELAY-042 SG-LIMIT-041 SG-LIMIT-028 an escalated turn that dropped is restarted on chat.sensitive in another isolate, and its step 2 is claimed once', async () => {
     const { iid, auth } = await registered();
     const session = uuid7();

@@ -19,6 +19,7 @@ import {
   type Logger,
   type ModelEvent,
   type ModelProvider,
+  type ModelRequest,
 } from '@slowglass/core';
 import { RELAY_LIMITS } from '../../config/limits';
 import { errorResponse } from '../core/http';
@@ -37,9 +38,12 @@ export class CallUse {
   ended = false;
   /** The price of the model that served the call, when its provider names it. */
   readonly caps: Caps;
+  /** Size of the request this call sent (system and message text), for a cost estimate; 0 when unknown. */
+  readonly inputChars: number;
 
-  constructor(caps: Caps) {
+  constructor(caps: Caps, inputChars = 0) {
     this.caps = caps;
+    this.inputChars = inputChars;
   }
 
   /** @complexity time O(1) per event */
@@ -62,9 +66,9 @@ export class CallUse {
 export class UsageMeter {
   private readonly uses: CallUse[] = [];
 
-  /** A model call started; `caps` is the price of the model that serves it. */
-  call(caps?: Caps): CallUse {
-    const use = new CallUse(caps);
+  /** A model call started; `caps` is the price of the model that serves it, `inputChars` what it was sent. */
+  call(caps?: Caps, inputChars = 0): CallUse {
+    const use = new CallUse(caps, inputChars);
     this.uses.push(use);
     return use;
   }
@@ -110,6 +114,13 @@ async function* tap(events: AsyncIterable<ModelEvent>, use: CallUse): AsyncGener
   }
 }
 
+/** The text a model call is sent: its system segments and message text. @complexity time O(parts) */
+function requestChars(req: ModelRequest): number {
+  const system = req.system.reduce((n, seg) => n + seg.text.length, 0);
+  const parts = req.messages.flatMap((m) => m.parts);
+  return parts.reduce((n, part) => n + (part.type === 'text' ? part.text.length : 0), system);
+}
+
 /**
  * The same provider, with every event also counted by `meter`. Adds no await and changes no event.
  * @complexity time O(1) per event space O(1)
@@ -119,7 +130,7 @@ function meteredProvider(provider: ModelProvider, meter: UsageMeter): ModelProvi
     kind: provider.kind,
     capabilities: (model) => provider.capabilities(model),
     stream: (model, req, ctx) =>
-      tap(provider.stream(model, req, ctx), meter.call(provider.capabilities(model))),
+      tap(provider.stream(model, req, ctx), meter.call(provider.capabilities(model), requestChars(req))),
   };
 }
 
@@ -162,6 +173,27 @@ export function stepCostMicros(
     }
   }
   return served ? chargedMicros(total) : 0;
+}
+
+/**
+ * What a step's L2 classifier calls cost the safety bucket (SG-LIMIT-042): the sum over the calls of its
+ * chain walk, by the same rule as generation (SG-LIMIT-033), so a classifier that times out or drops is
+ * never free to the install while the provider still bills its input:
+ *   a call with a usage report → that cost;
+ *   a call that failed by itself before any text → 0;
+ *   a call cut off (the classifier timeout aborts it) or failed after text, without a usage report → an
+ *   estimate from the request it was sent and the text it produced, at that model's price.
+ * No per-step floor: the floor belongs to the served reply, and an unpriced classifier costs nothing.
+ * @complexity time O(calls), calls ≤ chain length (≤ 5)
+ */
+export function l2CostMicros(meter: UsageMeter): number {
+  let total = 0;
+  for (const use of meter.calls) {
+    if (use.reported) total += use.micros;
+    else if (use.chars > 0 || !use.ended)
+      total += estimateEmittedMicros({ caps: use.caps, inputChars: use.inputChars, emittedChars: use.chars });
+  }
+  return Math.ceil(total);
 }
 
 export interface SettleDeps {

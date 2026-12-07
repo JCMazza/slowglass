@@ -17,6 +17,7 @@ export {
 export {
   chargedMicros,
   gateRefusal,
+  l2CostMicros,
   metered,
   settleServedStep,
   stepCostMicros,

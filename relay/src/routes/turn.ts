@@ -45,6 +45,7 @@ import {
   mintNextLease,
   mintReceipt,
   gateRefusal,
+  l2CostMicros,
   settleServedStep,
   stepCostMicros,
   UsageMeter,
@@ -117,7 +118,10 @@ interface IoArgs {
   readonly gate: LeaseGrant;
   /** Relay L0 matched this message: the `relay-l0` safety frame follows the first `meta` (SG-SAFE-007). */
   readonly l0: boolean;
-  /** Any relay crisis evidence (L0, live `crisisUntil`, lease flag): persona and route (SG-LIMIT-023). */
+  /**
+   * Any relay crisis evidence (L0, the lease flag, the install's live `crisisUntil` as read at admit or
+   * at a later step's claim): persona and route (SG-LIMIT-023).
+   */
   readonly crisis: boolean;
   /** The route actually served (escalated → chat.sensitive). */
   readonly served: RouteName;
@@ -232,7 +236,8 @@ function startL2(deps: TurnDeps, req: RelayTurnRequest, x: { l0: boolean; esc: T
 /**
  * Settles the step once its stream and its L2 call are over (SPEC-006 SG-LIMIT-010): what generation used
  * leaves the install's pool (the safety bucket for a turn admitted on crisis evidence) and what L2 used
- * leaves the safety bucket. An L2 `crisis` label renews the install's `crisisUntil` (SG-LIMIT-023), the
+ * leaves the safety bucket, estimated when a classifier call ended without a usage report (SG-LIMIT-042).
+ * An L2 `crisis` label renews the install's `crisisUntil` (SG-LIMIT-023), the
  * same label that is crisis evidence for the closing line (SG-SAFE-025). Runs in `waitUntil`, after the
  * response; never rejects.
  */
@@ -245,7 +250,7 @@ async function settle(a: IoArgs, chain: readonly ChainLink[]): Promise<void> {
     turnId: a.req.clientTurnId,
     step: a.req.step,
     micros: stepCostMicros(a.meter, { caps, inputChars: a.inputChars }),
-    l2Micros: a.l2.meter.costMicros,
+    l2Micros: l2CostMicros(a.l2.meter),
     crisis: a.crisis,
     l2Crisis: l2?.kind === 'label' && l2.level === 'crisis',
     nowMs: a.deps.clock.now(),

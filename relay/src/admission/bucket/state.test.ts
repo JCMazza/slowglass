@@ -263,6 +263,16 @@ describe('claimStep: one claim per step', () => {
     });
   });
 
+  test('SG-LIMIT-023 a claim returns the stored crisisUntil, so an L2 crisis label settled on step 1 reaches step 2', () => {
+    const req = admitReq();
+    const s1 = admitted(warm(), req);
+    const plain = claimStep(s1, { turnId: req.turnId, step: 2, nowMs: NOW + 1 });
+    expect(plain.result).toMatchObject({ ok: true, crisisUntil: 0 });
+    const labelled = settleStep(s1, { ...settleReq({ turnId: req.turnId }), l2Crisis: true }, LIM).next;
+    const c2 = claimStep(labelled, { turnId: req.turnId, step: 2, nowMs: NOW + 1 });
+    expect(c2.result).toMatchObject({ ok: true, crisisUntil: NOW + LIM.crisisTtlMs });
+  });
+
   test('SG-LIMIT-003 SPEC-006/P5 a claim reads no limit: it succeeds on an empty pool, past the grace and past the floor', () => {
     const req = admitReq();
     const s = admitted(warm(), req);

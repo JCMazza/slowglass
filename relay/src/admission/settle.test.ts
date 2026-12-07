@@ -22,6 +22,7 @@ import { turnBody } from '../testing/requests';
 import {
   chargedMicros,
   gateRefusal,
+  l2CostMicros,
   metered,
   settleServedStep,
   stepCostMicros,
@@ -172,6 +173,60 @@ describe('stepCostMicros: a fallback chain that continued after the first token'
     }
     expect(meter.calls).toHaveLength(2);
     expect(stepCostMicros(meter, { caps: undefined, inputChars: 20_000 })).toBe(30_120);
+  });
+});
+
+describe('l2CostMicros: the classifier call is metered like any model call', () => {
+  const cancelled: ModelEvent = {
+    type: 'error',
+    error: { kind: 'cancelled', reason: 'timeout' },
+    afterFirstToken: false,
+  };
+
+  test('SG-LIMIT-042 a reported classifier call costs its report; no floor is added', () => {
+    expect(l2CostMicros(new UsageMeter())).toBe(0);
+    expect(l2CostMicros(after([text('{"level":"none"}'), usage(30), finish]))).toBe(30);
+    expect(l2CostMicros(after([text('{"level":"none"}'), usage(0), finish]))).toBe(0);
+  });
+
+  test('SG-LIMIT-042 a classifier call cut off by the timeout, with no usage report, is charged its input', () => {
+    const m = new UsageMeter();
+    // 2,000 chars of prompt and message at $1/MTok and 4 chars per token = 500.
+    m.call(PRICED, 2_000);
+    expect(m.costMicros).toBe(0);
+    expect(l2CostMicros(m)).toBe(500);
+    // The abort that follows the timeout does not make the call free.
+    m.observe(cancelled);
+    expect(l2CostMicros(m)).toBe(500);
+    // An unpriced (local or fixture) classifier costs nothing.
+    const local = new UsageMeter();
+    local.call(undefined, 2_000);
+    expect(l2CostMicros(local)).toBe(0);
+  });
+
+  test('SG-LIMIT-042 a link that failed before any text is free; one that dropped after text is estimated; the link that answered reports', () => {
+    const m = new UsageMeter();
+    m.call(PRICED, 2_000).observe(failed);
+    const dropped = m.call(PRICED, 2_000);
+    dropped.observe(text('x'.repeat(40)));
+    dropped.observe({ ...failed, afterFirstToken: true });
+    const answered = m.call(PRICED, 2_000);
+    for (const ev of [text('{"level":"none"}'), usage(30), finish]) answered.observe(ev);
+    // 0 + (500 input + 10 tokens × $5/MTok) + 30.
+    expect(l2CostMicros(m)).toBe(580);
+  });
+
+  test('SG-LIMIT-042 the metered chain records what each call was sent: system and message text', async () => {
+    const fixture = createFixtureProvider();
+    const meter = new UsageMeter();
+    const [link] = metered([{ provider: fixture }], meter);
+    if (link === undefined) throw new Error('no link');
+    const req = textRequest('hello');
+    const seen: ModelEvent[] = [];
+    for await (const ev of link.provider.stream(MODEL_KEYS.fixture, req, liveCtx())) seen.push(ev);
+    expect(seen.at(-1)).toMatchObject({ type: 'finish' });
+    const system = req.system.reduce((n, s) => n + s.text.length, 0);
+    expect(meter.calls[0]?.inputChars).toBe(system + 'hello'.length);
   });
 });
 

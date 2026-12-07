@@ -269,6 +269,43 @@ describe('what a lease carries to later steps', () => {
     expect(await admitted(isolate(), next(second, g2))).toMatchObject({ windDown: true });
   });
 
+  test('SG-LIMIT-023 SG-SAFE-008 an L2 crisis label settled on step 1 makes steps 2..n crisis-evidenced on any isolate, though the step-1 lease has no flag', async () => {
+    const iid = freshIid();
+    const first = step1(await tokenFor(iid));
+    const g1 = await admitted(isolate(), first);
+    expect(g1.crisis).toBe(false);
+    expect(g1.grant.crisis).toBeUndefined();
+    // Step 1 settles after its stream: L2 labelled the message `crisis` while it ran.
+    await install(iid).settle({
+      turnId: first.turnId,
+      step: 1,
+      micros: 0,
+      l2Micros: 0,
+      crisis: false,
+      l2Crisis: true,
+      tier: 'probation',
+      nowMs: NOW,
+    });
+    // Step 2 on another isolate, with the lease signed before the verdict.
+    const second = next(first, g1);
+    const g2 = await admitted(isolate(), second);
+    expect(g2.crisis).toBe(true);
+    expect(g2.grant.crisis).toBe(true);
+    // The lease it mints carries the flag, so step 3 survives an unreachable InstallDO (SG-LIMIT-022).
+    const g3 = await admitted(withDoDown(isolate()), next(second, g2));
+    expect(g3).toMatchObject({ crisis: true, degraded: true });
+  });
+
+  test('SG-LIMIT-023 a later step of an ordinary turn stays ordinary: no label, no crisis evidence', async () => {
+    const iid = freshIid();
+    const first = step1(await tokenFor(iid));
+    const g1 = await admitted(isolate(), first);
+    await settled(iid, first.turnId);
+    const g2 = await admitted(isolate(), next(first, g1));
+    expect(g2.crisis).toBe(false);
+    expect(g2.grant.crisis).toBeUndefined();
+  });
+
   test("SG-LIMIT-038 SG-LIMIT-022 a crisis step served without the InstallDO gets seq 0, never an earlier step's seq", async () => {
     const up = isolate();
     const first = step1(await tokenFor(freshIid()), { crisisEvidence: true });

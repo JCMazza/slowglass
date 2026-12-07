@@ -38,7 +38,7 @@ export function fakeInstall(over: Partial<Admitted> = {}): FakeInstall {
   return {
     settled,
     admit: async () => admitted(over),
-    claim: async () => ({ ok: true, seq: 2, holdMicros: 50, rowsWritten: 1 }),
+    claim: async () => ({ ok: true, seq: 2, holdMicros: 50, crisisUntil: 0, rowsWritten: 1 }),
     settle: async (_name, req) => {
       settled.push(req);
       return { applied: true, rowsWritten: 1 };
