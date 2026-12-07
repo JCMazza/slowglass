@@ -7,7 +7,8 @@
  *                always refused; the device's bundled crisis card never depends on the relay;
  *   step 1:      InstallDO.admit on the DO named by the VERIFIED install id (never a client value); it always
  *                admits, dedupes (turnId, step) and writes one row; the gate returns the grant and a signed lease;
- *   step n:      lease check bound to that install, 0 DO calls.
+ *   step n:      lease check bound to that install, 0 DO calls; each (install, turn, step) is served once
+ *                per isolate, a replay is refused as a duplicate (SG-LIMIT-025).
  * A token failure returns before any DO call or model call, so the route opens no stream (SPEC-006/P10).
  * Crisis turns with a genuine token are always admitted: if the DO is unreachable they get a degraded lease
  * (seq 0) instead of an error (SG-LIMIT-022). Buckets, receipts, settlement and session grace are W5-S1b.
@@ -15,18 +16,19 @@
 import { err, fromPromise, ok, type AppError, type Result, type ValidationError } from '@slowglass/core';
 import type { RelayConfig } from '../core/env';
 import type { AdmitRequest, AdmitResult } from '../do/install';
-import { checkLease, mintNextLease, type LeaseGrant } from './lease/index';
+import { checkLease, mintNextLease, spentKey, type LeaseGrant, type SpentLeases } from './lease/index';
 import { readInstallToken, TOKEN_EXPIRED, type InstallTier, type ReadInstall } from './token/index';
 
 export interface AdmissionDeps {
   readonly cfg: Pick<RelayConfig, 'environment' | 'hmacKey'>;
   /** One RPC to the InstallDO named `installName` (composition root: `env.INSTALL.getByName(name).admit`). */
   readonly admit: (installName: string, req: AdmitRequest) => Promise<AdmitResult>;
+  /** Later steps already served in this isolate (SG-LIMIT-025); one instance per isolate. */
+  readonly spent: SpentLeases;
 }
 
-export interface StepInput {
-  /** The raw `Authorization` header value, or null when absent. */
-  readonly authorization: string | null;
+/** One step, for a caller that has already read the install token (`admitInstall`). */
+export interface GateInput {
   readonly turnId: string;
   readonly sessionId: string;
   readonly step: number;
@@ -37,6 +39,11 @@ export interface StepInput {
   /** Steps one admit reserves for the tool loop (W3's MAX_STEPS). */
   readonly maxSteps: number;
   readonly nowMs: number;
+}
+
+export interface StepInput extends GateInput {
+  /** The raw `Authorization` header value, or null when absent. */
+  readonly authorization: string | null;
 }
 
 export interface StepGrant {
@@ -71,7 +78,7 @@ const installUnavailable: AppError = { kind: 'network', code: 'HttpStatus', stat
 /** Step 1: the turn's only DO call. @complexity time O(K = 8 ring slots) space O(1) */
 async function admitFirst(
   deps: AdmissionDeps,
-  input: StepInput,
+  input: GateInput,
   install: ReadInstall,
 ): Promise<Result<StepGrant, AppError>> {
   const { iid, tier } = install;
@@ -114,12 +121,12 @@ const refusedAsExpired = (install: ReadInstall, crisis: boolean): boolean => ins
 
 /**
  * Steps 2..n: the install-bound lease check, 0 DO calls. Crisis evidence is L0 on this step or the flag
- * signed into the lease at admission (SG-LIMIT-023).
+ * signed into the lease at admission (SG-LIMIT-023). A lease admits its step once per isolate (SG-LIMIT-025).
  * @complexity time O(token) space O(token)
  */
 async function admitLater(
   deps: AdmissionDeps,
-  input: StepInput,
+  input: GateInput,
   install: ReadInstall,
 ): Promise<Result<StepGrant, AppError>> {
   if (input.lease === undefined)
@@ -135,6 +142,9 @@ async function admitLater(
   if (refusedAsExpired(install, crisis)) return err(TOKEN_EXPIRED);
   if (!r.ok) return r;
   const p = r.value;
+  // Served once: recorded only now that the step is admitted, and before the next await, so of several
+  // requests on one lease exactly one gets here (SG-LIMIT-025). A replay is a duplicate, as on step 1.
+  if (!deps.spent.spend(spentKey(p))) return err(duplicate);
   const grant: LeaseGrant = {
     v: p.v,
     iid: p.iid,
@@ -154,15 +164,30 @@ async function admitLater(
 }
 
 /**
- * Admits one /v1/turn step. Errors are taxonomy values the route returns with `errorResponse` (no stream).
+ * Admits one step for an install whose token `readInstallToken` has already read. The route reads the token
+ * before the request body (SG-LIMIT-026) and calls this once the body is parsed; an expired token is decided
+ * here, because only the body can carry the crisis evidence that excuses it (SG-LIMIT-024).
+ * @complexity time O(token + K) space O(token); DO calls: 1 on step 1, 0 on later steps
+ */
+export function admitInstall(
+  deps: AdmissionDeps,
+  input: GateInput,
+  install: ReadInstall,
+): Promise<Result<StepGrant, AppError>> {
+  if (input.step > 1) return admitLater(deps, input, install);
+  // Step 1: only L0 on this message excuses an expired token. The install's stored `crisisUntil` is not
+  // consulted: a token failure makes no DO call (SPEC-006/P10).
+  if (refusedAsExpired(install, input.crisisEvidence)) return Promise.resolve(err(TOKEN_EXPIRED));
+  return admitFirst(deps, input, install);
+}
+
+/**
+ * Admits one /v1/turn step: install-token read, then `admitInstall`. Errors are taxonomy values the route
+ * returns with `errorResponse` (no stream).
  * @complexity time O(token + K) space O(token); DO calls: 1 on step 1, 0 on later steps
  */
 export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<Result<StepGrant, AppError>> {
   const install = await readInstallToken(deps.cfg, input.authorization, input.nowMs);
   if (!install.ok) return install;
-  if (input.step > 1) return admitLater(deps, input, install.value);
-  // Step 1: only L0 on this message excuses an expired token. The install's stored `crisisUntil` is not
-  // consulted: a token failure makes no DO call (SPEC-006/P10).
-  if (refusedAsExpired(install.value, input.crisisEvidence)) return err(TOKEN_EXPIRED);
-  return admitFirst(deps, input, install.value);
+  return admitInstall(deps, input, install.value);
 }

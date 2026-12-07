@@ -16,6 +16,7 @@ import {
 import { RELAY_MODELS } from '../../config/models';
 import worker from '../index';
 import { createFixtureProvider } from '../adapters/llm/fixture/index';
+import { createSpentLeases } from '../admission/index';
 import { parseEnv, type Env } from '../core/env';
 import { handleTurn, type TurnDeps } from './turn';
 import { devAuthorization, turnBody } from '../testing/requests';
@@ -166,6 +167,7 @@ async function direct(provider: ModelProvider, kind: ProviderKind): Promise<Dire
     clock,
     admit: async () =>
       Promise.resolve({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
+    spent: createSpentLeases(),
     l2: { timeoutMs: 50 },
   };
   return { deps, auth: await devAuthorization(cfg, clock.now()), records: sink.records };

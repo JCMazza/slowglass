@@ -9,7 +9,7 @@ import { EpochMs, ProviderKind, RELAY_DEV_INSTALL_TOKEN_PATH, RELAY_ROUTES } fro
 import type { Clock, ModelProvider } from '@slowglass/core';
 import { RELAY_MODELS } from '../config/models';
 import type { AdapterDeps } from './adapters/llm/_shared/deps';
-import { mintDevInstallToken } from './admission/index';
+import { createSpentLeases, mintDevInstallToken } from './admission/index';
 import { MODEL_FACTORIES, type ManifestProviderKind } from './core/adapters.manifest';
 import { parseEnv, type Env, type RelayConfig } from './core/env';
 import { classifyThrown } from './core/errors';
@@ -57,6 +57,9 @@ function buildProviders(cfg: RelayConfig): ReadonlyMap<ProviderKind, ModelProvid
   return out;
 }
 
+/** Later steps this isolate has served (SG-LIMIT-025). One per isolate, whatever `env` object a request has. */
+const spent = createSpentLeases();
+
 function buildDeps(env: Env, cfg: RelayConfig): TurnDeps {
   const log = createLogger(workersLogSink, clock);
   return {
@@ -66,6 +69,7 @@ function buildDeps(env: Env, cfg: RelayConfig): TurnDeps {
     log,
     clock,
     admit: (name, req) => env.INSTALL.getByName(name).admit(req),
+    spent,
   };
 }
 

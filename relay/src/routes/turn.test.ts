@@ -16,7 +16,7 @@ import {
 } from '@slowglass/core/testing';
 import { RELAY_MODELS } from '../../config/models';
 import { createFixtureProvider } from '../adapters/llm/fixture/index';
-import { mintLease } from '../admission/index';
+import { createSpentLeases, mintLease } from '../admission/index';
 import worker from '../index';
 import { parseEnv, type Env } from '../core/env';
 import { handleTurn } from './turn';
@@ -177,6 +177,25 @@ describe('POST /v1/turn: the install token (W5 gate, end to end)', () => {
     }
   });
 
+  test('SG-LIMIT-026 a token failure is answered before the body is read: 401 whatever the body holds', async () => {
+    for (const auth of [null, 'Bearer not-a-token', `${(await install()).slice(0, -4)}AAAA`]) {
+      expect((await post('{', { auth })).status).toBe(401);
+      const exec = createExecutionContext();
+      const req = new Request('http://relay.test/v1/turn', {
+        method: 'POST',
+        headers: auth === null ? {} : { authorization: auth },
+        body: 'x'.repeat(300_000),
+      });
+      const res = await worker.fetch(req, fixtureEnv, exec);
+      expect(res.status).toBe(401);
+      expect(await errorBody(res)).toEqual({ kind: 'network', code: 'AttestationFailed' });
+      expect(req.bodyUsed).toBe(false);
+      await waitOnExecutionContext(exec);
+    }
+    // A genuine token still gets the body's own answer.
+    expect((await post('{')).status).toBe(400);
+  });
+
   test('SG-LIMIT-018 an expired token gets 401 TokenExpired and no stream', async () => {
     const expired = await devAuthorization(cfg, Date.now() - 7_200_000, { ttlMs: 3_600_000 });
     const res = await post(turnBody(), { auth: expired });
@@ -289,6 +308,55 @@ describe('POST /v1/turn: restart signals (no stranded turn)', () => {
     expect(await errorBody(fifth)).toEqual({ kind: 'provider', code: 'LeaseExpired' });
   });
 
+  test('SG-RELAY-040 SG-LIMIT-025 a replayed step 2 runs no model: 409 DuplicateTurn, and the served step still goes on once', async () => {
+    const auth = await install();
+    const body = turnBody();
+    const meta = await metaOf(await post(body, { auth }));
+    const step2 = { ...body, step: 2, lease: meta.lease };
+    const served = await post(step2, { auth });
+    expect(served.status).toBe(200);
+    const replays = await Promise.all([1, 2, 3].map(() => post(step2, { auth })));
+    for (const again of replays) {
+      expect(again.status).toBe(409);
+      expect(isStream(again)).toBe(false);
+      expect(await errorBody(again)).toEqual({ kind: 'provider', code: 'DuplicateTurn' });
+    }
+    const step3 = { ...body, step: 3, lease: (await metaOf(served)).lease };
+    expect((await post(step3, { auth })).status).toBe(200);
+    expect((await post(step3, { auth })).status).toBe(409);
+  });
+
+  test('SG-LIMIT-027 SG-RELAY-017 an expired lease for another turn, install or step is 400, not a restart signal', async () => {
+    const iid = freshIid();
+    const auth = await install({ iid });
+    const body = turnBody();
+    const base = {
+      v: 1 as const,
+      iid,
+      turnId: String(body['clientTurnId']),
+      sessionId: SESSION,
+      stepsLeft: 2,
+      step: 2,
+      seq: 1,
+      exp: Date.now() - 1,
+    };
+    const cases = [
+      { over: { turnId: uuid7() }, path: 'binding' },
+      { over: { iid: freshIid() }, path: 'binding' },
+      { over: { step: 3 }, path: 'step' },
+    ];
+    for (const c of cases) {
+      const lease = await mintLease(cfg.hmacKey, { ...base, ...c.over });
+      const res = await post({ ...body, step: 2, lease }, { auth });
+      expect(res.status).toBe(400);
+      expect(await errorBody(res)).toEqual({
+        kind: 'validation',
+        code: 'SchemaMismatch',
+        paths: ['lease', c.path],
+      });
+    }
+  });
+
   test('SG-RELAY-033 a restarted turn carries the old continuation with restartOf; without it the signature fails', async () => {
     const auth = await install();
     const old = turnBody(say('go [fixture:529]'));
@@ -383,6 +451,7 @@ describe('POST /v1/turn, handled directly with injected dependencies', () => {
         providers: new Map([[fixture, spy]]),
         log: createTestLogger(createMemorySink(), clock),
         clock,
+        spent: createSpentLeases(),
         admit: async () =>
           Promise.resolve({
             ok: true,
@@ -425,6 +494,7 @@ describe('POST /v1/turn, handled directly with injected dependencies', () => {
         providers: new Map([[fixture, throwing]]),
         log: createTestLogger(sink, clock),
         clock,
+        spent: createSpentLeases(),
         admit: async () => ({ ok: true, seq: 1, tier: 'probation', crisisUntil: 0, rowsWritten: 1 }),
       },
       exec,

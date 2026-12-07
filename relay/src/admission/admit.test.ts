@@ -9,7 +9,7 @@ import { DEV_HMAC_KEY, type Env, type RelayConfig } from '../core/env';
 import type { AdmitRequest, AdmitResult } from '../do/install';
 import { uuid7, SESSION } from '../testing/requests';
 import { admitStep, type AdmissionDeps, type StepInput } from './admit';
-import { checkLease } from './lease/index';
+import { checkLease, createSpentLeases, mintLease } from './lease/index';
 import { mintInstallToken } from './token/index';
 
 const PUBLIC_DEV_HMAC_KEY = DEV_HMAC_KEY;
@@ -34,6 +34,7 @@ function realDo(): AdmissionDeps & { readonly calls: string[] } {
   return {
     cfg,
     calls,
+    spent: createSpentLeases(),
     admit: (name: string, req: AdmitRequest): Promise<AdmitResult> => {
       calls.push(name);
       return baseEnv.INSTALL.getByName(name).admit(req);
@@ -236,6 +237,7 @@ describe('admitStep, crisis turns', () => {
     const calls: string[] = [];
     const down: AdmissionDeps = {
       cfg,
+      spent: createSpentLeases(),
       admit: (name) => {
         calls.push(name);
         return Promise.reject(new Error('do unavailable'));
@@ -335,7 +337,11 @@ describe('admitStep, crisis turns on an expired token (O decision)', () => {
   });
 
   test('SG-LIMIT-024 SG-LIMIT-022 an expired token and an unreachable InstallDO together still admit a crisis turn', async () => {
-    const down: AdmissionDeps = { cfg, admit: () => Promise.reject(new Error('do unavailable')) };
+    const down: AdmissionDeps = {
+      cfg,
+      spent: createSpentLeases(),
+      admit: () => Promise.reject(new Error('do unavailable')),
+    };
     const r = await admitStep(down, step1(await expiredFor(freshIid()), { crisisEvidence: true }));
     expect(r).toMatchObject({ ok: true, value: { crisis: true, degraded: true, grant: { seq: 0 } } });
   });
@@ -374,5 +380,90 @@ describe('admitStep, later steps (lease, 0 DO calls)', () => {
       error: { kind: 'validation', paths: ['lease'] },
     });
     expect(deps.calls).toEqual([a]);
+  });
+});
+
+describe('admitStep, later steps: single use and refusal order', () => {
+  test('SG-LIMIT-025 a step-n lease is served once: a replay is refused as a duplicate and mints nothing', async () => {
+    const deps = realDo();
+    const iid = freshIid();
+    const first = step1(await tokenFor(iid));
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    const step2 = { ...first, step: 2, lease: r1.value.nextLease, nowMs: NOW + 1_000 };
+    const r2 = await admitStep(deps, step2);
+    if (!r2.ok) throw new Error('step 2 not admitted');
+    const replays = await Promise.all([1, 2, 3].map(() => admitStep(deps, step2)));
+    for (const r of replays)
+      expect(r).toEqual({
+        ok: false,
+        error: {
+          kind: 'validation',
+          code: 'SchemaMismatch',
+          boundary: 'worker-request',
+          paths: ['clientTurnId'],
+        },
+      });
+    // The one served step 2 still continues: its step-3 lease works once, then it is spent too.
+    const step3 = { ...first, step: 3, lease: r2.value.nextLease, nowMs: NOW + 2_000 };
+    expect(await admitStep(deps, step3)).toMatchObject({ ok: true, value: { grant: { stepsLeft: 1 } } });
+    expect(await admitStep(deps, step3)).toMatchObject({ ok: false, error: { paths: ['clientTurnId'] } });
+    expect(deps.calls).toEqual([iid]);
+  });
+
+  test('SG-LIMIT-025 parallel requests on one lease: exactly one is served', async () => {
+    const deps = realDo();
+    const first = step1(await tokenFor(freshIid()));
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    const step2 = { ...first, step: 2, lease: r1.value.nextLease };
+    const all = await Promise.all(Array.from({ length: 8 }, () => admitStep(deps, step2)));
+    expect(all.filter((r) => r.ok)).toHaveLength(1);
+  });
+
+  test('SG-LIMIT-025 a refused step does not spend its lease', async () => {
+    const deps = realDo();
+    const [a, b] = [freshIid(), freshIid()];
+    const first = step1(await tokenFor(a));
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    const step2 = { ...first, step: 2, lease: r1.value.nextLease };
+    expect((await admitStep(deps, { ...step2, authorization: await tokenFor(b) })).ok).toBe(false);
+    expect((await admitStep(deps, { ...step2, authorization: null })).ok).toBe(false);
+    expect((await admitStep(deps, step2)).ok).toBe(true);
+  });
+
+  test('SG-LIMIT-025 the spent set is bounded: the oldest entry leaves first', () => {
+    const spent = createSpentLeases(2);
+    expect(['a', 'b', 'a', 'c'].map((k) => spent.spend(k))).toEqual([true, true, false, true]);
+    // 'a' was evicted by 'c'; 'b' and 'c' are still held.
+    expect(['b', 'c', 'a'].map((k) => spent.spend(k))).toEqual([false, false, true]);
+  });
+
+  test('SG-LIMIT-027 SG-LIMIT-021 an expired lease that is misbound or for another step is a binding or step failure, never an expiry', async () => {
+    const [iid, other] = [freshIid(), freshIid()];
+    const turnId = uuid7();
+    const want = { turnId, sessionId: SESSION, step: 2, nowMs: NOW, iid };
+    const base = {
+      v: 1 as const,
+      iid,
+      turnId,
+      sessionId: SESSION,
+      stepsLeft: 2,
+      step: 2,
+      seq: 1,
+      exp: NOW - 1,
+    };
+    const paths = async (over: Partial<typeof base>): Promise<readonly string[] | null> => {
+      const r = await checkLease(cfg.hmacKey, await mintLease(cfg.hmacKey, { ...base, ...over }), want);
+      return r.ok ? null : r.error.paths;
+    };
+    expect(await paths({})).toEqual(['lease', 'exp']);
+    expect(await paths({ exp: 0 })).toEqual(['lease', 'exp']);
+    expect(await paths({ turnId: uuid7() })).toEqual(['lease', 'binding']);
+    expect(await paths({ sessionId: uuid7() })).toEqual(['lease', 'binding']);
+    expect(await paths({ iid: other })).toEqual(['lease', 'binding']);
+    expect(await paths({ step: 3 })).toEqual(['lease', 'step']);
+    expect(await paths({ exp: NOW + 1 })).toBeNull();
   });
 });

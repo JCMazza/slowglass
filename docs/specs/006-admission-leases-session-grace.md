@@ -60,6 +60,9 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 - SG-LIMIT-022 (unwanted) If the InstallDO is unavailable for a turn with relay crisis evidence, then the relay shall still admit the turn with a lease.
 - SG-LIMIT-023 (state) While an install's `crisisUntil` is in the future, the relay shall report its admitted turns as crisis-evidenced, including their later steps (the signed lease carries the evidence, since steps 2..n make no DO call).
 - SG-LIMIT-024 (unwanted) If the install token has expired but its HMAC and audience are valid, and the step carries relay crisis evidence, then the relay shall admit the step with a degraded lease.
+- SG-LIMIT-025 (unwanted) If a later step arrives on a lease whose `(install, turn, step)` the same relay isolate has already served, then the relay shall refuse it as a duplicate, run no model and mint no further lease.
+- SG-LIMIT-026 (unwanted) If the install token is missing, malformed, forged or minted for another audience, then the relay shall answer before it reads the request body.
+- SG-LIMIT-027 (unwanted) If a lease is bound to another turn, session or install, or authorizes another step, then the relay shall reject it as a binding or step failure whether or not it has expired.
 
 Crisis and the token (O decision, 2026-12-07; SG-LIMIT-014, 016, 017, 018 and 024 read together). The relay always verifies the token first (SG-LIMIT-016). What a crisis turn is excused from is the token's *age*, never its *authenticity*:
 
@@ -95,7 +98,8 @@ Crisis and the token (O decision, 2026-12-07; SG-LIMIT-014, 016, 017, 018 and 02
 | Session token expired, no relay crisis evidence | network / TokenExpired (HTTP 401) | refresh, then retry once | none | `error{network,TokenExpired}` |
 | Session token expired, relay crisis evidence | none: admitted with a degraded lease (SG-LIMIT-024) | the device still refreshes in the background | none | none |
 | Duplicate step 1 | the gate returns validation / SchemaMismatch `clientTurnId`; `/v1/turn` answers provider / DuplicateTurn, HTTP 409 (SPEC-005 SG-RELAY-031); SPEC-025 later replays as StreamDropped | the device restarts once under a fresh turn id | none | none |
-| Forged, misbound or wrong-step lease | validation / SchemaMismatch (HTTP 400) | none | CHAT-05 | `error{validation,…}` |
+| Forged, misbound or wrong-step lease, expired or not (SG-LIMIT-027) | validation / SchemaMismatch (HTTP 400) | none | CHAT-05 | `error{validation,…}` |
+| Replayed later step: its lease was already served in this isolate (SG-LIMIT-025) | the gate returns validation / SchemaMismatch `clientTurnId`; `/v1/turn` answers provider / DuplicateTurn, HTTP 409 (SPEC-005 SG-RELAY-040) | the device restarts once at step 1 through normal admission | none | none |
 | Expired or spent lease | the gate returns validation / SchemaMismatch `lease.exp`; `/v1/turn` answers provider / LeaseExpired, HTTP 409 (SPEC-005 SG-RELAY-032) | the device restarts once at step 1 through normal admission (grace applies) | none | none |
 | InstallDO unavailable | network / HttpStatus 503 (crisis turns: admitted anyway, degraded lease with seq 0) | one jittered retry before first byte (W5-S1b) | letter-later + 988 line | `error{network,HttpStatus}` |
 
@@ -106,6 +110,7 @@ Crisis and the token (O decision, 2026-12-07; SG-LIMIT-014, 016, 017, 018 and 02
 | Install-token verify (bearer parse, HMAC, zod, aud, exp) | every step | token ≤ 1 KB | O(token) | O(token) | ≤ 0.1 ms CPU, 0 DO calls | BENCH-RELAY-HMAC | — |
 | Admission (token verify + `admit`) | first step of a turn | 1 row per install | O(K) with K = 8 ring slots | O(1) per install: one SQLite row (seq, ring as a comma-joined string of K keys, crisis_until) | ≤ 1 ms CPU + 1 DO round trip | BENCH-LIMIT-ADMIT | ADR trigger |
 | Lease verify | steps 2..n | 1 token | O(1) | O(1) | ≤ 0.1 ms CPU, 0 DO calls | BENCH-RELAY-HMAC | — |
+| Spent-lease check (`Set` in insertion order as a bounded FIFO, one per isolate) | steps 2..n | ≤ 4,096 keys of ≤ 150 chars | O(1) | O(4,096) keys, ≤ ~1.3 MB | ≤ 0.01 ms CPU, 0 DO calls | — | — |
 | Settlement (overrun or no receipt) | rare | 1 row | O(1) | O(1) | in `waitUntil`, ≤ 30 s | — | — |
 | Attestation verify (App Attest) | once per install | 1 chain | O(chain) | O(chain) | may exceed 10 ms cold (spike 4) | spike 4 | verify inside a DO, or Workers Paid |
 
@@ -116,6 +121,7 @@ Crisis and the token (O decision, 2026-12-07; SG-LIMIT-014, 016, 017, 018 and 02
 - Install token: `Authorization: Bearer <token>` (header named in `packages/contracts/src/relay/routes.ts`), payload `{v, aud, iid, tier, iat, exp}`, 24 h, `aud = slowglass-relay:<ENVIRONMENT>`, signed under the `install` token domain of `relay/src/core/tokens.ts`, so it can never verify as a lease, receipt or continuation signature, nor the reverse.
 - Resolved (O, 2026-12-07): a relay-evidenced crisis turn with an *expired* but genuine token is admitted with a degraded lease (SG-LIMIT-024); a missing, malformed or forged token is still refused.
 - Open (O/W5): there is no upper bound on how long ago a token may have expired for SG-LIMIT-024. An old install can therefore get crisis-route turns without refreshing, each one a turn that contains an L0 phrase. W5-S1b's safety bucket (SG-LIMIT-014, SPEC-006/P4) is what bounds that spend; until it lands the turns are unmetered, as every turn is in this stub. HMAC key rotation invalidates all older tokens.
+- Partly closed (PR #18 review, security-2): a step ≥ 2 lease is served once per isolate (SG-LIMIT-025), so replaying one lease no longer buys a model call and a fresh lease per request. Open (O/W5-S1b): the set is per isolate and holds 4,096 entries, so a replay that lands on another isolate or colo inside the lease's 120 s is still served; and one admit still reserves up to `MAX_STEPS` model calls that nothing meters. Closing both needs durable state: charge each step at settlement, or have the InstallDO check a lease nonce when the receipt is applied. SG-LIMIT-003 forbids a DO call on the step itself, and SPEC-025 SG-NET-032's `attempt > 1` does not close it, because a hostile client sends `attempt = 1`.
 - Open (W5): `relay/src/routes/turn.ts` maps the gate's duplicate and expired-lease validation errors to the typed restart signals; returning the typed codes from `admitStep` / `checkLease` directly would remove that mapping.
 - A replayed crisis turn is still deduped (SG-RELAY-016: the model never runs twice for one turn); SPEC-025 SG-NET-032 turns the duplicate into a StreamDropped replay so the device continues.
 - Whether the Workers Rate Limiting binding is enforced on Free (W5 week-1 spike). Spike 4 (App Attest verify CPU on a cold isolate) needs an iPhone and an Apple account: DEFERRED.

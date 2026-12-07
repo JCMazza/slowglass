@@ -1,8 +1,11 @@
 /**
  * POST /v1/turn (owner W3; M0 by O). One model step (06 §5.1, §5.3):
+ *   install-token read (Authorization: Bearer; a missing, malformed, forged or wrong-audience token is
+ *   answered 401 here, before the body is read, SG-LIMIT-026) →
  *   capped read → zod entry validation → persona + continuation checks → relay L0 (crisis evidence) →
- *   the W5 gate `admitStep`: install-token verify (Authorization: Bearer), then
- *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls) →
+ *   the W5 gate `admitInstall`: token expiry against that evidence, then
+ *   step 1: InstallDO.admit (the turn's only DO call, one row) | step n: lease check (0 DO calls), each
+ *   step served once per isolate (SG-RELAY-040) →
  *   chain resolution → streamed SSE: meta(lease) [safety] delta… [tool_call…] usage quota(receipt) done.
  * A gate refusal opens no stream: 401 for the token (SPEC-006 SG-LIMIT-017/018), and 409 with a typed
  * restart signal when this `(clientTurnId, step)` cannot go on (SG-RELAY-031/032).
@@ -28,11 +31,14 @@ import {
 } from '@slowglass/core';
 import { lastUserText } from '../adapters/llm/_shared/request';
 import {
-  admitStep,
+  admitInstall,
   INSTALL_TOKEN_HEADER,
   mintNextLease,
   mintReceipt,
+  readInstallToken,
   type LeaseGrant,
+  type ReadInstall,
+  type SpentLeases,
 } from '../admission/index';
 import type { RelayConfig } from '../core/env';
 import { errorResponse, readTextCapped } from '../core/http';
@@ -55,6 +61,8 @@ export interface TurnDeps {
   readonly log: Logger;
   readonly clock: Clock;
   readonly admit: (installName: string, req: AdmitRequest) => Promise<AdmitResult>;
+  /** Later steps already served in this isolate (SG-LIMIT-025); built once per isolate. */
+  readonly spent: SpentLeases;
   /** Test seam for the L2 subrequest (timeout); production uses the defaults. */
   readonly l2?: { readonly timeoutMs?: number };
 }
@@ -84,9 +92,9 @@ const restartSignal = (code: 'DuplicateTurn' | 'LeaseExpired'): AppError => ({
 });
 
 /**
- * The gate reports a replayed step 1 and an expired or spent lease as validation errors; to the device they
- * are restart signals, not a broken request (SG-RELAY-031/032). A forged, misbound or wrong-step lease
- * stays a validation error. @complexity time O(1)
+ * The gate reports a replayed step and an expired or spent lease as validation errors; to the device they
+ * are restart signals, not a broken request (SG-RELAY-031/032/040). A forged, misbound or wrong-step lease
+ * stays a validation error, expired or not (SG-LIMIT-027). @complexity time O(1)
  */
 function resumeSignal(e: AppError): AppError {
   if (e.kind !== 'validation' || e.boundary !== 'worker-request') return e;
@@ -101,14 +109,13 @@ interface Gate {
   readonly crisis: boolean;
 }
 
-/** Install-token verify, then admission (step 1) or the install-bound lease check (step n). W5 gate. */
+/** For an install whose token is read: admission (step 1) or the install-bound lease check (step n). W5 gate. */
 async function stepGate(
   deps: TurnDeps,
   req: RelayTurnRequest,
-  x: { readonly l0: boolean; readonly authorization: string | null },
+  x: { readonly l0: boolean; readonly install: ReadInstall },
 ): Promise<{ ok: true; value: Gate } | { ok: false; error: AppError }> {
-  const r = await admitStep(deps, {
-    authorization: x.authorization,
+  const input = {
     turnId: req.clientTurnId,
     sessionId: req.sessionId,
     step: req.step,
@@ -116,7 +123,8 @@ async function stepGate(
     crisisEvidence: x.l0,
     maxSteps: MAX_STEPS,
     nowMs: deps.clock.now(),
-  });
+  };
+  const r = await admitInstall(deps, input, x.install);
   if (!r.ok) return { ok: false, error: resumeSignal(r.error) };
   return { ok: true, value: { grant: r.value.grant, crisis: r.value.crisis } };
 }
@@ -261,6 +269,14 @@ function streamResponse(a: IoArgs, chain: readonly ChainLink[], exec: ExecutionC
 
 /** @complexity time O(body + stream) space O(body) */
 export async function handleTurn(request: Request, deps: TurnDeps, exec: ExecutionCtx): Promise<Response> {
+  // The token is read from the header alone, so a caller who cannot prove an install gets its 401 before
+  // the relay reads, parses or scans up to MAX_BODY_BYTES for it (SG-LIMIT-026). Expiry is decided later.
+  const install = await readInstallToken(
+    deps.cfg,
+    request.headers.get(INSTALL_TOKEN_HEADER),
+    deps.clock.now(),
+  );
+  if (!install.ok) return errorResponse(install.error);
   const body = await readTextCapped(request, MAX_BODY_BYTES);
   if (!body.ok) return errorResponse(body.error);
   const v = validateTurn(body.value, new TextEncoder().encode(body.value).byteLength, deps.cfg.mode);
@@ -272,8 +288,7 @@ export async function handleTurn(request: Request, deps: TurnDeps, exec: Executi
   if (req.continuation !== undefined && !(await verifyContSig(deps.cfg.hmacKey, signedFor, req.continuation)))
     return errorResponse(invalid('continuation'));
   const l0 = l0Hit(lastUserText(req.messages));
-  const authorization = request.headers.get(INSTALL_TOKEN_HEADER);
-  const gate = await stepGate(deps, req, { l0, authorization });
+  const gate = await stepGate(deps, req, { l0, install: install.value });
   if (!gate.ok) return errorResponse(gate.error);
   const { grant, crisis } = gate.value;
   const served = servedRoute(route, crisis);
