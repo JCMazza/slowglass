@@ -58,7 +58,7 @@ Slowglass has no accounts, but the relay still spends real money per turn on a F
 - SG-LIMIT-020 (unwanted) If the relay's ENVIRONMENT is not `dev` and its HMAC key is the public dev key, then the relay shall reject every install token.
 - SG-LIMIT-021 (unwanted) If a lease for a later step was minted for a different install, then the relay shall reject it.
 - SG-LIMIT-022 (unwanted) If the InstallDO is unavailable for a turn with relay crisis evidence, then the relay shall still admit the turn with a lease.
-- SG-LIMIT-023 (state) While an install's `crisisUntil` is in the future, the relay shall report its admitted turns as crisis-evidenced.
+- SG-LIMIT-023 (state) While an install's `crisisUntil` is in the future, the relay shall report its admitted turns as crisis-evidenced, including their later steps (the signed lease carries the evidence, since steps 2..n make no DO call).
 
 ## 4. Correctness properties (06 §5.3; P3 is reserved)
 

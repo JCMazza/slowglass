@@ -21,6 +21,11 @@ export const LeasePayload = z.strictObject({
   step: z.int().min(1).max(16),
   seq: z.int().nonnegative(),
   exp: z.int().nonnegative(),
+  /**
+   * Relay crisis evidence found when the turn was admitted (L0 or a live `crisisUntil`), carried to later
+   * steps that make no DO call (SG-LIMIT-023). Signed with the lease, so a device cannot set it.
+   */
+  crisis: z.literal(true).optional(),
 });
 export type LeasePayload = z.infer<typeof LeasePayload>;
 

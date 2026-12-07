@@ -84,14 +84,17 @@ async function admitFirst(
   if (!a.ok && !input.crisisEvidence) return a;
   // A crisis turn is never refused for the DO's state; a replay is still a replay (SG-RELAY-016).
   if (a.ok && !a.value.ok) return err(duplicate);
-  const seq = a.ok && a.value.ok ? a.value.seq : 0;
-  const crisisUntil = a.ok && a.value.ok ? a.value.crisisUntil : 0;
-  const grant: LeaseGrant = { ...base, seq, stepsLeft };
+  // Degraded crisis admit (DO unreachable): seq 0, no crisisUntil (SG-LIMIT-022).
+  const row = a.ok && a.value.ok ? a.value : { seq: 0, crisisUntil: 0 };
+  const seq = row.seq;
+  const crisis = input.crisisEvidence || row.crisisUntil > input.nowMs;
+  // The lease carries the evidence so steps 2..n (no DO call) stay crisis-evidenced (SG-LIMIT-023).
+  const grant: LeaseGrant = { ...base, seq, stepsLeft, ...(crisis ? { crisis: true as const } : {}) };
   return ok({
     grant,
     nextLease: await mintNextLease(deps.cfg.hmacKey, grant, { step: 1, nowMs: input.nowMs }),
     tier,
-    crisis: input.crisisEvidence || crisisUntil > input.nowMs,
+    crisis,
     degraded: !a.ok,
   });
 }
@@ -114,6 +117,8 @@ export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<
   });
   if (!r.ok) return r;
   const p = r.value;
+  // Evidence from admission (signed into the lease) or from L0 on this step (SG-LIMIT-023).
+  const crisis = input.crisisEvidence || p.crisis === true;
   const grant: LeaseGrant = {
     v: p.v,
     iid: p.iid,
@@ -121,12 +126,13 @@ export async function admitStep(deps: AdmissionDeps, input: StepInput): Promise<
     sessionId: p.sessionId,
     stepsLeft: p.stepsLeft,
     seq: p.seq,
+    ...(crisis ? { crisis: true as const } : {}),
   };
   return ok({
     grant,
     nextLease: await mintNextLease(deps.cfg.hmacKey, grant, { step: input.step, nowMs: input.nowMs }),
     tier: install.value.tier,
-    crisis: input.crisisEvidence,
+    crisis,
     degraded: false,
   });
 }

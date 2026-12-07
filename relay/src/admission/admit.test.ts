@@ -204,6 +204,32 @@ describe('admitStep, crisis turns', () => {
     expect(after).toMatchObject({ ok: true, value: { crisis: false } });
   });
 
+  test('SG-LIMIT-023 SG-LIMIT-003 a turn admitted on a live crisisUntil stays crisis-evidenced on later steps (no DO call)', async () => {
+    const deps = realDo();
+    const iid = freshIid();
+    const auth = await tokenFor(iid, { ttlMs: 100 * HOUR });
+    expect((await admitStep(deps, step1(auth, { crisisEvidence: true }))).ok).toBe(true);
+    // A later turn with no L0 hit on its message: crisis only through the install's crisisUntil.
+    const first = step1(auth, { nowMs: NOW + HOUR });
+    const r1 = await admitStep(deps, first);
+    if (!r1.ok) throw new Error('not admitted');
+    expect(r1.value).toMatchObject({ crisis: true, grant: { crisis: true } });
+    const r2 = await admitStep(deps, { ...first, step: 2, lease: r1.value.nextLease });
+    if (!r2.ok) throw new Error('step 2 refused');
+    expect(r2.value).toMatchObject({ crisis: true, grant: { crisis: true } });
+    const r3 = await admitStep(deps, { ...first, step: 3, lease: r2.value.nextLease });
+    expect(r3).toMatchObject({ ok: true, value: { crisis: true } });
+    expect(deps.calls).toEqual([iid, iid]);
+    // An ordinary turn's lease does not carry crisis, so its later steps are not crisis-evidenced.
+    const plain = realDo();
+    const other = step1(await tokenFor(freshIid()));
+    const p1 = await admitStep(plain, other);
+    if (!p1.ok) throw new Error('not admitted');
+    expect(p1.value.grant).not.toHaveProperty('crisis');
+    const p2 = await admitStep(plain, { ...other, step: 2, lease: p1.value.nextLease });
+    expect(p2).toMatchObject({ ok: true, value: { crisis: false } });
+  });
+
   test('SG-LIMIT-022 SG-LIMIT-014 when the InstallDO is unreachable a crisis turn is still admitted; an ordinary one is not', async () => {
     const calls: string[] = [];
     const down: AdmissionDeps = {
