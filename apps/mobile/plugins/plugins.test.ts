@@ -9,7 +9,7 @@ import {
   fullBackupContentXml,
 } from './with-android-backup-rules';
 import { EXCLUDE_DB_SWIFT, FILE_PROTECTION_CLASS_C, insertAfterAnchor } from './with-ios-data-protection';
-import { appendShortCxx } from './with-android-short-native-paths';
+import { appendShortCxx, insertAppShortCxx, setObjectPathMax } from './with-android-short-native-paths';
 import { SENTRY_META } from './with-sentry-privacy';
 
 const includes = (xml: string) => [...xml.matchAll(/<include [^>]*path="([^"]+)"/g)].map((m) => m[1]);
@@ -80,10 +80,34 @@ test('SG-TEL-002 Sentry never auto-initialises natively and never sends default 
   expect(SENTRY_META).toEqual({ 'io.sentry.auto-init': 'false', 'io.sentry.send-default-pii': 'false' });
 });
 
-test('Windows-only short CMake staging is appended once and gated on the OS', () => {
-  const once = appendShortCxx('apply plugin: "expo-root-project"');
-  expect(once).toContain("System.getProperty('os.name').toLowerCase().contains('windows')");
-  expect(once).toContain('buildStagingDirectory');
-  expect(once).toContain("arguments('-DCMAKE_OBJECT_PATH_MAX=240')");
-  expect(appendShortCxx(once)).toBe(once);
+describe('Windows-only short CMake staging', () => {
+  const windowsOnly = "if (System.getProperty('os.name').toLowerCase().contains('windows'))";
+
+  test('libraries: appended once to the root build.gradle, gated on the OS', () => {
+    const once = appendShortCxx('apply plugin: "expo-root-project"');
+    expect(once).toContain(windowsOnly);
+    expect(once).toContain('buildStagingDirectory = new File(cxxRoot, sub.name)');
+    expect(appendShortCxx(once)).toBe(once);
+  });
+
+  test('app: inserted once at the top of the android block, gated on the OS', () => {
+    const gradle = 'apply plugin: "com.android.application"\n\nandroid {\n    ndkVersion "x"\n}\n';
+    const once = insertAppShortCxx(gradle);
+    expect(once.indexOf(windowsOnly)).toBeGreaterThan(once.indexOf('android {'));
+    expect(once.indexOf(windowsOnly)).toBeLessThan(once.indexOf('ndkVersion'));
+    expect(insertAppShortCxx(once)).toBe(once);
+    expect(() => insertAppShortCxx('plugins {}')).toThrow(/android \{ block not found/);
+  });
+});
+
+test("CMake hashes long object paths: Expo's 1024 default is replaced by 240", () => {
+  const items = setObjectPathMax([
+    { type: 'comment', value: 'x' },
+    { type: 'property', key: 'expo.android.cmakeObjectPathMax', value: '1024' },
+    { type: 'property', key: 'newArchEnabled', value: 'true' },
+  ]);
+  expect(items.filter((i) => i.type === 'property')).toEqual([
+    { type: 'property', key: 'newArchEnabled', value: 'true' },
+    { type: 'property', key: 'expo.android.cmakeObjectPathMax', value: '240' },
+  ]);
 });
