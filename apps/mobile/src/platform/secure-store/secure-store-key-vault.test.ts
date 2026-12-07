@@ -46,3 +46,27 @@ test('SG-STORE-004 a locked keychain maps to DeviceLocked', async () => {
   const res = await createSecureStoreKeyVault().get('db.dek');
   expect(res.ok ? null : res.error.code).toBe('DeviceLocked');
 });
+
+test('SG-STORE-021 an unrecognised key-store failure is never KeyMissing (no "start fresh"), and nothing is created', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('Could not decrypt the value for key'));
+  const res = await createSecureStoreKeyVault().getOrCreate('db.dek');
+  expect(res.ok ? null : res.error.code).not.toBe('KeyMissing');
+  expect(res.ok ? null : res.error.code).toBe('DeviceLocked');
+  expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test('SG-STORE-003 an invalidated Keystore key maps to KeyInvalidated', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockRejectedValue(new Error('KeyPermanentlyInvalidatedException'));
+  const res = await createSecureStoreKeyVault().get('db.dek');
+  expect(res.ok ? null : res.error.code).toBe('KeyInvalidated');
+});
+
+test('SG-STORE-027 the dev drill vault uses its own slots and never the real DEK slot', async () => {
+  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+  await createSecureStoreKeyVault({ prefix: 'sg.drill.' }).getOrCreate('db.dek');
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+    'sg.drill.db.dek',
+    expect.any(String),
+    expect.anything(),
+  );
+});
