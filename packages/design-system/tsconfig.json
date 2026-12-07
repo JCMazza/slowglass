@@ -1,4 +1,14 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts"]
+  // React Native package (SPEC-029): Expo's base first, then the repo's strictest flags (the later entry wins),
+  // mirroring apps/mobile. Tests run in Jest (jest-expo + RNTL).
+  "extends": ["expo/tsconfig.base", "../../tsconfig.base.json"],
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["es2023"],
+    "module": "preserve",
+    "customConditions": ["react-native"],
+    "allowImportingTsExtensions": true,
+    "types": ["jest", "node"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }
