@@ -114,9 +114,14 @@ function pose(st: RigState): void {
   t[B.neck0 * TRS] = r[B.neck0 * TRS]! + (neck - NECK_DEFAULT) * 44;
   t[B.neck2 * TRS + 2] = r[B.neck2 * TRS + 2]! + gy * 0.05;
   t[B.head * TRS + 2] = r[B.head * TRS + 2]! + gy * 0.1;
-  // Pupils lead; the head follows (eyes lead, art bible §3).
-  t[B.eye * TRS] = r[B.eye * TRS]! + gx * (EYE.radius - EYE.pupil);
-  t[B.eye * TRS + 1] = r[B.eye * TRS + 1]! + gy * (EYE.radius - EYE.pupil) * 0.6;
+  // Pupils lead; the head follows (eyes lead, art bible §3). The offset is clamped to a unit disc so a
+  // diagonal gaze (gx and gy both at ±1) still keeps the whole pupil inside the eye white (SPEC-021 P2).
+  const ox = gx;
+  const oy = gy * 0.6;
+  const reach = Math.sqrt(ox * ox + oy * oy);
+  const k = reach > 1 ? (EYE.radius - EYE.pupil) / reach : EYE.radius - EYE.pupil;
+  t[B.eye * TRS] = r[B.eye * TRS]! + ox * k;
+  t[B.eye * TRS + 1] = r[B.eye * TRS + 1]! + oy * k;
   const shut = Math.max(st.lid, st.inputs[IN.blink]!);
   const restLid = r[B.lidUpper * TRS + 4]!;
   t[B.lidUpper * TRS + 4] = restLid + (1 - restLid) * shut;

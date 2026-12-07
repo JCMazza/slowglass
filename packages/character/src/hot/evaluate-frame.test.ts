@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { fc, test } from '@fast-check/vitest';
-import { B } from '../rig/spike-rig';
+import { B, EYE } from '../rig/spike-rig';
 import { AFF, allFinite } from './compose-pose';
 import {
   createRigState,
@@ -42,6 +42,28 @@ test.prop([inputsArb, fc.integer()], { seed: 11 })(
     expect(st.nonFinite).toBe(false);
   },
 );
+
+test.prop([fc.tuple(anyNumber, anyNumber), fc.integer()], { seed: 13 })(
+  'SPEC-021/P2 a held gaze in any direction, diagonals included, keeps the whole pupil inside the eye',
+  ([gx, gy], seed) => {
+    const st = createRigState(seed);
+    // Two seconds is several gaze settle times, so the springs reach the target.
+    run(st, [gx, gy, NECK_DEFAULT, 0, 1], 2);
+    const dx = st.trs[B.eye * 5]! - st.rest[B.eye * 5]!;
+    const dy = st.trs[B.eye * 5 + 1]! - st.rest[B.eye * 5 + 1]!;
+    expect(Math.hypot(dx, dy)).toBeLessThanOrEqual(EYE.radius - EYE.pupil + 1e-9);
+  },
+);
+
+test('SPEC-021/P2 looking to a corner (gaze 1, 1) stops the pupil at the edge of the eye white', () => {
+  const st = createRigState(5);
+  run(st, [1, 1, NECK_DEFAULT, 0, 1], 2);
+  const dx = st.trs[B.eye * 5]! - st.rest[B.eye * 5]!;
+  const dy = st.trs[B.eye * 5 + 1]! - st.rest[B.eye * 5 + 1]!;
+  expect(Math.hypot(dx, dy)).toBeCloseTo(EYE.radius - EYE.pupil, 3);
+  expect(dx).toBeGreaterThan(0);
+  expect(dy).toBeGreaterThan(0);
+});
 
 test.prop(
   [
