@@ -86,11 +86,12 @@ Criteria for "go":
 
 | Check | Where | Result |
 |---|---|---|
-| Kotlin module compiles and autolinks (`expo-modules-autolinking` finds `key-escrow`) | Android dev build, `slowglass_api35` | see W2-S1 PR |
-| E2E availability on the emulator | `runEscrowDrill` | see W2-S1 PR |
-| Local round trip and delete in the `drill` slot | `runEscrowDrill` | see W2-S1 PR |
-| Port refuses without E2E | `runEscrowDrill` and unit tests | see W2-S1 PR |
+| Kotlin module compiles and autolinks (`expo-modules-autolinking` finds `key-escrow`) | Android dev build (`:key-escrow:compileDebugKotlin`, assembleDebug x86_64, 2026-12-07) | **PASS** |
+| E2E availability on the emulator | `runEscrowDrill` on `slowglass_api35` (API 35 Google Play, read-only, no account or screen lock) | **PASS**: answers `false`, as expected without a screen lock |
+| Local round trip and delete in the `drill` slot | `runEscrowDrill` | **PASS** (stored, read back equal, deleted, then `null`) |
+| Port refuses without E2E | `runEscrowDrill` and unit tests | **PASS** (`NotSupported`, no native store) |
 | Swift compiles; iCloud Keychain sync between two devices | iOS | **UNVERIFIED** (no Mac) |
+| Cloud round trip with E2E on (screen lock + Google account) | Play device | **NOT RUN** (the read-only AVD has no account; signing in is the founder's call) |
 
 Recommendation logic:
 

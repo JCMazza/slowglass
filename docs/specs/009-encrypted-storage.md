@@ -160,7 +160,10 @@ Data structures:
   - Move `DbFiles` into core ports.
   - Wire `files: createDbFiles(systemClock)` in the composition root. Without it, bootstrap uses the SG-STORE-019 fallback, which cannot detect a reinstall.
   - Add a dev-gallery button for `runStorageDrill` (SG-STORE-027).
-- Real-SQLCipher evidence for these paths comes from the on-device drill, not CI (no Node SQLCipher build without a frozen-config change). Results are in the W2-S1 PR.
+- Real-SQLCipher evidence comes from the on-device drill, not CI. A Node SQLCipher build would need a frozen-config change.
+  - Drill: `runStorageDrill` on `slowglass_api35`, debug build, 2026-12-07.
+  - All 10 steps PASS: first run (v5, +5); warm start (+0); FTS `secure-delete` on; OTA rollback (a v3 journal opens v5 as newer); too new (refused, 100→5); bad key (`WrongKeyOrCorrupt`); key missing (`KeyMissing`, no key created); start fresh (old file set aside, new DB); reinstall (reported as reinstall); malformed key (`KeyInvalidated`).
+  - Afterwards the drill files were gone and `slowglass.db` was untouched.
 - Spike 8 (Android backup folder empty before consent, `bmgr backupnow`) has not run.
 - Android OpenSSL residual risk: founder acceptance pending (ADR-0009).
 - Migrations need human review before merge (reviewers).
