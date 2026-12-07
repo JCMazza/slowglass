@@ -85,13 +85,15 @@ function withUserBlock(req: ModelRequest, chat: readonly ChatMessage[]): readonl
     .filter((s) => s.stability === 'session')
     .map((s) => s.text)
     .join('\n\n');
-  const first = chat[0];
-  if (head === '' || first?.role !== 'user' || !('content' in first)) return chat;
+  // The first USER message, which is not always chat[0]: a history can open with a letter from Hollis.
+  const at = chat.findIndex((m) => m.role === 'user');
+  const first = chat[at];
+  if (head === '' || first?.role !== 'user') return chat;
   const content: string | readonly ContentPart[] =
     typeof first.content === 'string'
       ? `${head}\n\n${first.content}`
       : [{ type: 'text', text: head }, ...first.content];
-  return [{ role: 'user', content }, ...chat.slice(1)];
+  return [...chat.slice(0, at), { role: 'user', content }, ...chat.slice(at + 1)];
 }
 
 /** @complexity time O(request) space O(request) */
