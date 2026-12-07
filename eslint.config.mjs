@@ -74,6 +74,7 @@ export default defineConfig([
     'apps/mobile/.expo/**',
     '**/dist/**',
     'docs/**',
+    '.claude/**', // session worktrees (.claude/worktrees) and Claude Code skills/rules are not app code
     `${FIXTURE}**`, // linted on purpose by scripts/check-lint-fixtures.ts
   ]),
   js.configs.recommended,
@@ -87,7 +88,23 @@ export default defineConfig([
     files: ['**/*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
-      globals: { process: 'readonly', module: 'writable', require: 'readonly', URL: 'readonly' },
+      // Node script globals (tooling, design and content scripts run under Node 24).
+      globals: {
+        process: 'readonly',
+        module: 'writable',
+        require: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        TextEncoder: 'readonly',
+        TextDecoder: 'readonly',
+        structuredClone: 'readonly',
+        performance: 'readonly',
+        fetch: 'readonly',
+      },
     },
   },
 
