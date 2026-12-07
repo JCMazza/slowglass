@@ -1,0 +1,23 @@
+// Local Expo module `key-escrow` (W2). Native dependency (human review): Google Block Store,
+// com.google.android.gms:play-services-auth-blockstore 16.4.0 (Android SDK License / Google APIs Terms; Maven
+// metadata checked 2026-12-07: 16.4.0 is the latest release).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.jcmazza.slowglass'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.keyescrow"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  implementation 'com.google.android.gms:play-services-auth-blockstore:16.4.0'
+  implementation 'com.google.android.gms:play-services-base:18.5.0'
+}
