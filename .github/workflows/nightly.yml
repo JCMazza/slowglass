@@ -1,0 +1,81 @@
+# Nightly eval harness in fixture mode (W6-owned, SPEC-029 §3.1). Free: the relay runs locally under
+# `wrangler dev` with LLM_MODE=fixture, so no model is called and nothing is deployed. The harness's cost
+# guard refuses paid modes, paid model keys and non-loopback URLs; --allow-paid is never passed here.
+# Same conventions as ci.yml: actions pinned to full SHAs, least-privilege permissions, no persisted
+# credentials, telemetry off.
+name: nightly
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'evals/**'
+      - 'relay/src/**'
+      - '.github/workflows/nightly.yml'
+
+permissions: {}
+
+concurrency:
+  group: nightly-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  DO_NOT_TRACK: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  WRANGLER_SEND_METRICS: 'false'
+  RELAY_URL: http://127.0.0.1:8791
+
+jobs:
+  evals-fixture:
+    name: eval harness (fixture relay, gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck the harness
+        run: pnpm exec tsc -p evals/tsconfig.json --noEmit
+      - name: Harness tests
+        run: pnpm exec tsx --test "evals/src/**/*.test.ts"
+      - name: Validate cases and lexicon self-test
+        run: pnpm exec tsx evals/src/cli.ts validate
+      - name: Start the relay in fixture mode (local workerd, no model calls)
+        run: |
+          set -euo pipefail
+          nohup pnpm --filter @slowglass/relay exec wrangler dev --var LLM_MODE:fixture --port 8791 --ip 127.0.0.1 > "$RUNNER_TEMP/relay.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/relay.pid"
+          for _ in $(seq 1 90); do
+            if grep -q 'Ready on' "$RUNNER_TEMP/relay.log"; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/relay.log"
+          exit 1
+      - name: Run the eval cases against the fixture relay
+        run: pnpm exec tsx evals/src/cli.ts run --mode fixture --relay "$RELAY_URL"
+      - name: Gate against evals/thresholds.yaml
+        run: pnpm exec tsx evals/src/cli.ts gate
+      - name: Stop the relay
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/relay.pid" ]; then kill "$(cat "$RUNNER_TEMP/relay.pid")" || true; fi
+      - name: Upload results, report and proposed eval-lock entry
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evals-fixture-${{ github.run_id }}
+          path: evals/out/
+          retention-days: 14
+          if-no-files-found: warn
