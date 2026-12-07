@@ -1,6 +1,7 @@
 /**
  * App shell: crisis line outside every boundary (STANDARDS §7.4), route fallback, dev gallery readout.
  */
+import './design-system-mocks';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { err } from '@slowglass/core';
 import Gallery from '../app/(dev)/gallery';

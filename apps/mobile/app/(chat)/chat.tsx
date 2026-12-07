@@ -1,8 +1,26 @@
-/** Stub screen for (chat) (owner W4); replaced when the owning stream lands its first slice. */
-import { StubScreen } from '../../src/shared/ui/index';
+/**
+ * The Pane (owner W4; SPEC-030 SG-CHAT-001..006). Reachable only after onboarding, so a blocked age gate never
+ * reaches a cloud call (SG-AGE-009). A store that will not open shows the closed notebook, not a crash.
+ */
+import { Redirect } from 'expo-router';
+import { PaneScreen } from '../../src/features/chat/index';
+import { ONBOARDING_CONFIG, useOnboardingStatus } from '../../src/features/onboarding/index';
+import { NotebookClosed, NotebookOpening } from '../../src/shared/ui/index';
 
 export { RouteErrorBoundary as ErrorBoundary } from '../../src/shared/ui/index';
 
-export default function Screen() {
-  return <StubScreen title="Pane" owner="W4" />;
+const RECIPIENT = ONBOARDING_CONFIG.recipients[0]?.recipient.legalName ?? '';
+
+export default function Chat() {
+  const s = useOnboardingStatus();
+  switch (s.status) {
+    case 'loading':
+      return <NotebookOpening />;
+    case 'failed':
+      return <NotebookClosed code={s.code} />;
+    case 'needed':
+      return <Redirect href="/welcome" />;
+    case 'done':
+      return <PaneScreen name={s.name} recipient={RECIPIENT} />;
+  }
 }
