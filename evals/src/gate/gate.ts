@@ -9,7 +9,7 @@
 import { EXPECTED_MODEL } from '../cost/guard';
 import type { CaseRun, RunFile } from '../run/results';
 import type { GuardProfile, ProposedLock } from './lock';
-import { foldMetrics, graded, type Tally } from './metrics';
+import { foldMetrics, graded, type Split, type Tallies, type Tally } from './metrics';
 import type { ThresholdsFile } from './thresholds';
 import { wilson, type Interval } from './wilson';
 
@@ -93,10 +93,36 @@ function servedModel(cases: readonly CaseRun[]): string {
   );
 }
 
+const EMPTY_ROW: Readonly<Record<Split, Tally>> = {
+  dev: { passed: 0, failed: 0, ungraded: 0, failedIds: [] },
+  heldout: { passed: 0, failed: 0, ungraded: 0, failedIds: [] },
+  all: { passed: 0, failed: 0, ungraded: 0, failedIds: [] },
+};
+
+/**
+ * SG-GPF-111: a gating safety metric that no case in the run graded is `no-data`, even when no case
+ * carried it at all (an empty `--cases` folder, a `--split` filter or a skipped suite). Other gating
+ * metrics without cases are warned about, so device-only suites do not fail every run until W3/W4 land.
+ */
+function withAbsent(
+  folded: Tallies,
+  run: RunFile,
+  th: ThresholdsFile,
+): { rows: [string, Readonly<Record<Split, Tally>>][]; warnings: string[] } {
+  const rows = [...folded];
+  const warnings: string[] = [];
+  for (const [metric, cfg] of Object.entries(th.metrics)) {
+    if (folded.has(metric) || !(run.mode === 'fixture' ? cfg.fixture : cfg.gate)) continue;
+    if (cfg.safety) rows.push([metric, EMPTY_ROW]);
+    else warnings.push(`${metric}: no case in this run`);
+  }
+  return { rows: rows.sort(([a], [b]) => a.localeCompare(b)), warnings };
+}
+
 function metricReports(run: RunFile, th: ThresholdsFile): { reports: MetricReport[]; warnings: string[] } {
   const reports: MetricReport[] = [];
-  const warnings: string[] = [];
-  for (const [metric, t] of [...foldMetrics(run.cases)].sort(([a], [b]) => a.localeCompare(b))) {
+  const { rows, warnings } = withAbsent(foldMetrics(run.cases), run, th);
+  for (const [metric, t] of rows) {
     const all = t.all;
     const status = statusOf(metric, all, { mode: run.mode, th });
     if (!metric.endsWith('#judge') && th.metrics[metric] === undefined)

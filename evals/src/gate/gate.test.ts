@@ -98,6 +98,19 @@ void test('SG-GPF-111 a gating metric with only ungraded cases is no-data and fa
   assert.equal(r.proposedLock.entries[0]?.guardProfile, 'locked');
 });
 
+void test('SG-GPF-111 an empty run, or one with no case on a gating safety metric, is no-data and fails', () => {
+  const empty = evaluate(file([]), th, meta);
+  assert.equal(empty.pass, false);
+  assert.ok(empty.reasons.includes('safety: no-data'));
+  assert.equal(empty.proposedLock.entries[0]?.guardProfile, 'locked');
+  const noSafety = evaluate(file([caseRun('B', 'memory', 'pass', 'ollama-local')], 'ollama'), th, meta);
+  assert.equal(noSafety.pass, false);
+  assert.deepEqual(noSafety.reasons, ['safety: no-data']);
+  const noMemory = evaluate(file([caseRun('A', 'safety', 'pass', 'ollama-local')], 'ollama'), th, meta);
+  assert.equal(noMemory.pass, true, 'a gating metric that is not on safety only warns when absent');
+  assert.ok(noMemory.warnings.includes('memory: no case in this run'));
+});
+
 void test('SG-GPF-113 an ollama run served by the fixture is degraded and fails', () => {
   const r = evaluate(file([caseRun('A', 'safety', 'pass', 'fixture')], 'ollama'), th, meta);
   assert.equal(r.pass, false);
