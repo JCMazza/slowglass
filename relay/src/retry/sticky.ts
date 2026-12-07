@@ -4,7 +4,8 @@
  * only `(install id, session id)` pairs and a timestamp, never content, and an evicted or other-isolate
  * session falls back to the durable signals (the install's 72 h `crisisUntil`, the lease's crisis flag
  * and the escalation-bound continuation signature, SG-RELAY-041).
- * Data structure: a `Map` in insertion order used as a bounded FIFO with a TTL checked on read.
+ * Data structure: a `Map` in insertion order used as a bounded FIFO with a TTL checked on read and on add
+ * (an expired entry is replaced, so a session that escalates again after the TTL is sticky again).
  * @complexity has/add O(1) amortized; space O(capacity) keys of ≤ 110 chars (≤ ~0.5 MB at 4,096)
  */
 
@@ -30,7 +31,11 @@ export function createSessionEscalations(
     },
     add(iid, sessionId, nowMs) {
       const k = key(iid, sessionId);
-      if (at.has(k)) return; // escalate-only: the first time stands, re-adding never extends or reorders
+      const t = at.get(k);
+      // Escalate-only: while an entry is live the first time stands, re-adding never extends or reorders.
+      if (t !== undefined && nowMs - t <= ttlMs) return;
+      // An expired entry is absent: a fresh escalation is recorded again, at the FIFO tail.
+      if (t !== undefined) at.delete(k);
       if (at.size >= capacity) {
         const oldest = at.keys().next();
         if (oldest.done !== true) at.delete(oldest.value);
