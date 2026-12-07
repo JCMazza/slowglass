@@ -11,7 +11,7 @@ copies the node group by hand. Art direction: `docs/design/art-bible.md` §6. Ri
 | `PAL_Slowglass` (node group) | One colour output per art pigment (24 scute swatches + world pigments), read from `design/palette.json`. |
 | `SG_<pigment>` materials | `SG_Gouache` with the pigment's base, light and shadow. Light and shadow come from the same OKLab rule as `design/scripts/palette.mjs` (constants in `palette.json` → `art`), so Blender and the app never disagree. Each material also writes AOVs `sg_flat` (flat pigment, for `palette_check`) and `sg_band`. |
 | Scene | EEVEE, Standard view transform, Look None, exposure 0, transparent film, 2048² 16-bit RGBA PNG. Orthographic `CAM_34` (3/4, az 35°, el 18°) and `CAM_profile`. `SG_KeyLight` sun parented to `CAM_34`, top left; time of day never relights Hollis. Part collections `SG_Parts/part.<id>` in rig layer order. |
-| Renders | `--render-parts DIR` renders each part collection alone (others hidden, not held out) and writes `parts.json` with bone pivots projected to pixels. `--render-idmap DIR` renders the 13-scute ID map (red = index × 16, flat emission, AA filter off). |
+| Renders | `--render-parts DIR` renders each part collection alone (every other geometry object hidden, not held out; parts in rig layer order) and writes `parts.json` with bone pivots projected to pixels. `--render-idmap DIR` renders the 13-scute ID map as an 8-bit PNG (red = index × 16, flat emission, AA filter and dither off; `sg_scute` must be 1–13). |
 
 ## Run it
 
