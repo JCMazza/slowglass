@@ -1,22 +1,31 @@
 /**
- * Native 3D spike (dev only, ws/o-native-3d-spike): a procedural toon tortoise drawn with three.js through
- * expo-gl, mounted by @react-three/fiber's native Canvas. It breathes, blinks, turns its head toward a tap
- * and shows frame pacing: a live readout, then the average of a 20 s run that starts after a 1 s warm-up.
+ * Live Hollis: a procedural toon tortoise drawn with three.js through expo-gl, mounted by @react-three/fiber's
+ * native Canvas. He breathes, blinks, turns his head slowly toward a tap and gives a small lift when tapped.
  *
- * The numbers are JS-thread frames handed to expo-gl (r3f's loop runs on requestAnimationFrame), so they are
- * the rate the scene is actually redrawn at. Findings: docs/design/review/native-3d-spike.md.
- * Owner: O (spike). Imported directly by the route, never through the ui index, so three loads only there.
+ * `LiveHollis` is the home's canvas. It renders only while `active` (the screen is focused and the app is in
+ * the foreground); otherwise the frame loop is 'never', so a hidden Hollis costs no GPU or JS frames.
+ * `Hollis3D` is the dev route: the same scene full screen with a frame-pacing readout (JS-thread frames handed
+ * to expo-gl, i.e. the rate the scene is actually redrawn at).
+ * Imported directly by routes, never through the ui index, so three loads only where Hollis is shown.
  */
 import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { INK, INK_SOFT } from '../theme';
 import { createAnimator, type Tap } from './animate';
 import { buildLights, buildTortoise } from './model';
 import { RUN_MS, createPacingMeter, type PacingReading } from './motion';
 import { SKY } from './palette';
 
-const FOV_DEG = 38;
+const FOV_DEG = 36;
 /** Half the width the camera must show: the tortoise, its turned head and a margin. */
 const HALF_WIDTH = 2.15;
 const MIN_DISTANCE = 6.5;
@@ -29,8 +38,8 @@ function CameraFit() {
   useEffect(() => {
     const halfFov = (FOV_DEG * Math.PI) / 360;
     const distance = Math.max(MIN_DISTANCE, HALF_WIDTH / (Math.tan(halfFov) * (width / height)));
-    camera.position.set(0, distance * 0.3, distance);
-    camera.lookAt(0, 0.8, 0);
+    camera.position.set(0, distance * 0.28, distance);
+    camera.lookAt(0, 0.95, 0);
     camera.updateProjectionMatrix();
   }, [camera, width, height]);
   return null;
@@ -38,7 +47,7 @@ function CameraFit() {
 
 interface TortoiseProps {
   readonly tap: RefObject<Tap>;
-  readonly onPacing: (reading: PacingReading) => void;
+  readonly onPacing?: ((reading: PacingReading) => void) | undefined;
 }
 
 function Tortoise({ tap, onPacing }: TortoiseProps) {
@@ -54,11 +63,11 @@ function Tortoise({ tap, onPacing }: TortoiseProps) {
     [parts],
   );
   useFrame((_, delta) => {
-    // A resumed app can report one huge delta; cap it so the pose does not jump.
+    // A resumed app or screen can report one huge delta; cap it so the pose does not jump.
     const dt = Math.min(delta, 0.1);
     clock.current += dt;
     animate(clock.current, dt, tap.current);
-    if (meter.tick(delta * 1000, clock.current * 1000)) onPacing(meter.read());
+    if (onPacing !== undefined && meter.tick(delta * 1000, clock.current * 1000)) onPacing(meter.read());
   });
   return (
     <>
@@ -68,16 +77,21 @@ function Tortoise({ tap, onPacing }: TortoiseProps) {
   );
 }
 
-function runLine(p: PacingReading): string {
-  const numbers = `avg ${p.averageFps.toFixed(1)} fps · ${String(p.frames)} frames · worst ${p.worstMs.toFixed(0)} ms · janky ${String(p.janky)}`;
-  if (p.complete) return `${String(RUN_MS / 1000)} s run done · ${numbers}`;
-  return `${String(RUN_MS / 1000)} s run ${(p.elapsedMs / 1000).toFixed(0)} s · ${numbers}`;
+export interface LiveHollisProps {
+  /** Render frames only while true (screen focused, app in the foreground). */
+  readonly active: boolean;
+  /** Screen-reader name for the canvas; the caller's copy. */
+  readonly label: string;
+  readonly hint?: string;
+  readonly onPacing?: (reading: PacingReading) => void;
+  readonly onTap?: () => void;
+  readonly style?: StyleProp<ViewStyle>;
+  readonly testID?: string;
 }
 
-export function Hollis3D() {
+export function LiveHollis({ active, label, hint, onPacing, onTap, style, testID }: LiveHollisProps) {
   const tap = useRef<Tap>({ x: 0, y: 0, seq: 0 });
   const size = useRef({ width: 1, height: 1 });
-  const [pacing, setPacing] = useState<PacingReading | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
     size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
   };
@@ -88,16 +102,44 @@ export function Hollis3D() {
       y: 1 - (locationY / size.current.height) * 2,
       seq: tap.current.seq + 1,
     };
+    onTap?.();
   };
   return (
+    <View
+      accessible
+      accessibilityLabel={label}
+      accessibilityRole="image"
+      {...(hint === undefined ? {} : { accessibilityHint: hint })}
+      onLayout={onLayout}
+      onTouchStart={onTouchStart}
+      style={[styles.stage, style]}
+      testID={testID}
+    >
+      <Canvas
+        camera={{ fov: FOV_DEG, near: 0.1, far: 80 }}
+        frameloop={active ? 'always' : 'never'}
+        gl={{ antialias: true }}
+      >
+        <color attach="background" args={[SKY]} />
+        <CameraFit />
+        <Tortoise onPacing={onPacing} tap={tap} />
+      </Canvas>
+    </View>
+  );
+}
+
+function runLine(p: PacingReading): string {
+  const numbers = `avg ${p.averageFps.toFixed(1)} fps · ${String(p.frames)} frames · worst ${p.worstMs.toFixed(0)} ms · janky ${String(p.janky)}`;
+  if (p.complete) return `${String(RUN_MS / 1000)} s run done · ${numbers}`;
+  return `${String(RUN_MS / 1000)} s run ${(p.elapsedMs / 1000).toFixed(0)} s · ${numbers}`;
+}
+
+/** Dev only: Hollis full screen with the frame-pacing readout. Developer text, not user copy. */
+export function Hollis3D() {
+  const [pacing, setPacing] = useState<PacingReading | null>(null);
+  return (
     <View style={styles.root} testID="hollis-3d">
-      <View onLayout={onLayout} onTouchStart={onTouchStart} style={styles.stage}>
-        <Canvas camera={{ fov: FOV_DEG, near: 0.1, far: 80 }} gl={{ antialias: true }}>
-          <color attach="background" args={[SKY]} />
-          <CameraFit />
-          <Tortoise onPacing={setPacing} tap={tap} />
-        </Canvas>
-      </View>
+      <LiveHollis active label="Hollis" onPacing={setPacing} />
       <View pointerEvents="none" style={styles.readout}>
         <Text style={styles.fps} testID="hollis-3d-fps">
           {pacing === null ? '… fps' : `${pacing.liveFps.toFixed(1)} fps`}

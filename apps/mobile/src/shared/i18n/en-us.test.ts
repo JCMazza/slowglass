@@ -6,7 +6,7 @@ import { ERROR_COPY_KEYS } from '@slowglass/core';
 import { EN_US } from './en-us';
 import { isCopyKey, t } from './t';
 
-const LINTED = /^(errors|status|lines|paywall)\./;
+const LINTED = /^(errors|status|lines|paywall|home)\./;
 const TECHNICAL = [
   'error',
   'failed',

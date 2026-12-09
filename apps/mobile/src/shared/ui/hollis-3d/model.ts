@@ -1,9 +1,11 @@
 /**
- * Procedural toon tortoise for the 3D spike (dev only). Built once from three.js primitives: no asset files,
- * no textures apart from a 4-texel toon ramp. The tortoise faces +z; `parts` exposes the nodes the idle
- * animation moves. About 20 meshes and 6,000 triangles; the 13 scutes are one draw call (see shell.ts).
+ * Procedural toon Hollis for the live home (and the dev 3D route). Built once from three.js primitives: no
+ * asset files, no textures apart from a 4-texel toon ramp. The tortoise faces +z; `parts` exposes the nodes
+ * the idle animation moves. About 30 meshes and 7,000 triangles; the 13 scutes are one draw call (see
+ * shell.ts) and the glasshouse glazing behind him is unlit, so the scene stays light on a mid-range GPU.
  */
 import {
+  BoxGeometry,
   type BufferGeometry,
   CapsuleGeometry,
   CircleGeometry,
@@ -26,7 +28,10 @@ import * as C from './palette';
 import { DOME, buildScuteGeometry } from './shell';
 
 export interface TortoiseParts {
+  /** The whole scene: glasshouse, lawn and the figure. Never transformed. */
   readonly root: Group;
+  /** Hollis and his shadow: the animator sets its yaw so he stands three-quarters on. */
+  readonly figure: Group;
   /** Shell, belly, head, legs and tail: scaled by breathing. */
   readonly body: Group;
   /** Rotates at the base of the neck: yaw on y, pitch on x. */
@@ -166,22 +171,61 @@ function buildLegs(kit: Kit): Group[] {
   });
 }
 
-function buildStage(kit: Kit): { readonly ground: Mesh; readonly shadow: Mesh } {
-  const ground = kit.part(new CircleGeometry(3.4, 48), kit.flat(C.GROUND), [0, 0, 0]);
-  ground.rotation.x = -Math.PI / 2;
-  const shadow = kit.part(new CircleGeometry(1, 32), kit.flat(C.SHADOW, 0.16), [0, 0.01, 0]);
+function buildStage(kit: Kit): { readonly ground: Group; readonly shadow: Mesh } {
+  const ground = new Group();
+  const edge = kit.part(new CircleGeometry(3.55, 48), kit.flat(C.GROUND_EDGE), [0, -0.005, 0]);
+  edge.rotation.x = -Math.PI / 2;
+  const lawn = kit.part(new CircleGeometry(3.4, 48), kit.flat(C.GROUND), [0, 0, 0]);
+  lawn.rotation.x = -Math.PI / 2;
+  ground.add(edge, lawn);
+  const shadow = kit.part(new CircleGeometry(1, 32), kit.flat(C.SHADOW, 0.14), [0, 0.01, 0]);
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(1.35, 1.7, 1);
   return { ground, shadow };
 }
 
+const GLASS_Z = -3.4;
+const GLASS_SPAN = 6.5;
+const BAY = 1.3;
+const BAR = 0.07;
+
+/**
+ * The glasshouse behind him: a round-headed window of thin glazing bars, unlit and flat, so it costs one cheap
+ * material and reads as glass without any transparency.
+ */
+function buildGlasshouse(kit: Kit): Group {
+  const glass = new Group();
+  const bar = kit.flat(C.GLAZING);
+  const sill = kit.flat(C.GLAZING_SHADE);
+  const arch = 2.6;
+  const springing = 2.3;
+  for (let x = -GLASS_SPAN; x <= GLASS_SPAN + 1e-6; x += BAY) {
+    const inArch = Math.abs(x) < arch;
+    const top = inArch ? springing + Math.sqrt(arch * arch - x * x) : springing;
+    const height = top + 0.4;
+    glass.add(kit.part(new BoxGeometry(BAR, height, BAR), bar, [x, height / 2 - 0.4, GLASS_Z]));
+  }
+  [0.85, springing].forEach((y) => {
+    glass.add(kit.part(new BoxGeometry(GLASS_SPAN * 2, BAR, BAR), bar, [0, y, GLASS_Z]));
+  });
+  const head = kit.part(new TorusGeometry(arch, BAR * 0.9, 6, 40, Math.PI), bar, [0, springing, GLASS_Z]);
+  const inner = kit.part(new TorusGeometry(arch * 0.62, BAR * 0.7, 6, 32, Math.PI), bar, [
+    0,
+    springing,
+    GLASS_Z,
+  ]);
+  glass.add(head, inner);
+  glass.add(kit.part(new BoxGeometry(GLASS_SPAN * 2 + 1, 0.4, 0.3), sill, [0, -0.2, GLASS_Z - 0.1]));
+  return glass;
+}
+
 /** Soft key, sky/ground fill and a warm rim light. No shadow maps: the ground shadow is a blob. */
 export function buildLights(): Group {
   const lights = new Group();
-  const fill = new HemisphereLight('#FFF6E0', '#B8D8FF', 1.5);
-  const key = new DirectionalLight('#FFFFFF', 2.4);
+  const fill = new HemisphereLight('#FFF3CF', '#BDEBD0', 1.6);
+  const key = new DirectionalLight('#FFFDF5', 2.3);
   key.position.set(2.5, 5, 4);
-  const rim = new DirectionalLight('#FFB4C8', 0.9);
+  const rim = new DirectionalLight('#FFBE2E', 0.8);
   rim.position.set(-3, 2.5, -4);
   lights.add(fill, key, rim);
   return lights;
@@ -198,6 +242,8 @@ export function buildTortoise(): TortoiseParts {
   tail.rotation.x = -Math.PI / 2 - 0.35;
   body.add(buildShell(kit), head.headPivot, ...legs, tail);
   const stage = buildStage(kit);
-  root.add(stage.ground, stage.shadow, body);
-  return { root, body, ...head, legs, tail, shadow: stage.shadow, dispose: kit.dispose };
+  const figure = new Group();
+  figure.add(stage.shadow, body);
+  root.add(buildGlasshouse(kit), stage.ground, figure);
+  return { root, figure, body, ...head, legs, tail, shadow: stage.shadow, dispose: kit.dispose };
 }
