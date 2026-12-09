@@ -11,6 +11,7 @@ import { expectNamedTargets } from '../../../../__tests__/a11y';
 import { openTestDb } from '../../../../__tests__/test-db';
 import { testDeps, withDeps } from '../../../../__tests__/test-deps';
 import type { AgeSignal, AgeSignalResult } from '../../../shared/lib/index';
+import { t } from '../../../shared/i18n/index';
 import { ONBOARDING_CONFIG } from '../model/onboarding-config';
 import { cleanName } from './naming-screen';
 import { OnboardingFlow } from './onboarding-flow';
@@ -33,6 +34,28 @@ function signal(...results: AgeSignalResult[]): AgeSignal & { calls: number } {
 async function rows(sql: SqlDriver, query: string): Promise<readonly Readonly<Record<string, unknown>>[]> {
   const r = await sql.all(query);
   return r.ok ? r.value : [];
+}
+
+/** One answer label per question, in order (all lean to the heron, letters "Short and plain"). */
+const HERON = [
+  'Up early, looking about',
+  'Out walking somewhere',
+  'Go outside',
+  'Bright and cold',
+  'Room to roam',
+  'Short and plain',
+] as const;
+
+async function answerAll(user: ReturnType<typeof userEvent.setup>, labels: readonly string[]) {
+  for (const label of labels) await user.press(await screen.findByRole('button', { name: label }));
+}
+
+async function toReading(user: ReturnType<typeof userEvent.setup>) {
+  await user.press(await screen.findByRole('button', { name: 'Come in' }));
+  await user.press(await screen.findByRole('button', { name: 'I understand' }));
+  await user.press(await screen.findByRole('button', { name: 'Keep everything on this phone' }));
+  await user.press(await screen.findByRole('button', { name: "That's his name" }));
+  await screen.findByTestId('onboarding-reading-morning');
 }
 
 async function setup(age: AgeSignal = signal({ kind: 'none', reason: 'unsupported' })) {
@@ -87,10 +110,16 @@ test('SG-ONBOARD-001 SG-ONBOARD-004 SG-ONBOARD-005 SG-ONBOARD-009 SG-AID-004: an
   await user.clear(screen.getByTestId('naming-field'));
   await user.type(screen.getByTestId('naming-field'), '  Wren  ');
   await user.press(screen.getByRole('button', { name: "That's his name" }));
-  await screen.findByTestId('onboarding-sitting');
-  expect(screen.getByText(/Wren's portrait sitting/)).toBeOnTheScreen();
+  await screen.findByTestId('onboarding-reading-morning');
+  expect(screen.getByText(/Wren would like to know you a little/)).toBeOnTheScreen();
+  await answerAll(user, HERON);
+  await screen.findByTestId('reading-card-heron');
   expectNamedTargets();
-  await user.press(screen.getByRole('button', { name: 'Go to the Pane' }));
+  await user.press(screen.getByRole('button', { name: 'Meet Wren' }));
+  await screen.findByTestId('onboarding-meet');
+  expect(screen.getByLabelText('Wren the tortoise, waving hello')).toBeOnTheScreen();
+  expectNamedTargets();
+  await user.press(screen.getByRole('button', { name: 'Carry on' }));
   await waitFor(() => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
@@ -189,7 +218,7 @@ test('SG-ONBOARD-005: an empty name keeps Hollis', async () => {
   await user.press(await screen.findByRole('button', { name: 'I understand' }));
   await user.press(await screen.findByRole('button', { name: 'Keep everything on this phone' }));
   await user.press(await screen.findByRole('button', { name: "That's his name" }));
-  await screen.findByTestId('onboarding-sitting');
+  await screen.findByTestId('onboarding-reading-morning');
   expect(await rows(db.sql, "SELECT value_json AS v FROM setting WHERE key = 'hollis.name'")).toEqual([
     { v: '{"name":"Hollis"}' },
   ]);
@@ -252,4 +281,86 @@ test('SG-ONBOARD-010 SG-AGE-009: a step row past the age question with no gate r
   await waitFor(() => {
     expect(screen.getByTestId('status')).toHaveTextContent('needed');
   });
+});
+
+test('SG-ONBOARD-012 SG-ONBOARD-013 A2: each answer is stored at once; a restart opens the first unanswered question', async () => {
+  const { db, user, view } = await setup(signal({ kind: 'adult' }));
+  await toReading(user);
+  expectNamedTargets();
+  expect(screen.getByRole('progressbar', { name: 'Your shell, filling in as you answer' })).toBeOnTheScreen();
+  await answerAll(user, HERON.slice(0, 3));
+  await screen.findByTestId('onboarding-reading-weather');
+  expect(await rows(db.sql, "SELECT value_json AS v FROM setting WHERE key = 'reading'")).toEqual([
+    { v: '{"answers":{"morning":"early","afternoon":"walk","sideways":"outside"}}' },
+  ]);
+  // No numerals on screen: progress is the shell only.
+  expect(screen.queryByText(/[0-9]/)).toBeNull();
+  await view.unmount();
+  await render(<OnboardingFlow onDone={jest.fn()} />, {
+    wrapper: withDeps(testDeps({ sql: db.sql, clock: createFakeClock(DEC_7_2026) })),
+  });
+  expect(await screen.findByTestId('onboarding-reading-weather')).toBeOnTheScreen();
+  // Back shows the earlier question with the stored pick marked.
+  await user.press(screen.getByRole('button', { name: 'Back' }));
+  await screen.findByTestId('onboarding-reading-sideways');
+  expect(screen.getByRole('button', { name: 'Go outside' })).toBeSelected();
+});
+
+test('SG-ONBOARD-014 SG-ONBOARD-016 A1 A3: the card reads from the answers, then Meet hands over', async () => {
+  const { db, onDone, user } = await setup(signal({ kind: 'adult' }));
+  await toReading(user);
+  await answerAll(user, [
+    'Slow to warm up',
+    'Under a blanket with a book',
+    'Talk it through with someone',
+    'Fog',
+    'Company',
+    'Long, with detail',
+  ]);
+  await screen.findByTestId('reading-card-lamp');
+  expect(screen.getByText('A lamp-lighter')).toBeOnTheScreen();
+  // Every line about the person restates something they picked.
+  expect(screen.getByTestId('card-note-morning')).toHaveTextContent('Slow to warm up in the mornings.');
+  expect(screen.getByTestId('card-note-afternoon')).toHaveTextContent(
+    'A free afternoon finds you under a blanket, reading.',
+  );
+  expect(screen.getByTestId('card-also')).toHaveTextContent('With a bit of kettle-on in you.');
+  expect(screen.getByTestId('card-letters')).toHaveTextContent('Letters: long, with detail.');
+  expect(screen.getByText(/Kept on this phone/)).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Meet Hollis' }));
+  await screen.findByTestId('onboarding-meet');
+  expect(screen.getByLabelText('Hollis is an AI')).toBeOnTheScreen();
+  await user.press(screen.getByRole('button', { name: 'Carry on' }));
+  await waitFor(() => {
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+  expect(await rows(db.sql, "SELECT value_json AS v FROM setting WHERE key = 'onboarding'")).toEqual([
+    { v: '{"step":"done"}' },
+  ]);
+});
+
+test('SG-ONBOARD-012: a saved card step without a full reading reopens the reading; a legacy Sitting step does too', async () => {
+  const { db, user, view } = await setup(signal({ kind: 'adult' }));
+  await toReading(user);
+  await view.unmount();
+  for (const step of ['card', 'sitting']) {
+    await db.sql.run("UPDATE setting SET value_json = ? WHERE key = 'onboarding'", [
+      JSON.stringify({ step }),
+    ]);
+    const again = await render(<OnboardingFlow onDone={jest.fn()} />, {
+      wrapper: withDeps(testDeps({ sql: db.sql, clock: createFakeClock(DEC_7_2026) })),
+    });
+    expect(await screen.findByTestId('onboarding-reading-morning')).toBeOnTheScreen();
+    await again.unmount();
+  }
+});
+
+test('SG-ERR-025 SG-ONBOARD-012: a failed answer write keeps the person on the question with their pick marked', async () => {
+  const { db, user } = await setup(signal({ kind: 'adult' }));
+  await toReading(user);
+  await db.sql.run('DROP TABLE setting');
+  await user.press(screen.getByRole('button', { name: 'Slow to warm up' }));
+  expect(await screen.findByText(t('errors.UNK-03.body'))).toBeOnTheScreen();
+  expect(screen.getByTestId('onboarding-reading-morning')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Slow to warm up' })).toBeSelected();
 });

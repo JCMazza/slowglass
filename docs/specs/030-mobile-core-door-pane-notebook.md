@@ -37,7 +37,7 @@ The app has stub screens. A first-time user must meet the price before any emoti
 
 ## 3. Requirements (EARS)
 
-- SG-ONBOARD-001 (ubiquitous) The app shall present onboarding in the order Door, age gate, "Hollis is an AI", thinking-service consent, naming, Sitting, with no health or Life Chapter step while every chapter is off.
+- SG-ONBOARD-001 (ubiquitous) The app shall present onboarding in the order Door, age gate, "Hollis is an AI", thinking-service consent, naming, then the SPEC-031 reading, reading card and Meet Hollis, with no health or Life Chapter step while every chapter is off.
 - SG-ONBOARD-002 (ubiquitous) The Door shall show the Membership monthly and yearly prices from config, and what stays free, on the first screen before any question.
 - SG-ONBOARD-003 (ubiquitous) The Door shall offer exactly one action, with no countdown, discount, trial pressure or pre-selected plan on screen.
 - SG-ONBOARD-004 (event) When an onboarding step completes, the app shall persist the next step in the encrypted DB so that a restart resumes there.
@@ -45,7 +45,7 @@ The app has stub screens. A first-time user must meet the price before any emoti
 - SG-ONBOARD-006 (ubiquitous) The app shall take every user-visible onboarding, Pane, Notebook and crisis string from the i18n catalogue.
 - SG-ONBOARD-007 (event) When the user records a consent decision, the app shall store a notice version equal to the SHA-256 hex of the template version and the canonical JSON of the recipient's disclosure fields.
 - SG-ONBOARD-008 (event) When a blocked user taps "Check my age again", the app shall re-request the OS age signal and lift the block only on a signal of 18 or over.
-- SG-ONBOARD-009 (event) When the Sitting placeholder is finished, the app shall mark onboarding complete and open the Pane.
+- SG-ONBOARD-009 (event) When the last onboarding step is finished, the app shall mark onboarding complete and leave the onboarding route (SPEC-031 SG-ONBOARD-016 names the next route).
 - SG-ONBOARD-010 (event) When onboarding state is loaded, the app shall open the closed screen if the saved age gate is `blocked`, shall open no step past the age question if no age gate is saved, and shall not show the age question or the closed screen again if the saved gate is `adult`, whatever the saved step says.
 - SG-CHAT-001 (ubiquitous) The Pane shall render letters as full-width correspondence with no speech bubbles, under a header with Hollis's name and the AI mark.
 - SG-CHAT-002 (ubiquitous) The chat feature shall request replies only through the `ModelProvider` port.

@@ -97,8 +97,8 @@ test('SG-ONBOARD-006: no copy carries a stray placeholder or an exclamation mark
 });
 
 test('SG-ONBOARD-006: t fills named values and leaves the catalogue untouched', () => {
-  expect(t('sitting.body', { name: 'Wren' })).toContain('Wren');
-  expect(t('sitting.body', { name: 'Wren' })).not.toContain('{name}');
+  expect(t('meet.title', { name: 'Wren' })).toContain('Wren');
+  expect(t('meet.title', { name: 'Wren' })).not.toContain('{name}');
   expect(isCopyKey('door.enter')).toBe(true);
   expect(isCopyKey('door.nope')).toBe(false);
   expect(isCopyKey('toString')).toBe(false);

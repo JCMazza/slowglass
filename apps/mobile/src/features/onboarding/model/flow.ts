@@ -1,6 +1,6 @@
 /**
- * Onboarding state machine (SPEC-030 §6.2, SG-ONBOARD-001). Door → age → "Hollis is an AI" → thinking-service
- * consent → naming → Sitting → done. Under-18 goes to `closed`, which only a fresh adult OS signal leaves
+ * Onboarding state machine (SPEC-030 §6.2, SG-ONBOARD-001; SPEC-031). Door → age → "Hollis is an AI" →
+ * thinking-service consent → naming → reading → reading card → Meet Hollis → done. Under-18 goes to `closed`, which only a fresh adult OS signal leaves
  * (SG-ONBOARD-008). No health or Life Chapter step: every chapter is off by default (A12, SPEC-027).
  * `transition` is exhaustive over this table and returns null for an undeclared edge. @complexity time O(1)
  */
@@ -11,7 +11,9 @@ export const STEPS = [
   'disclosure',
   'thinking',
   'naming',
-  'sitting',
+  'reading',
+  'card',
+  'meet',
   'done',
 ] as const;
 export type Step = (typeof STEPS)[number];
@@ -24,6 +26,8 @@ export type FlowEvent =
   | { readonly type: 'ACK' }
   | { readonly type: 'DECIDED' }
   | { readonly type: 'NAMED' }
+  | { readonly type: 'READ' }
+  | { readonly type: 'MEET' }
   | { readonly type: 'FINISH' };
 
 const EDGES: Readonly<Record<Step, Partial<Record<FlowEvent['type'], Step>>>> = {
@@ -32,8 +36,10 @@ const EDGES: Readonly<Record<Step, Partial<Record<FlowEvent['type'], Step>>>> = 
   closed: { RECHECK_ADULT: 'disclosure' },
   disclosure: { ACK: 'thinking' },
   thinking: { DECIDED: 'naming' },
-  naming: { NAMED: 'sitting' },
-  sitting: { FINISH: 'done' },
+  naming: { NAMED: 'reading' },
+  reading: { READ: 'card' },
+  card: { MEET: 'meet' },
+  meet: { FINISH: 'done' },
   done: {},
 };
 
@@ -43,6 +49,22 @@ export function transition(step: Step, event: FlowEvent): Step | null {
 
 export function isStep(v: unknown): v is Step {
   return STEPS.some((s) => s === v);
+}
+
+/** Steps saved by older builds, mapped to where they now resume ('sitting' became the reading). O(1) */
+const LEGACY: Readonly<Record<string, Step>> = { sitting: 'reading' };
+
+/** A saved step value as a current Step; unknown values start at the Door. O(n) over STEPS */
+export function savedStep(v: unknown): Step {
+  if (isStep(v)) return v;
+  return (typeof v === 'string' ? LEGACY[v] : undefined) ?? 'door';
+}
+
+const NEEDS_ANSWERS: ReadonlySet<Step> = new Set<Step>(['card', 'meet']);
+
+/** The card and Meet need a complete reading; without one, resume at the reading (SPEC-031). O(1) */
+export function withReading(step: Step, complete: boolean): Step {
+  return NEEDS_ANSWERS.has(step) && !complete ? 'reading' : step;
 }
 
 const BEFORE_GATE: ReadonlySet<Step> = new Set<Step>(['door', 'age']);

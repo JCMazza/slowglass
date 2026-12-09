@@ -71,3 +71,8 @@ test('SG-TEL-003 a Defect logs as defect/Defect, never its message', () => {
   expect(JSON.stringify(sink.snapshot())).not.toContain('secret');
   expect(JSON.stringify(sink.snapshot())).not.toContain('Unhandled');
 });
+
+test('screens get the same driver the bootstrap keyed (no sql means every screen shows notebook-closed)', () => {
+  const p = fakes();
+  expect(createContainer(p).sql).toBe(p.driver);
+});

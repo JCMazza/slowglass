@@ -6,9 +6,11 @@
 export {
   Button,
   Divider,
+  EASING,
   Heading,
   Icon,
   ListRow,
+  MOTION,
   Pane,
   RADIUS,
   SPACE,
