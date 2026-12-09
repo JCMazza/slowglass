@@ -6,8 +6,8 @@
 /** Leaf-mint skin with a deeper mint for the feet. */
 export const SKIN = '#8ED6A6';
 export const SKIN_DARK = '#4FB485';
-/** The grout between scutes: pressed cobalt reads as a deep, clean line in toon light. */
-export const SHELL_BASE = '#1E3BA8';
+/** The seams between scutes: deep marigold-brown, like the horn lines of a real shell. */
+export const SHELL_BASE = '#8A5A00';
 export const SHELL_RIM = '#FFBE2E';
 export const PLASTRON = '#FFE3A0';
 export const EYE_WHITE = '#FFFDF5';

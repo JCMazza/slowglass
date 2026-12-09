@@ -222,10 +222,10 @@ function buildGlasshouse(kit: Kit): Group {
 /** Soft key, sky/ground fill and a warm rim light. No shadow maps: the ground shadow is a blob. */
 export function buildLights(): Group {
   const lights = new Group();
-  const fill = new HemisphereLight('#FFF3CF', '#BDEBD0', 1.6);
-  const key = new DirectionalLight('#FFFDF5', 2.3);
+  const fill = new HemisphereLight('#FFF3CF', '#BDEBD0', 1.25);
+  const key = new DirectionalLight('#FFFDF5', 1.9);
   key.position.set(2.5, 5, 4);
-  const rim = new DirectionalLight('#FFBE2E', 0.8);
+  const rim = new DirectionalLight('#FFBE2E', 0.7);
   rim.position.set(-3, 2.5, -4);
   lights.add(fill, key, rim);
   return lights;

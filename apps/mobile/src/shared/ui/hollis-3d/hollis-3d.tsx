@@ -29,8 +29,8 @@ import { SKY } from './palette';
 
 const FOV_DEG = 36;
 /** Half the width the camera must show: the tortoise, its turned head and a margin. */
-const HALF_WIDTH = 2.15;
-const MIN_DISTANCE = 6.5;
+const HALF_WIDTH = 1.95;
+const MIN_DISTANCE = 5.5;
 
 /** Backs the camera off on narrow (portrait) canvases so the whole tortoise stays in frame. */
 function CameraFit() {
@@ -40,8 +40,9 @@ function CameraFit() {
   useEffect(() => {
     const halfFov = (FOV_DEG * Math.PI) / 360;
     const distance = Math.max(MIN_DISTANCE, HALF_WIDTH / (Math.tan(halfFov) * (width / height)));
-    camera.position.set(0, distance * 0.28, distance);
-    camera.lookAt(0, 0.95, 0);
+    // A little above him, looking down, so the lawn fills the lower window and he sits at its centre.
+    camera.position.set(0, distance * 0.42, distance);
+    camera.lookAt(0, 0.35, 0);
     camera.updateProjectionMatrix();
   }, [camera, width, height]);
   return null;
@@ -119,6 +120,8 @@ export function LiveHollis({ active, label, hint, onPacing, onTap, style, testID
     >
       <Canvas
         camera={{ fov: FOV_DEG, near: 0.1, far: 80 }}
+        // No filmic tone mapping: the palette's colours land on screen as picked, not greyed.
+        flat
         frameloop={active ? 'always' : 'never'}
         gl={{ antialias: true }}
       >

@@ -22,7 +22,7 @@ const ROW = Math.sqrt(3) * HEX_R;
 const STRETCH_X = 1.38;
 const COLUMN_X = 1.5 * HEX_R * STRETCH_X;
 /** Scutes are shrunk toward their centre so the darker shell base shows between them. */
-const GAP = 0.9;
+const GAP = 0.94;
 const LIFT = 0.075;
 /** Plan points are pulled inside this normalised radius so the outer scutes follow the dome's edge. */
 const MAX_R = 0.93;
@@ -82,8 +82,8 @@ function pushVertex(b: Buffers, p: Vector3, c: Color): void {
 /** Appends one scute: a centre vertex and RINGS rings of SEGMENTS vertices. */
 function appendScute(b: Buffers, centre: PlanPoint, colour: string): void {
   const base = b.positions.length / 3;
-  const light = new Color(colour).lerp(new Color('#FFFFFF'), 0.25);
-  const dark = new Color(colour).multiplyScalar(0.72);
+  const light = new Color(colour).lerp(new Color('#FFFFFF'), 0.1);
+  const dark = new Color(colour).multiplyScalar(0.8);
   const p = new Vector3();
   pushVertex(b, domePoint(centre, LIFT, p), light);
   for (let ring = 1; ring <= RINGS; ring += 1) {
