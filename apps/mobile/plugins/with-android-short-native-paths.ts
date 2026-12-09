@@ -14,8 +14,11 @@
  *    `expo.android.cmakeObjectPathMax` property to 240, so CMake hashes the long middle part of those
  *    object paths instead. On Linux/macOS (CI, EAS) this only changes object file names, never outputs.
  *
- * The alternative Expo documents, `android.cmakeVersion` with a newer CMake, needs the Windows
- * LongPathsEnabled registry setting (a machine-wide change), so it is not used.
+ * 3. (2026-12-09) Even with both fixes, the app's codegen objects for react-native-gesture-handler passed 260
+ *    characters, and ninja 1.10 cannot open them. Fix, when prebuild runs on Windows only: set Expo's
+ *    `android.cmakeVersion` property to CMake 3.31.6, whose ninja 1.12 supports long paths. That needs the
+ *    Windows LongPathsEnabled registry setting and `cmake;3.31.6` from sdkmanager on the build machine.
+ *    Prebuild on Linux/macOS (CI, EAS) leaves the property unset, so AGP's default CMake is used there.
  */
 import {
   type AndroidConfig,
@@ -29,6 +32,10 @@ const MARKER = '// @slowglass short-native-paths';
 export const OBJECT_PATH_MAX_PROPERTY = 'expo.android.cmakeObjectPathMax';
 /** Under 260 (MAX_PATH includes the terminator), with room for ninja's temp suffixes. */
 export const OBJECT_PATH_MAX = '240';
+
+export const CMAKE_VERSION_PROPERTY = 'android.cmakeVersion';
+/** CMake whose bundled ninja (1.12) handles paths over 260 characters on Windows (fix 3 above). */
+export const WINDOWS_CMAKE_VERSION = '3.31.6';
 
 const IS_WINDOWS = "System.getProperty('os.name').toLowerCase().contains('windows')";
 const CXX_ROOT = "new File(System.getenv('LOCALAPPDATA') ?: System.getProperty('java.io.tmpdir'), 'sg-cxx')";
@@ -75,6 +82,14 @@ export function setObjectPathMax(items: readonly PropertiesItem[]): PropertiesIt
   return [...kept, { type: 'property', key: OBJECT_PATH_MAX_PROPERTY, value: OBJECT_PATH_MAX }];
 }
 
+/** Pins the long-path-capable CMake when prebuild runs on Windows; removes the pin elsewhere. */
+export function setWindowsCmakeVersion(items: readonly PropertiesItem[], platform: string): PropertiesItem[] {
+  const kept = items.filter((i) => !(i.type === 'property' && i.key === CMAKE_VERSION_PROPERTY));
+  return platform === 'win32'
+    ? [...kept, { type: 'property', key: CMAKE_VERSION_PROPERTY, value: WINDOWS_CMAKE_VERSION }]
+    : kept;
+}
+
 const groovy = (language: string): void => {
   if (language !== 'groovy') throw new Error('with-android-short-native-paths: expected Groovy build files.');
 };
@@ -91,7 +106,10 @@ const withAndroidShortNativePaths: ConfigPlugin = (config) => {
       modResults: { ...cfg.modResults, contents: insertAppShortCxx(cfg.modResults.contents) },
     };
   });
-  return withGradleProperties(app, (cfg) => ({ ...cfg, modResults: setObjectPathMax(cfg.modResults) }));
+  return withGradleProperties(app, (cfg) => ({
+    ...cfg,
+    modResults: setWindowsCmakeVersion(setObjectPathMax(cfg.modResults), process.platform),
+  }));
 };
 
 export default withAndroidShortNativePaths;

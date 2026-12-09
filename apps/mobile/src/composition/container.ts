@@ -39,6 +39,8 @@ export function createContainer(p: PlatformAdapters): AppDeps {
     clock: p.clock,
     logger,
     openDb,
+    /** The same driver bootstrapDb keys and migrates; screens use it only after openDb() succeeds (useSql). */
+    sql: p.driver,
     modelProviderKinds: Object.keys(MODEL_FACTORIES),
     devSpikes: p.devSpikes ?? null,
   });
