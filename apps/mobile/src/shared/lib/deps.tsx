@@ -46,6 +46,11 @@ export interface AppDeps {
   readonly connectivity?: Connectivity;
   /** OS age signal (Declared Age Range / Play Age Signals adapter). */
   readonly ageSignal?: AgeSignal;
+  /**
+   * Keyed HMAC-SHA256 of a canonical fact for tombstones (SPEC-035 SG-MEM-026; K_t in the KeyVault). Until
+   * O wires it, the Notebook offers no Strike or Forget (SG-MEM-028).
+   */
+  readonly tombstoneHasher?: (canonical: string) => AsyncResult<Uint8Array, StorageError>;
 }
 
 const DepsContext = createContext<AppDeps | null>(null);
