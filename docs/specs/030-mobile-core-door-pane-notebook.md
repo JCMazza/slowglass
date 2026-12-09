@@ -56,7 +56,7 @@ The app has stub screens. A first-time user must meet the price before any emoti
 - SG-CHAT-007 (unwanted) If the chat model is wired by the composition root and the consent ledger holds no current `granted` `ai.cloud` decision (latest event for a recipient of the chat route, given against today's notice version), or the ledger cannot be read, then the Pane shall make no model request and shall keep the turn in the outbox as `held{consent-needed}` (SPEC-014 SG-CNS-001; a safety letter included, as SG-NET-043 allows). The on-device dev fixture sends nothing off the phone and is exempt.
 - SG-CHAT-008 (event) When a letter is committed while an earlier turn is still in flight, the Pane shall send it as soon as that turn ends, in a request that ends with the unanswered letter.
 - SG-CHAT-009 (unwanted) If a letter is over the length limit, then the Pane shall still run the L0 screen on it and open the crisis card on a match before showing CHAT-06.
-- SG-MEM-001 (ubiquitous) The Notebook shall list active, not superseded Field Notes newest first, at most 200 per page, with no edit action.
+- SG-MEM-001 (ubiquitous) The Notebook shall list active, not superseded Field Notes newest first, at most 200 per page (edit actions: SPEC-035).
 - SG-MEM-002 (ubiquitous) The Notebook shall show each note's provenance, its pencil or ink state and the date it was recorded.
 - SG-MEM-003 (state) While the notebook has no current notes, the Notebook shall show a plain empty state.
 
