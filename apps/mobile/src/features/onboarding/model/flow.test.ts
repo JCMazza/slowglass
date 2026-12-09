@@ -1,6 +1,15 @@
 /** Onboarding state machine (SPEC-030 P1) and the age-gate rules it relies on (SPEC-014). */
 import { gateFromDob, gateFromSignal, completedYears, parseBirthYear } from './age';
-import { isStep, resumeStep, STEPS, transition, type FlowEvent, type Step } from './flow';
+import {
+  isStep,
+  resumeStep,
+  savedStep,
+  STEPS,
+  transition,
+  withReading,
+  type FlowEvent,
+  type Step,
+} from './flow';
 
 const EVENTS: readonly FlowEvent['type'][] = [
   'ENTER',
@@ -10,17 +19,21 @@ const EVENTS: readonly FlowEvent['type'][] = [
   'ACK',
   'DECIDED',
   'NAMED',
+  'READ',
+  'MEET',
   'FINISH',
 ];
 
-test('SG-ONBOARD-001: the happy path runs Door, age, AI disclosure, consent, naming, Sitting, done', () => {
+test('SG-ONBOARD-001 SG-ONBOARD-011 SG-ONBOARD-016: the happy path runs Door, age, AI disclosure, consent, naming, reading, card, Meet, done', () => {
   const path: [Step, FlowEvent['type']][] = [
     ['door', 'ENTER'],
     ['age', 'AGE_ADULT'],
     ['disclosure', 'ACK'],
     ['thinking', 'DECIDED'],
     ['naming', 'NAMED'],
-    ['sitting', 'FINISH'],
+    ['reading', 'READ'],
+    ['card', 'MEET'],
+    ['meet', 'FINISH'],
   ];
   let at: Step | null = 'door';
   for (const [from, ev] of path) {
@@ -99,7 +112,27 @@ test('SG-ONBOARD-010: on reopen the saved age gate decides how far the saved ste
   // Adult: the age question and the closed screen are behind; every later step resumes where it was.
   expect(resumeStep('age', 'adult')).toBe('disclosure');
   expect(resumeStep('closed', 'adult')).toBe('disclosure');
-  for (const saved of ['door', 'disclosure', 'thinking', 'naming', 'sitting', 'done'] as const) {
+  for (const saved of [
+    'door',
+    'disclosure',
+    'thinking',
+    'naming',
+    'reading',
+    'card',
+    'meet',
+    'done',
+  ] as const) {
     expect(resumeStep(saved, 'adult')).toBe(saved);
   }
+});
+
+test('SG-ONBOARD-012: a legacy Sitting step resumes at the reading; the card and Meet need a full reading', () => {
+  expect(savedStep('sitting')).toBe('reading');
+  expect(savedStep('meet')).toBe('meet');
+  expect(savedStep('nonsense')).toBe('door');
+  expect(savedStep(3)).toBe('door');
+  expect(withReading('card', false)).toBe('reading');
+  expect(withReading('meet', false)).toBe('reading');
+  expect(withReading('meet', true)).toBe('meet');
+  expect(withReading('naming', false)).toBe('naming');
 });

@@ -1,7 +1,8 @@
 /**
  * Onboarding repository over the encrypted DB (SPEC-030 SG-ONBOARD-004/005; SPEC-014 SG-AGE-005). Rows:
  * `setting['onboarding']` = {step}, `setting['hollis.name']` = {name}, `privacy_state['age.gate']` =
- * {gate, source, checkedAt} (never the date of birth or raw signal fields). Values are zod-parsed on read
+ * {gate, source, checkedAt} (never the date of birth or raw signal fields), `setting['reading']` = {answers}
+ * (SPEC-031; answer ids only, on the phone). Values are zod-parsed on read
  * (boundary `db`). Consent decisions go through `ConsentWriter` (SG-LED-002: W6's ledger replaces it).
  */
 import * as z from 'zod';
@@ -19,12 +20,14 @@ import {
   type ValidationError,
 } from '@slowglass/core';
 import type { AgeGateRecord } from '../model/age';
-import { isStep, resumeStep, type Step } from '../model/flow';
+import { resumeStep, savedStep, withReading, type Step } from '../model/flow';
+import { cleanAnswers, isComplete, type Answers } from '../model/reading';
 
 const DEFAULT_NAME = 'Hollis';
 const NAME_MAX = 24;
 
-const StepValue = z.strictObject({ step: z.string().refine(isStep) });
+const StepValue = z.strictObject({ step: z.string() });
+const ReadingValue = z.strictObject({ answers: z.record(z.string(), z.string()) });
 const NameValue = z.strictObject({ name: z.string().min(1).max(NAME_MAX) });
 const GateValue = z.strictObject({
   gate: z.enum(['adult', 'blocked']),
@@ -37,6 +40,8 @@ export interface OnboardingSnapshot {
   readonly step: Step;
   readonly name: string;
   readonly ageGate: AgeGateRecord | null;
+  /** Personality reading answers so far (SPEC-031 SG-ONBOARD-012). */
+  readonly answers: Answers;
 }
 
 export type ConsentWriter = Pick<ConsentLedger, 'record'>;
@@ -46,6 +51,7 @@ export interface OnboardingStore {
   saveStep(step: Step): AsyncResult<undefined, StorageError>;
   saveName(name: string): AsyncResult<undefined, StorageError>;
   saveAgeGate(rec: AgeGateRecord): AsyncResult<undefined, StorageError>;
+  saveAnswers(answers: Answers): AsyncResult<undefined, StorageError>;
 }
 
 const asStorage = (e: ValidationError): StorageError => ({ kind: 'storage', code: 'Constraint', cause: e });
@@ -66,6 +72,12 @@ async function readJson<S extends z.ZodType>(
 const SETTING = 'SELECT value_json AS v FROM setting WHERE key = ?';
 const PRIVACY = 'SELECT v FROM privacy_state WHERE k = ?';
 
+/** The reading answers, cleaned of unknown ids (SPEC-031 SG-ONBOARD-012). */
+async function loadAnswers(sql: SqlDriver): AsyncResult<Answers, StorageError> {
+  const reading = await readJson(sql, { sql: SETTING, key: 'reading', schema: ReadingValue });
+  return reading.ok ? ok(cleanAnswers(reading.value?.answers ?? {})) : reading;
+}
+
 export function createOnboardingStore(sql: SqlDriver, clock: Clock): OnboardingStore {
   const putSetting = async (key: string, value: unknown): AsyncResult<undefined, StorageError> => {
     const r = await sql.run(
@@ -83,16 +95,21 @@ export function createOnboardingStore(sql: SqlDriver, clock: Clock): OnboardingS
       if (!name.ok) return name;
       const gate = await readJson(sql, { sql: PRIVACY, key: 'age.gate', schema: GateValue });
       if (!gate.ok) return gate;
-      const s = step.value?.step;
+      const answers = await loadAnswers(sql);
+      if (!answers.ok) return answers;
+      // The saved step is only trusted as far as the saved age gate allows (SG-ONBOARD-010), and the card
+      // and Meet only as far as the saved answers allow (SPEC-031).
+      const resumed = resumeStep(savedStep(step.value?.step), gate.value?.gate ?? null);
       return ok({
-        // The saved step is only trusted as far as the saved age gate allows (SG-ONBOARD-010).
-        step: resumeStep(isStep(s) ? s : 'door', gate.value?.gate ?? null),
+        step: withReading(resumed, isComplete(answers.value)),
         name: name.value?.name ?? DEFAULT_NAME,
         ageGate: gate.value,
+        answers: answers.value,
       });
     },
     saveStep: (step) => putSetting('onboarding', { step }),
     saveName: (name) => putSetting('hollis.name', { name }),
+    saveAnswers: (answers) => putSetting('reading', { answers }),
     async saveAgeGate(rec) {
       const r = await sql.run(
         'INSERT INTO privacy_state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
