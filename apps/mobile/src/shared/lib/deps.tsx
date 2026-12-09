@@ -15,6 +15,7 @@ import {
   type Clock,
   type Connectivity,
   type Logger,
+  type PlatformError,
   type ModelKey,
   type ModelProvider,
   type SqlDriver,
@@ -46,6 +47,12 @@ export interface AppDeps {
   readonly connectivity?: Connectivity;
   /** OS age signal (Declared Age Range / Play Age Signals adapter). */
   readonly ageSignal?: AgeSignal;
+  /**
+   * The phone's notification permission prompt (platform/notifications `requestNotifyPermission`; SPEC-033
+   * SG-NOTIFY-002). Optional until O wires it at the composition root; without it the write ask records
+   * `unavailable` and goes home.
+   */
+  readonly askNotifyPermission?: () => AsyncResult<'granted' | 'refused', PlatformError>;
 }
 
 const DepsContext = createContext<AppDeps | null>(null);
