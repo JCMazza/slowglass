@@ -18,7 +18,8 @@ import {
 
 /** The tortoise stands three-quarters on, head toward screen right. */
 const ROOT_YAW = 0.5;
-const MAX_LOCAL_YAW = 1.1;
+/** Past this the head would turn into the shell's rim. */
+const MAX_LOCAL_YAW = 0.75;
 /** Slow on purpose: a tortoise turns his head, he does not snap it. */
 const HEAD_RATE = 3.2;
 const SHADOW_X = 1.35;
