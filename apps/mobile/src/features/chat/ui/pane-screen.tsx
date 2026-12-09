@@ -3,7 +3,8 @@
  * card opens in the same update as a flagged send, before any network call, and needs nothing but bundled
  * copy (SG-SAFE-002, SG-NET-040). One SG-CRS-008 line at most per screen (SG-ERR-010).
  */
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import type { SqlDriver } from '@slowglass/core';
 import { useSql } from '../../../shared/lib/index';
 import type { CloudNotice } from '../../privacy/index';
@@ -31,9 +32,20 @@ function PaneBody({ sql, name, recipient, cloudNotices }: PaneScreenProps & { re
   const { color } = useTheme();
   const p = usePane(sql, name, cloudNotices);
   const notice = p.notice;
+  // The card renders below the letters, so on a long Pane it opens off screen: bring it into view (SG-SAFE-002).
+  const scroll = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    if (!p.crisisOpen) return;
+    const id = requestAnimationFrame(() => {
+      scroll.current?.scrollToEnd({ animated: false });
+    });
+    return () => {
+      cancelAnimationFrame(id);
+    };
+  }, [p.crisisOpen]);
   return (
     <View style={[styles.root, { backgroundColor: color.surface.ground }]} testID="pane">
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <PaneHeader name={name} recipient={recipient} />
         {p.letters.length === 0 && p.streaming === null ? (
           <Text variant="body" tone="secondary">
@@ -43,7 +55,7 @@ function PaneBody({ sql, name, recipient, cloudNotices }: PaneScreenProps & { re
         {p.letters.map((l) => (
           <LetterView key={l.uid} letter={l} name={name} />
         ))}
-        {p.streaming === null ? null : <WritingLetter text={p.streaming} name={name} />}
+        {/* Card before the reply streams in (F19), so new text lands below it, not over it. */}
         {p.crisisOpen ? (
           <CrisisCard
             testID="pane-crisis-card"
@@ -52,6 +64,7 @@ function PaneBody({ sql, name, recipient, cloudNotices }: PaneScreenProps & { re
             }}
           />
         ) : null}
+        {p.streaming === null ? null : <WritingLetter text={p.streaming} name={name} />}
         {notice === null ? null : (
           <NoticeView notice={notice} showCrisisLine={!p.crisisOpen} onRetry={() => void p.retry()} />
         )}
