@@ -1,0 +1,9 @@
+{
+  "$schema": "../../../../../../tooling/adapter.schema.json",
+  "providerKind": "on-device",
+  "port": "model",
+  "runtime": "device",
+  "sdkPackages": ["llama.rn"],
+  "owner": "W3",
+  "description": "Hollis's replies from a small model running on the phone (llama.cpp via llama.rn, GGUF). Behind a flag; off by default."
+}

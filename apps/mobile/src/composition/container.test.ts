@@ -47,7 +47,7 @@ test('a failed bootstrap can be retried', async () => {
 });
 
 test('the model registry comes from the generated manifest', () => {
-  expect(createContainer(fakes()).modelProviderKinds).toEqual(['relay']);
+  expect(createContainer(fakes()).modelProviderKinds).toEqual(['on-device', 'relay']);
 });
 
 test('SG-TEL-003 the ring logger keeps the newest 256 records and only kind/code for errors', () => {

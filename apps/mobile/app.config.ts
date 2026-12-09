@@ -47,6 +47,9 @@ const PLUGINS: NonNullable<ExpoConfig['plugins']> = [
   'expo-background-task',
   'expo-localization',
   'react-native-quick-crypto',
+  // On-device Hollis spike (SPEC-036; behind OnDeviceConfig.enabled, off). CPU only for now: the OpenCL /
+  // Hexagon manifest entries stay out until a device bench shows they help (08-on-device-llm.md §6).
+  ['llama.rn', { enableOpenCLAndHexagon: false }],
 ];
 
 export default ({ config }: ConfigContext): ExpoConfig => {
