@@ -98,6 +98,7 @@
     { "glob": "apps/mobile/src/features/settings/**", "owner": "W4" },
     { "glob": "apps/mobile/src/features/safety/**", "owner": "W4" },
     { "glob": "apps/mobile/src/features/home/**", "owner": "W4" },
+    { "glob": "apps/mobile/src/features/sit/**", "owner": "W4" },
     { "glob": "apps/mobile/src/features/customization/**", "owner": "W1" },
     { "glob": "apps/mobile/src/features/paywall/**", "owner": "W5" },
     { "glob": "apps/mobile/src/features/proactive/**", "owner": "W5" },
@@ -124,6 +125,7 @@
     "settings",
     "safety",
     "home",
+    "sit",
     "customization",
     "paywall",
     "proactive"

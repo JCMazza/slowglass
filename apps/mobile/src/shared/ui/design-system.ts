@@ -4,11 +4,13 @@
  * the workspace dependency; then this one file becomes a package import.
  */
 export {
+  animation,
   Button,
   Divider,
   Heading,
   Icon,
   ListRow,
+  motionFor,
   Pane,
   RADIUS,
   SPACE,
