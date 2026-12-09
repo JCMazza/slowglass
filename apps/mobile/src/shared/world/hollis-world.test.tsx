@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 import { HollisWorld } from './hollis-world';
+import { TAP_SLOP_PX, useTap } from './use-tap';
 
 // The GL canvas cannot run in Jest: record the props it gets instead (SG-RIG-311).
 const canvasProps: { readonly frameloop: unknown; readonly shadows: unknown }[] = [];
@@ -54,4 +55,51 @@ test('is one labelled image for screen readers, with shadows on by default', asy
   expect(last()?.shadows).toBe('percentage');
   await view.rerender(<HollisWorld label="Hollis" shadows={false} testID="world" />);
   expect(last()?.shadows).toBe(false);
+});
+
+test('screen readers reach the Hollis tap through the activate action [SG-RIG-312]', async () => {
+  jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: () => undefined });
+  const onHollisTap = jest.fn();
+  await render(<HollisWorld label="Hollis" onHollisTap={onHollisTap} testID="world" />);
+  const world = screen.getByTestId('world');
+  expect(world.props['accessibilityActions']).toEqual([{ name: 'activate' }]);
+  await fireEvent(world, 'accessibilityAction', { nativeEvent: { actionName: 'activate' } });
+  expect(onHollisTap).toHaveBeenCalledTimes(1);
+});
+
+describe('a tap is one finger lifted near where it went down [SG-RIG-312]', () => {
+  const touch = (pageX: number, pageY: number, fingers = 1) => ({
+    nativeEvent: {
+      pageX,
+      pageY,
+      locationX: pageX - 10,
+      locationY: pageY - 20,
+      touches: Array(fingers).fill({}),
+    },
+  });
+  const setup = async () => {
+    const onTap = jest.fn();
+    const { result } = await renderHook(() => useTap(onTap));
+    return { onTap, tap: result.current };
+  };
+
+  test('a still touch taps at its lift point in view coordinates', async () => {
+    const { onTap, tap } = await setup();
+    tap.onTouchStart(touch(50, 60) as never);
+    tap.onTouchEnd(touch(54, 62, 0) as never);
+    expect(onTap).toHaveBeenCalledWith(44, 42);
+  });
+
+  test('a drag past the slop, a second finger or a cancel is not a tap', async () => {
+    const { onTap, tap } = await setup();
+    tap.onTouchStart(touch(50, 60) as never);
+    tap.onTouchMove(touch(50, 60 + TAP_SLOP_PX + 1) as never);
+    tap.onTouchEnd(touch(50, 60, 0) as never);
+    tap.onTouchStart(touch(50, 60, 2) as never);
+    tap.onTouchEnd(touch(50, 60, 1) as never);
+    tap.onTouchStart(touch(50, 60) as never);
+    tap.onTouchCancel();
+    tap.onTouchEnd(touch(50, 60, 0) as never);
+    expect(onTap).not.toHaveBeenCalled();
+  });
 });

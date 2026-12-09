@@ -14,6 +14,9 @@ export interface SpringTuning {
   readonly zeta: number;
 }
 
+/** With reduce motion on, idle movement (breath, sway, glances) plays at this share of its size (SG-RIG-310). */
+export const REDUCED_MOTION = 0.35;
+
 const SUB_STEP_S = 1 / 120;
 const MAX_DT_S = 0.1;
 

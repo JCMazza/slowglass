@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   View,
-  type GestureResponderEvent,
+  type AccessibilityActionEvent,
   type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
@@ -25,6 +25,7 @@ import { FOV_DEG, type Framing } from './camera-rig';
 import { createHollisScene, type HollisScene } from './hollis-scene';
 import type { Pose } from './pose-machine';
 import type { TimeOfDay } from './time-of-day';
+import { useTap } from './use-tap';
 import { useForeground, useReduceMotion } from './use-world-active';
 
 export interface HollisWorldProps {
@@ -67,7 +68,13 @@ function Stage({ scene, onCamera }: StageProps) {
 }
 
 function useSceneProps(scene: HollisScene, props: HollisWorldProps, reduce: boolean) {
-  const { pose = 'idle', timeOfDay = 'afternoon', framing = 'hollis', letterWaiting = false } = props;
+  const {
+    pose = 'idle',
+    timeOfDay = 'afternoon',
+    framing = 'hollis',
+    letterWaiting = false,
+    shadows = true,
+  } = props;
   useEffect(() => {
     scene.setReduceMotion(reduce);
   }, [scene, reduce]);
@@ -83,6 +90,9 @@ function useSceneProps(scene: HollisScene, props: HollisWorldProps, reduce: bool
   useEffect(() => {
     scene.setLetter(letterWaiting);
   }, [scene, letterWaiting]);
+  useEffect(() => {
+    scene.setShadows(shadows);
+  }, [scene, shadows]);
 }
 
 export function HollisWorld(props: HollisWorldProps) {
@@ -115,20 +125,31 @@ export function HollisWorld(props: HollisWorldProps) {
   const onLayout = (e: LayoutChangeEvent) => {
     size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
   };
-  const onTouchStart = (e: GestureResponderEvent) => {
+  const tap = useTap((locationX, locationY) => {
     if (camera.current === null) return;
-    const x = (e.nativeEvent.locationX / size.current.width) * 2 - 1;
-    const y = 1 - (e.nativeEvent.locationY / size.current.height) * 2;
+    const x = (locationX / size.current.width) * 2 - 1;
+    const y = 1 - (locationY / size.current.height) * 2;
     if (scene.tap(x, y, camera.current)) onHollisTap?.();
-  };
+  });
+  // Screen readers reach the same tap through the activate action (a double tap in TalkBack or VoiceOver).
+  const a11yTap =
+    onHollisTap === undefined
+      ? {}
+      : {
+          accessibilityActions: ACTIVATE,
+          onAccessibilityAction: (e: AccessibilityActionEvent) => {
+            if (e.nativeEvent.actionName === 'activate') onHollisTap();
+          },
+        };
   return (
     <View
       accessible
       accessibilityLabel={label}
       accessibilityRole="image"
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
+      {...a11yTap}
+      {...tap}
       onLayout={onLayout}
-      onTouchStart={onTouchStart}
       style={[styles.stage, style]}
       testID={testID}
     >
@@ -145,5 +166,7 @@ export function HollisWorld(props: HollisWorldProps) {
     </View>
   );
 }
+
+const ACTIVATE = [{ name: 'activate' }];
 
 const styles = StyleSheet.create({ stage: { flex: 1 } });

@@ -16,7 +16,8 @@ import { HollisWorld } from '../../src/shared/world/index';
 ```
 
 `wave` and `happy` play once and return to the pose underneath, so a screen can keep `pose="sitting"` and
-fire a one-shot by switching to `happy` and back (or by keying a short-lived state). Taps anywhere make him
+fire a one-shot by setting `happy`; setting the base pose back straight away does not cut it short, and setting
+`happy` again replays it. Taps anywhere make him
 look there; taps on him also call `onHollisTap`. The browser harness lives in `preview/` (see its README).
 
 ## Swapping the current Hollis uses over

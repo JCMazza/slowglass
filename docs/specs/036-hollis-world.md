@@ -36,23 +36,23 @@ sleepy at night) and a small home that changes with the time of day.
 
 - SG-RIG-301 (ubiquitous) The scene kit shall build Hollis and the glasshouse from three.js primitives with no image files other than one 4-texel toon ramp.
 - SG-RIG-302 (event) When a persistent pose (idle, listening, writing, sitting, sleepy) is asked, the rig shall make it both the base and the active pose and blend to it through springs.
-- SG-RIG-303 (event) When a one-shot pose (wave, happy) is asked, the rig shall play it once and then return to the persistent pose underneath.
+- SG-RIG-303 (event) When a one-shot pose (wave, happy) is asked, the rig shall play it once and then return to the persistent pose underneath. Asking for that persistent pose while the one-shot plays shall not cut it short.
 - SG-RIG-304 (event) When the view is tapped, the rig shall turn Hollis toward the tap for 1.5 s without changing his pose.
 - SG-RIG-305 (state) While Hollis is sleepy, the rig shall answer a tap with a stir of the lids and head only.
 - SG-RIG-306 (state) While Hollis is sitting, the rig shall hold his upper lids between 45 % and 70 % closed.
 - SG-RIG-307 (ubiquitous) The rig shall move Hollis's body upward only by breathing.
 - SG-RIG-308 (ubiquitous) The glasshouse shall map hours 05–11 to morning, 12–16 to afternoon, 17–21 to evening and 22–04 to night, the same edges as the home greeting.
 - SG-RIG-309 (event) When the time of day changes, the glasshouse shall blend its light over 2.4 s.
-- SG-RIG-310 (state) While reduce motion is on, the scene shall hold the camera still, cut time-of-day changes and play idle movement at 35 % of its size.
+- SG-RIG-310 (state) While reduce motion is on, the scene shall hold the camera still, cut time-of-day changes and play idle movement (breath, sway, glances, tail) at 35 % of its size.
 - SG-RIG-311 (state) While the caller reports its screen unfocused or the app is not in the foreground, HollisWorld shall render no frames.
-- SG-RIG-312 (event) When a tap lands within Hollis's bounding sphere, HollisWorld shall call onHollisTap.
+- SG-RIG-312 (event) When a tap (one finger, lifted within 12 dp of where it went down) lands within Hollis's bounding sphere, or a screen reader sends the activate action, HollisWorld shall call onHollisTap. Scrolls, drags and multi-finger touches are not taps.
 - SG-RIG-313 (ubiquitous) The scene shall stay within 60 draw calls and 40,000 triangles per frame, shadow pass included, at the default framing.
 
 ## 4. Correctness properties
 
 | ID | Kind | Statement | Validates | Test |
 |---|---|---|---|---|
-| SPEC-036/P1 | invariant | ∀ pose a, b: after asking b from a, resolve(·, now).active = b; base is never a one-shot | SG-RIG-302, SG-RIG-303 | `shared/world/pose-machine.test.ts` |
+| SPEC-036/P1 | invariant | ∀ pose a, b: after asking b from a once any one-shot in a has finished, resolve(·, now).active = b; base is never a one-shot | SG-RIG-302, SG-RIG-303 | `shared/world/pose-machine.test.ts` |
 | SPEC-036/P2 | invariant | ∀ pose, t: every target channel is finite; no channel lifts the body | SG-RIG-307 | `shared/world/pose-targets.test.ts` |
 | SPEC-036/P3 | differential | ∀ hour 0–23: timeOfDayForHour(h) = partOfDay(h) | SG-RIG-308 | `shared/world/time-of-day.test.ts` |
 | SPEC-036/P4 | metamorphic | mixLighting(a, b, 0) = a, mixLighting(a, b, 1) = b, and every blended scalar lies between its ends | SG-RIG-309 | `shared/world/time-of-day.test.ts` |
@@ -95,7 +95,7 @@ plants and, during a change, blends light; camera rig places the camera; r3f ren
 |---|---|---|---|---|---|
 | `Float32Array` targets + spring bank | write + step per frame | O(C × s), C = 17, s ≤ 12 sub-steps | O(C) preallocated | 17 channels | no allocation per frame; frame-rate independent |
 | merged vertex-coloured geometries | build once | O(V) | O(V) | V ≈ 30k | fewer draw calls |
-| sky dome vertex colours | repaint during a light change | O(V_sky) | O(1) extra | 325 vertices | only while blending |
+| sky dome vertex colours | repaint during a light change | O(V_sky) | O(1) extra | 273 vertices | only while blending |
 
 ## 7. Complexity budget (RefDevice-A, p95)
 

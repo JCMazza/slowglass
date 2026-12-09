@@ -51,6 +51,11 @@ describe('pose state machine (SPEC-036 §6.2)', () => {
     expect(s).toMatchObject({ base: 'sitting', active: 'sitting' });
   });
 
+  test('asking for the base pose during a one-shot lets the one-shot finish [SG-RIG-303]', () => {
+    const s = pose(pose(initialPoseState('sitting'), 'happy', 1), 'sitting', 1.2);
+    expect(s).toMatchObject({ base: 'sitting', active: 'happy', since: 1 });
+  });
+
   test('a tap never changes the pose and clamps its point to the view [SG-RIG-304]', () => {
     const s = transition(initialPoseState('sleepy'), { kind: 'tap', x: 3, y: -0.5, at: 7 });
     expect(s).toMatchObject({ base: 'sleepy', active: 'sleepy', tapAt: 7, tapX: 1, tapY: -0.5 });

@@ -20,6 +20,7 @@ import { buildFrame, buildGlass, buildLawnDecor, buildPlinth } from './glasshous
 import { buildBench, buildFloorPlants, buildLamp, buildTeaTable, type Sway } from './glasshouse-props';
 import { buildLetterbox } from './letterbox';
 import { type Kit, createKit } from './scene-kit';
+import { REDUCED_MOTION } from './spring';
 import {
   LIGHTING,
   LIGHT_TRANSITION_S,
@@ -44,6 +45,8 @@ export interface Glasshouse {
   readonly setTimeOfDay: (next: TimeOfDay, immediate?: boolean) => void;
   readonly setLetter: (waiting: boolean) => void;
   readonly setReduceMotion: (on: boolean) => void;
+  /** Turns the sun's shadow map on or off (the Canvas must match). */
+  readonly setShadows: (on: boolean) => void;
   readonly update: (dt: number) => void;
   readonly dispose: () => void;
 }
@@ -104,6 +107,7 @@ interface Lit {
   readonly updateLetter: (dt: number) => void;
   /** Applies one look to the sky, sun, fill, lamp and glass. */
   readonly apply: (l: Lighting) => void;
+  readonly setShadows: (on: boolean) => void;
 }
 
 /** Builds every part and the lights, and returns how to light them. */
@@ -121,6 +125,9 @@ function assemble(kit: Kit, shadows: boolean): Lit {
   root.add(sky.mesh, buildPlinth(kit), buildFrame(kit), glass.mesh, buildLawnDecor(kit), bench.group);
   root.add(...sways.slice(bench.sways.length).map((s) => s.pivot), lamp.group, buildTeaTable(kit));
   root.add(letterbox.group, sun, sun.target, fill);
+  const setShadows = (on: boolean) => {
+    sun.castShadow = on;
+  };
   const bulbOff = new Color('#FFF6DE');
   const bulbOn = new Color('#FFD27A');
   const apply = (l: Lighting) => {
@@ -135,17 +142,20 @@ function assemble(kit: Kit, shadows: boolean): Lit {
     lamp.bulb.color.copy(bulbOff).lerp(bulbOn, l.bulb);
     setRgb(glass.material.color, l.glass);
   };
-  return { root, sways, setLetter: letterbox.setLetter, updateLetter: letterbox.update, apply };
+  return { root, sways, setLetter: letterbox.setLetter, updateLetter: letterbox.update, apply, setShadows };
 }
 
 export function buildGlasshouse(options: GlasshouseOptions = {}): Glasshouse {
   const kit = createKit();
-  const { root, sways, setLetter, updateLetter, apply } = assemble(kit, options.shadows !== false);
+  const { root, sways, setLetter, updateLetter, apply, setShadows } = assemble(
+    kit,
+    options.shadows !== false,
+  );
   let now: TimeOfDay = options.timeOfDay ?? 'afternoon';
   let from: Lighting = LIGHTING[now];
   let progress = 1;
   let clock = 0;
-  let motion = options.reduceMotion === true ? 0.3 : 1;
+  let motion = options.reduceMotion === true ? REDUCED_MOTION : 1;
   apply(from);
 
   return {
@@ -159,8 +169,9 @@ export function buildGlasshouse(options: GlasshouseOptions = {}): Glasshouse {
       if (immediate) apply(LIGHTING[now]);
     },
     setLetter,
+    setShadows,
     setReduceMotion: (on) => {
-      motion = on ? 0.3 : 1;
+      motion = on ? REDUCED_MOTION : 1;
     },
     update: (dt) => {
       const step = Math.min(Math.max(dt, 0), 0.1);

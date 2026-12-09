@@ -11,7 +11,7 @@ import { initialPoseState, transition, type Pose, type PoseState } from './pose-
 import { CH, TUNING, blink, createPoseTargets } from './pose-targets';
 import { type Kit, createKit } from './scene-kit';
 import { DOME } from './shell-dome';
-import { createSpringBank } from './spring';
+import { REDUCED_MOTION, createSpringBank } from './spring';
 import { P } from './world-palette';
 
 export interface HollisParts {
@@ -48,8 +48,6 @@ export interface HollisOptions {
   readonly reduceMotion?: boolean;
 }
 
-/** With reduce motion on, idle and one-shot movements play at this share of their size. */
-const REDUCED_MOTION = 0.35;
 const TAU = Math.PI * 2;
 
 function assemble(kit: Kit): { readonly parts: HollisParts; readonly head: Head } {
@@ -65,7 +63,7 @@ function assemble(kit: Kit): { readonly parts: HollisParts; readonly head: Head 
   const notebook = buildNotebook(kit);
   body.add(shell, head.pivot, ...legs, tail, notebook);
   const blob = kit.mesh(new CircleGeometry(1, 32), kit.flat(P.ink, 0.13), {
-    at: [0, 0.012, 0.1],
+    at: [0, 0.095, 0.1],
     rot: [-Math.PI / 2, 0, 0],
     scale: [1.45, 1.75, 1],
   });
@@ -86,7 +84,7 @@ interface BodyFrame {
 function createBodyPose(parts: HollisParts): (v: Float32Array, f: BodyFrame) => void {
   const { body, tail, paw, notebook, pen } = parts;
   return (v, f) => {
-    const b = Math.sin(f.breathPhase) * (v[CH.breath] ?? 1) * (0.4 + 0.6 * f.motion);
+    const b = Math.sin(f.breathPhase) * (v[CH.breath] ?? 1) * f.motion;
     body.scale.set(1 + b * 0.012, 1 + b * 0.03, 1 + b * 0.012);
     body.rotation.set(v[CH.shellPitch] ?? 0, 0, v[CH.shellRoll] ?? 0);
     tail.rotation.set(-Math.PI / 2 - 0.35, 0, Math.sin(f.clock * 2.1) * 0.3 * f.motion);

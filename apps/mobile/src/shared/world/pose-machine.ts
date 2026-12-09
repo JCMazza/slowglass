@@ -49,7 +49,10 @@ export function initialPoseState(pose: Pose = 'idle', at = 0): PoseState {
 
 const clampUnit = (v: number) => Math.max(-1, Math.min(1, v));
 
-/** Applies one event. Asking for the persistent pose he is already in keeps its clock (no restart). */
+/**
+ * Applies one event. Asking for the persistent pose he is already in keeps its clock (no restart), and asking
+ * for the base pose while a one-shot plays does not cut the one-shot short.
+ */
 export function transition(state: PoseState, event: PoseEvent): PoseState {
   switch (event.kind) {
     case 'tap':
@@ -57,7 +60,8 @@ export function transition(state: PoseState, event: PoseEvent): PoseState {
     case 'pose': {
       const { pose, at } = event;
       if (isOneShot(pose)) return { ...state, active: pose, since: at };
-      if (pose === state.active) return state;
+      // Already there, or asking for the pose under a playing one-shot: let the one-shot finish.
+      if (pose === state.active || pose === state.base) return state;
       return { ...state, base: pose, active: pose, since: at };
     }
   }

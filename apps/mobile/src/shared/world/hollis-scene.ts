@@ -27,6 +27,8 @@ export interface HollisScene {
   readonly setFraming: (framing: Framing) => void;
   readonly setReduceMotion: (on: boolean) => void;
   readonly setLetter: (waiting: boolean) => void;
+  /** Sun shadow map on, or off with a blob shadow under Hollis instead. Keep the Canvas `shadows` in step. */
+  readonly setShadows: (on: boolean) => void;
   /**
    * A tap at normalised device coordinates (x right, y up, in [−1, 1]). Hollis always looks toward it; returns
    * true when it landed on him (the caller's cue for `onHollisTap`).
@@ -88,6 +90,10 @@ export function createHollisScene(options: HollisSceneOptions = {}): HollisScene
       world.setReduceMotion(on);
     },
     setLetter: world.setLetter,
+    setShadows: (on) => {
+      world.setShadows(on);
+      hollis.setBlobShadow(!on);
+    },
     tap: (x, y, camera) => {
       ndc.set(x, y);
       ray.setFromCamera(ndc, camera);
