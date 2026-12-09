@@ -17,7 +17,7 @@ export { RouteErrorBoundary as ErrorBoundary } from '../../src/shared/ui/index';
 function Home({ name }: { readonly name: string }) {
   const router = useRouter();
   const active = useStageActive();
-  const { color } = useTheme();
+  const { color, reduceMotion } = useTheme();
   // The greeting is picked once per visit; it does not change under the person's eyes.
   const hour = useMemo(() => new Date().getHours(), []);
   return (
@@ -27,6 +27,7 @@ function Home({ name }: { readonly name: string }) {
       stage={
         <LiveHollis
           active={active}
+          still={reduceMotion}
           label={t('home.hollisLabel', { name })}
           hint={t('home.hollisHint')}
           testID="home-hollis"

@@ -32,7 +32,15 @@ export interface Tap {
   readonly seq: number;
 }
 
-export type Animator = (t: number, dt: number, tap: Tap) => void;
+export interface Animator {
+  /** Poses every node for time `t` (seconds) after a frame of `dt` seconds. */
+  readonly step: (t: number, dt: number, tap: Tap) => void;
+  /**
+   * Reduce Motion: a rest pose with no breathing, blinking, idle wander or lift, and a tap turns his head at
+   * once (a cut, not a movement). The caller renders on demand then, so only a tap draws a new frame.
+   */
+  readonly setStill: (still: boolean) => void;
+}
 
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 
@@ -42,6 +50,7 @@ export function createAnimator(parts: TortoiseParts): Animator {
   let seq = 0;
   let tapAt = Number.NEGATIVE_INFINITY;
   let look: Look | null = null;
+  let still = false;
   parts.figure.rotation.set(0, ROOT_YAW, 0);
 
   const poseBody = (t: number, hop: number) => {
@@ -57,17 +66,19 @@ export function createAnimator(parts: TortoiseParts): Animator {
   };
 
   const poseHead = (t: number, dt: number, hop: number) => {
-    const held = look !== null && t - tapAt < LOOK_HOLD_S ? look : null;
-    const target = held === null ? idleLook(t) : { yaw: held.yaw - ROOT_YAW, pitch: held.pitch };
+    // Still: the last tap holds until the next one, since no frames run to bring him back.
+    const held = look !== null && (still || t - tapAt < LOOK_HOLD_S) ? look : null;
+    const rest = still ? { yaw: 0, pitch: 0 } : idleLook(t);
+    const target = held === null ? rest : { yaw: held.yaw - ROOT_YAW, pitch: held.pitch };
     const targetYaw = clamp(target.yaw, MAX_LOCAL_YAW);
     // The pupils go first, then the head follows: it reads as attention rather than a servo.
-    const lead = clamp(targetYaw - yaw, 1) * 0.035;
-    const blend = easing(HEAD_RATE, dt);
+    const lead = still ? 0 : clamp(targetYaw - yaw, 1) * 0.035;
+    const blend = still ? 1 : easing(HEAD_RATE, dt);
     yaw = damp(yaw, targetYaw, blend);
     pitch = damp(pitch, target.pitch, blend);
     // On a tap he lifts his chin a touch and narrows his eyes: a pleased, unhurried "hm".
-    parts.headPivot.rotation.set(pitch + breath(t - 0.4) * 0.02 - hop * 0.18, yaw, 0);
-    const open = Math.max(0.08, Math.min(eyeOpenness(t), 1 - hop * 0.75));
+    parts.headPivot.rotation.set(pitch + (still ? 0 : breath(t - 0.4) * 0.02) - hop * 0.18, yaw, 0);
+    const open = still ? 1 : Math.max(0.08, Math.min(eyeOpenness(t), 1 - hop * 0.75));
     parts.eyes.forEach((eye) => {
       eye.scale.setY(open);
     });
@@ -76,14 +87,19 @@ export function createAnimator(parts: TortoiseParts): Animator {
     });
   };
 
-  return (t, dt, tap) => {
+  const step = (t: number, dt: number, tap: Tap) => {
     if (tap.seq !== seq) {
       seq = tap.seq;
       tapAt = t;
       look = lookAtTap(tap.x, tap.y);
     }
-    const hop = perk(t - tapAt);
-    poseBody(t, hop);
+    const hop = still ? 0 : perk(t - tapAt);
+    // Time 0 is the rest pose: breath, tail and legs all at their midpoints.
+    poseBody(still ? 0 : t, hop);
     poseHead(t, dt, hop);
   };
+  const setStill = (next: boolean) => {
+    still = next;
+  };
+  return { step, setStill };
 }

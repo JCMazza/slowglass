@@ -3,7 +3,8 @@
  * native Canvas. He breathes, blinks, turns his head slowly toward a tap and gives a small lift when tapped.
  *
  * `LiveHollis` is the home's canvas. It renders only while `active` (the screen is focused and the app is in
- * the foreground); otherwise the frame loop is 'never', so a hidden Hollis costs no GPU or JS frames.
+ * the foreground); otherwise the frame loop is 'never', so a hidden Hollis costs no GPU or JS frames. Under
+ * Reduce Motion (`still`) he holds a rest pose and draws on demand: one frame on show, one per tap.
  * `Hollis3D` is the dev route: the same scene full screen with a frame-pacing readout (JS-thread frames handed
  * to expo-gl, i.e. the rate the scene is actually redrawn at).
  * Imported directly by routes, never through the ui index, so three loads only where Hollis is shown.
@@ -11,11 +12,12 @@
 // Must run before three loads (see the file).
 import './process-shim';
 import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   StyleSheet,
   Text,
   View,
+  type AccessibilityActionEvent,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   type StyleProp,
@@ -48,15 +50,42 @@ function CameraFit() {
   return null;
 }
 
+/** Hands the canvas's invalidate out (for taps) and asks for a frame whenever the stage is shown again. */
+function Redraw({
+  active,
+  still,
+  onInvalidate,
+}: {
+  readonly active: boolean;
+  readonly still: boolean;
+  readonly onInvalidate: (redraw: (() => void) | null) => void;
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    onInvalidate(() => {
+      invalidate();
+    });
+    return () => {
+      onInvalidate(null);
+    };
+  }, [invalidate, onInvalidate]);
+  useEffect(() => {
+    if (active) invalidate();
+  }, [active, still, invalidate]);
+  return null;
+}
+
 interface TortoiseProps {
   readonly tap: RefObject<Tap>;
+  readonly still: boolean;
   readonly onPacing?: ((reading: PacingReading) => void) | undefined;
 }
 
-function Tortoise({ tap, onPacing }: TortoiseProps) {
+function Tortoise({ tap, still, onPacing }: TortoiseProps) {
   const parts = useMemo(buildTortoise, []);
   const lights = useMemo(buildLights, []);
   const animate = useMemo(() => createAnimator(parts), [parts]);
+  animate.setStill(still);
   const meter = useMemo(createPacingMeter, []);
   const clock = useRef(0);
   useEffect(
@@ -69,7 +98,7 @@ function Tortoise({ tap, onPacing }: TortoiseProps) {
     // A resumed app or screen can report one huge delta; cap it so the pose does not jump.
     const dt = Math.min(delta, 0.1);
     clock.current += dt;
-    animate(clock.current, dt, tap.current);
+    animate.step(clock.current, dt, tap.current);
     if (onPacing !== undefined && meter.tick(delta * 1000, clock.current * 1000)) onPacing(meter.read());
   });
   return (
@@ -83,6 +112,8 @@ function Tortoise({ tap, onPacing }: TortoiseProps) {
 export interface LiveHollisProps {
   /** Render frames only while true (screen focused, app in the foreground). */
   readonly active: boolean;
+  /** Reduce Motion: a still Hollis, redrawn only when shown or tapped. */
+  readonly still?: boolean;
   /** Screen-reader name for the canvas; the caller's copy. */
   readonly label: string;
   readonly hint?: string;
@@ -92,20 +123,38 @@ export interface LiveHollisProps {
   readonly testID?: string;
 }
 
-export function LiveHollis({ active, label, hint, onPacing, onTap, style, testID }: LiveHollisProps) {
+export function LiveHollis({
+  active,
+  still = false,
+  label,
+  hint,
+  onPacing,
+  onTap,
+  style,
+  testID,
+}: LiveHollisProps) {
   const tap = useRef<Tap>({ x: 0, y: 0, seq: 0 });
   const size = useRef({ width: 1, height: 1 });
+  const invalidate = useRef<(() => void) | null>(null);
+  const onInvalidate = useCallback((redraw: (() => void) | null) => {
+    invalidate.current = redraw;
+  }, []);
   const onLayout = (e: LayoutChangeEvent) => {
     size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
   };
+  /** A tap at normalised canvas coordinates (x right, y up, both in [-1, 1]). */
+  const poke = (x: number, y: number) => {
+    tap.current = { x, y, seq: tap.current.seq + 1 };
+    invalidate.current?.();
+    onTap?.();
+  };
   const onTouchStart = (e: GestureResponderEvent) => {
     const { locationX, locationY } = e.nativeEvent;
-    tap.current = {
-      x: (locationX / size.current.width) * 2 - 1,
-      y: 1 - (locationY / size.current.height) * 2,
-      seq: tap.current.seq + 1,
-    };
-    onTap?.();
+    poke((locationX / size.current.width) * 2 - 1, 1 - (locationY / size.current.height) * 2);
+  };
+  // TalkBack's double-tap sends 'activate', not a touch: he turns toward the reader, as the hint promises.
+  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
+    if (e.nativeEvent.actionName === 'activate') poke(0.5, 0.2);
   };
   return (
     <View
@@ -113,6 +162,8 @@ export function LiveHollis({ active, label, hint, onPacing, onTap, style, testID
       accessibilityLabel={label}
       accessibilityRole="image"
       {...(hint === undefined ? {} : { accessibilityHint: hint })}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={onAccessibilityAction}
       onLayout={onLayout}
       onTouchStart={onTouchStart}
       style={[styles.stage, style]}
@@ -122,12 +173,13 @@ export function LiveHollis({ active, label, hint, onPacing, onTap, style, testID
         camera={{ fov: FOV_DEG, near: 0.1, far: 80 }}
         // No filmic tone mapping: the palette's colours land on screen as picked, not greyed.
         flat
-        frameloop={active ? 'always' : 'never'}
+        frameloop={active ? (still ? 'demand' : 'always') : 'never'}
         gl={{ antialias: true }}
       >
         <color attach="background" args={[SKY]} />
         <CameraFit />
-        <Tortoise onPacing={onPacing} tap={tap} />
+        <Redraw active={active} onInvalidate={onInvalidate} still={still} />
+        <Tortoise onPacing={onPacing} still={still} tap={tap} />
       </Canvas>
     </View>
   );
