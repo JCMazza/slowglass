@@ -171,11 +171,14 @@ function buildLegs(kit: Kit): Group[] {
   });
 }
 
+/** The lawn runs toward the camera; its far edge tucks under the glasshouse sill. */
+const LAWN_Z = 3.6;
+
 function buildStage(kit: Kit): { readonly ground: Group; readonly shadow: Mesh } {
   const ground = new Group();
-  const edge = kit.part(new CircleGeometry(7.15, 64), kit.flat(C.GROUND_EDGE), [0, -0.005, 0]);
+  const edge = kit.part(new CircleGeometry(7.15, 64), kit.flat(C.GROUND_EDGE), [0, -0.005, LAWN_Z]);
   edge.rotation.x = -Math.PI / 2;
-  const lawn = kit.part(new CircleGeometry(7, 64), kit.flat(C.GROUND), [0, 0, 0]);
+  const lawn = kit.part(new CircleGeometry(7, 64), kit.flat(C.GROUND), [0, 0, LAWN_Z]);
   lawn.rotation.x = -Math.PI / 2;
   ground.add(edge, lawn);
   const shadow = kit.part(new CircleGeometry(1, 32), kit.flat(C.SHADOW, 0.14), [0, 0.01, 0]);

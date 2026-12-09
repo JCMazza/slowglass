@@ -42,7 +42,7 @@ function CameraFit() {
     const distance = Math.max(MIN_DISTANCE, HALF_WIDTH / (Math.tan(halfFov) * (width / height)));
     // A little above him, looking down, so the lawn fills the lower window and he sits at its centre.
     camera.position.set(0, distance * 0.42, distance);
-    camera.lookAt(0, 0.35, 0);
+    camera.lookAt(0, 0.75, 0);
     camera.updateProjectionMatrix();
   }, [camera, width, height]);
   return null;
