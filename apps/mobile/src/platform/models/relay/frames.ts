@@ -3,12 +3,17 @@
  * zod-validated with the contracts' `decodeFrame`; unknown frame types and invalid frames are skipped
  * (SG-RELAY-011), so older apps keep working against newer relays. Relay-only frames (safety, quota, mood,
  * replace) produce no event; the provider hands every frame to the `observe` hook.
+ *
+ * One `error` frame is not a failure: `domain/AllowanceDeferred` is the soft landing (SPEC-006 SG-LIMIT-007).
+ * It ends the stream with that domain error and `retryAt` on the device clock (now + the relay's
+ * `retryAfterMs`), so the chat shows the LIM-01 / LIM-03 card instead of a "problem on our side" alert.
  */
-import { ModelKey, ProviderId, UsdMicros, decodeFrame, type SseFrame } from '@slowglass/contracts';
+import { EpochMs, ModelKey, ProviderId, UsdMicros, decodeFrame, type SseFrame } from '@slowglass/contracts';
 import {
   CONSENT_CODES,
   PROVIDER_CODES,
   parseJsonAt,
+  type Clock,
   type ConsentCode,
   type ModelEvent,
   type ModelStreamError,
@@ -61,6 +66,12 @@ export class FrameDecoder {
   private started = false;
   private text = false;
   private terminal = false;
+  private readonly clock: Pick<Clock, 'now'>;
+
+  /** `clock` is the device clock: it dates the soft landing's `retryAt`. */
+  constructor(clock: Pick<Clock, 'now'>) {
+    this.clock = clock;
+  }
 
   get sawText(): boolean {
     return this.text;
@@ -135,7 +146,23 @@ export class FrameDecoder {
       const code = isConsentCode(f.code) ? f.code : 'ConsentMissing';
       return { type: 'error', error: { kind: 'consent', code }, afterFirstToken: after };
     }
+    if (f.kind === 'domain' && f.code === 'AllowanceDeferred') return this.softLanding(f.retryAfterMs);
     const fallback: ProviderCode = f.kind === 'validation' ? 'InvalidRequest' : 'Unavailable';
     return this.providerError(isProviderCode(f.code) ? f.code : fallback, after, f.retryAfterMs);
+  }
+
+  /**
+   * The soft landing (SG-LIMIT-007): no reply was started and none will be; what the person typed stays
+   * theirs. `retryAt` is absent when the relay named no wait (the card then omits the time).
+   */
+  private softLanding(retryAfterMs: number | undefined): ModelEvent {
+    this.terminal = true;
+    const retryAt =
+      retryAfterMs === undefined ? {} : { retryAt: EpochMs.parse(this.clock.now() + retryAfterMs) };
+    return {
+      type: 'error',
+      error: { kind: 'domain', code: 'AllowanceDeferred', ...retryAt },
+      afterFirstToken: false,
+    };
   }
 }

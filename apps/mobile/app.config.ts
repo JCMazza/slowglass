@@ -7,6 +7,10 @@
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import withAndroidBackupRules from './plugins/with-android-backup-rules.ts';
+import withAndroidLocalRelay, {
+  wantsLocalRelay,
+  withoutAndroidLocalRelay,
+} from './plugins/with-android-local-relay.ts';
 import withAndroidShortNativePaths from './plugins/with-android-short-native-paths.ts';
 import withIosDataProtection from './plugins/with-ios-data-protection.ts';
 import withSentryPrivacy from './plugins/with-sentry-privacy.ts';
@@ -14,6 +18,18 @@ import withSentryPrivacy from './plugins/with-sentry-privacy.ts';
 const BUNDLE_ID = 'com.jcmazza.slowglass';
 /** Read at config time only (not a secret). 'production' switches the App Attest environment. */
 const isProduction = process.env['APP_ENV'] === 'production';
+/**
+ * Non-production builds reach `wrangler dev` on the host (`pnpm --filter @slowglass/relay dev:local`, local
+ * Ollama, no spend) through `adb reverse tcp:8799 tcp:8799`, so the origin is loopback. Clear-text HTTP is a
+ * debug-build allowance; a local release APK needs `SLOWGLASS_LOCAL_RELAY=1` at prebuild (loopback-only
+ * network security config, plugins/with-android-local-relay.ts). Not a secret. Read through
+ * src/config/app-config.ts.
+ */
+const DEV_RELAY_ORIGIN = 'http://127.0.0.1:8799';
+/** Read at config time only (not a secret). Throws when combined with APP_ENV=production. */
+const localRelay = wantsLocalRelay(process.env);
+/** TODO(founder): the production relay origin, once the relay is deployed on its own domain ("ready"). */
+const PRODUCTION_RELAY_ORIGIN: string | null = null;
 
 /** Package config plugins (each listed module ships an app.plugin.js). Local plugins wrap the result below. */
 const PLUGINS: NonNullable<ExpoConfig['plugins']> = [
@@ -92,8 +108,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     experiments: {
       typedRoutes: true,
     },
+    extra: {
+      ...config.extra,
+      // null → the app builds no relay link and the Pane uses its on-device practice reply (never a crash).
+      relayOrigin: isProduction ? PRODUCTION_RELAY_ORIGIN : DEV_RELAY_ORIGIN,
+    },
     plugins: PLUGINS,
   };
   // Local plugins run after the package plugins above, so their manifest/entitlement edits win.
-  return withAndroidShortNativePaths(withSentryPrivacy(withIosDataProtection(withAndroidBackupRules(base))));
+  const withLocal = localRelay ? withAndroidLocalRelay(base) : withoutAndroidLocalRelay(base);
+  return withAndroidShortNativePaths(
+    withSentryPrivacy(withIosDataProtection(withAndroidBackupRules(withLocal))),
+  );
 };

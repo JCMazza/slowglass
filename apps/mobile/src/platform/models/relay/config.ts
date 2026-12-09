@@ -43,8 +43,12 @@ export interface RelayDeps {
   /**
    * The current install token (SPEC-006 SG-LIMIT-016), or null while the install has none. Sent as
    * `Authorization: Bearer`; never logged. Minting and refresh belong to the identity feature (W5).
+   *
+   * Omit it when the injected `fetch` owns the header, as `withInstallToken` (platform/attest) does in the
+   * app: the token is then fetched, refreshed and retried there (async), the adapter sends no
+   * `Authorization` header of its own, and a missing token is that wrapper's business, not an `Auth` error.
    */
-  readonly installToken: () => string | null;
+  readonly installToken?: () => string | null;
   /** A fresh UUIDv7 turn id (core `IdGen`), used once when the relay asks for a restart (SG-RELAY-034). */
   readonly newTurnId: () => TurnId;
   /**

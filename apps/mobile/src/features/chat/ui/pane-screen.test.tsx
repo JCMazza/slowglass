@@ -5,7 +5,7 @@
 import '../../../../__tests__/design-system-mocks';
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import type { ModelEvent, ModelProvider, Reach, ReachKind, SqlDriver } from '@slowglass/core';
-import { ProviderKind } from '@slowglass/contracts';
+import { ProviderKind, TurnId, type SseFrame } from '@slowglass/contracts';
 import {
   createFakeClock,
   createFakeIdGen,
@@ -15,7 +15,7 @@ import {
 import { expectNamedTargets } from '../../../../__tests__/a11y';
 import { openTestDb, reopen, type TestDb } from '../../../../__tests__/test-db';
 import { testDeps, withDeps } from '../../../../__tests__/test-deps';
-import type { AppDeps } from '../../../shared/lib/index';
+import type { AppDeps, RelayFrameListener, RelayLink } from '../../../shared/lib/index';
 import { createChatStore } from '../data/chat-store';
 import { PaneScreen } from './pane-screen';
 
@@ -382,4 +382,56 @@ test('SG-ERR-024 SG-NET-002: words typed while a letter is being saved are not w
     expect(await outbox(db.sql)).toHaveLength(1);
   });
   expect(screen.getByDisplayValue('One thought. And another.')).toBeOnTheScreen();
+});
+
+/** A relay link stub whose provider reports `frame` to the link's listeners mid-reply, as the relay adapter does. */
+function relaySignalling(frame: SseFrame): Pick<AppDeps, 'relay' | 'chat'> {
+  const listeners = new Set<RelayFrameListener>();
+  const turnId = TurnId.parse('019aef3c-7a10-7cc2-8a3e-000000000009');
+  const provider: ModelProvider = {
+    kind: ProviderKind.parse('relay'),
+    capabilities: () => undefined,
+    stream: () =>
+      (async function* () {
+        await Promise.resolve();
+        for (const l of listeners) l(turnId, frame);
+        yield { type: 'text_delta', text: 'Thank you for writing.' };
+        yield FINISH;
+      })(),
+  };
+  const relay: RelayLink = {
+    provider,
+    model: FIXTURE_MODEL_KEY,
+    onFrame: (l) => {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    installTier: async () => null,
+  };
+  return { relay, chat: { provider, modelKey: FIXTURE_MODEL_KEY } };
+}
+
+test('F19 SG-SAFE-015: a relay crisis signal opens the card for a letter the phone did not flag', async () => {
+  const db = await openTestDb();
+  const deps = relaySignalling({ type: 'safety', level: 'crisis', source: 'relay-l2', showCrisisCard: true });
+  const { user } = await setup(db, fakeReach('online'), deps);
+  await write(user, 'Everything feels very heavy lately.');
+  expect(await screen.findByText('Thank you for writing.')).toBeOnTheScreen();
+  expect(await screen.findByTestId('pane-crisis-card')).toBeOnTheScreen();
+});
+
+test('SG-SAFE-015: a relay "concern" signal without the card flag leaves the card closed', async () => {
+  const db = await openTestDb();
+  const deps = relaySignalling({
+    type: 'safety',
+    level: 'concern',
+    source: 'relay-l2',
+    showCrisisCard: false,
+  });
+  const { user } = await setup(db, fakeReach('online'), deps);
+  await write(user, 'A long week.');
+  expect(await screen.findByText('Thank you for writing.')).toBeOnTheScreen();
+  expect(screen.queryByTestId('pane-crisis-card')).toBeNull();
 });

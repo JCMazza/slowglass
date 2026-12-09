@@ -8,6 +8,7 @@
     "test": "vitest run",
     "dev": "wrangler dev",
     "dev:fixture": "wrangler dev --var LLM_MODE:fixture",
+    "dev:local": "wrangler dev --ip 127.0.0.1 --port 8799 --var LLM_MODE:dev --var OLLAMA_BASE_URL:http://127.0.0.1:11434",
     "deploy:dry": "wrangler deploy --dry-run --env production --outdir .wrangler/dry-run"
   },
   "dependencies": {

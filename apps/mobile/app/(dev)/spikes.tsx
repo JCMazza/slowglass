@@ -81,6 +81,12 @@ export default function Spikes() {
       />
       <Button label="S7 ExecuTorch embedder" onPress={run(devSpikes.embedder)} testID="run-s7" />
       <Button
+        label="Storage drill (throwaway keys)"
+        onPress={run(devSpikes.storageDrill)}
+        testID="run-storage-drill"
+      />
+      <Button label="Key-escrow drill" onPress={run(devSpikes.escrowDrill)} testID="run-escrow-drill" />
+      <Button
         label={rig ? 'S5 rig: stop' : 'S5 Skia rig (10 s)'}
         onPress={() => {
           setRig((x) => !x);

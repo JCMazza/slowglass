@@ -48,6 +48,10 @@ export function endFor(e: ModelStreamError): TurnEnd {
       return provider(e);
     case 'consent':
       return { to: 'held', why: 'consent-needed' };
+    // The relay's soft landing (SPEC-006 SG-LIMIT-007): the allowance is spent, so the letter waits on the
+    // phone, held like a quota hold, and goes when Hollis can write again. Never failed, never lost.
+    case 'domain':
+      return { to: 'held', why: 'quota' };
     case 'cancelled':
       return { to: 'cancelled' };
     default:

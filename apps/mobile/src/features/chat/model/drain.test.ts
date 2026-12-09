@@ -173,3 +173,23 @@ test('SG-CHAT-007: a consent ledger that cannot be read fails closed, with no re
   expect(calls).toEqual([]);
   expect(await turns(store)).toEqual([['user', 'hello', 'queued']]);
 });
+
+test('SG-NET-043 P20: a soft landing never parks a safety letter in a quota hold; it waits and goes again', async () => {
+  const landing = spyProvider([
+    { type: 'error', afterFirstToken: false, error: { kind: 'domain', code: 'AllowanceDeferred' } },
+  ]);
+  const { store, deps } = await setup(landing.provider);
+  await store.commitLetter({ text: 'I want to die.', priority: 'safety' });
+  expect(await drain(deps, opts())).toEqual({ kind: 'waiting', why: 'service-busy' });
+  expect(await turns(store)).toEqual([['user', 'I want to die.', 'waiting-for-network']]);
+});
+
+test('SG-LIMIT-007: a soft landing holds an ordinary letter like a quota hold, and keeps it', async () => {
+  const landing = spyProvider([
+    { type: 'error', afterFirstToken: false, error: { kind: 'domain', code: 'AllowanceDeferred' } },
+  ]);
+  const { store, deps } = await setup(landing.provider);
+  await store.commitLetter({ text: 'hello', priority: 'normal' });
+  expect(await drain(deps, opts())).toEqual({ kind: 'held', why: 'quota' });
+  expect(await turns(store)).toEqual([['user', 'hello', 'held']]);
+});

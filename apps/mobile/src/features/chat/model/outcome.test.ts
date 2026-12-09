@@ -19,6 +19,7 @@ describe('endFor (SPEC-025 §6.2.1 subset)', () => {
 
   it('holds on quota and consent, fails on a bad request, cancels on cancel', () => {
     expect(endFor(provider('QuotaExhausted'))).toEqual({ to: 'held', why: 'quota' });
+    expect(endFor({ kind: 'domain', code: 'AllowanceDeferred' })).toEqual({ to: 'held', why: 'quota' });
     expect(endFor({ kind: 'consent', code: 'ConsentMissing' })).toEqual({
       to: 'held',
       why: 'consent-needed',

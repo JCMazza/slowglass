@@ -70,6 +70,30 @@ curl -sN -X POST http://127.0.0.1:8787/v1/turn -H 'content-type: application/jso
   "clientTurnId":"019aef3c-7a10-7cc2-9a3e-000000000001","step":1,"recipients":[]}'
 ```
 
+The app does not use the dev-token route. It registers its own anonymous install pass on the first turn
+(`GET /v1/challenge`, `POST /v1/register`), keeps it in the OS secure store and refreshes it silently
+(`POST /v1/refresh`); nobody signs in. Non-production builds read their relay origin from `extra.relayOrigin`
+in `apps/mobile/app.config.ts` (`http://127.0.0.1:8799`), so run the relay there and forward the port:
+
+```sh
+ollama serve                                  # or the tray app; model: ollama pull qwen3.5:4b
+pnpm --filter @slowglass/relay dev:local      # wrangler dev on 127.0.0.1:8799, LLM_MODE=dev (Ollama, then fixture)
+adb reverse tcp:8799 tcp:8799                 # the emulator's or USB phone's 127.0.0.1:8799 → the host's
+```
+
+A debug build may use clear-text HTTP already. A **release** APK blocks it on Android 9+, so prebuild it
+with `SLOWGLASS_LOCAL_RELAY=1` (`apps/mobile/plugins/with-android-local-relay.ts`): clear text is then
+allowed only to `127.0.0.1` and `localhost`. The flag is refused together with `APP_ENV=production`.
+If the relay is not running, letters wait on the phone ("in the post") and go when it is back.
+
+To check the app's relay link without a phone (they start this relay on `127.0.0.1:8799`, run the app's
+relay link against it, and stop it; the port must be free):
+
+```sh
+pnpm --filter @slowglass/mobile test:live                    # fixture mode: register → turn → step 2 → refresh
+SG_LIVE_OLLAMA=1 pnpm --filter @slowglass/mobile test:live   # also: a real reply from qwen3.5:4b, and a crisis turn
+```
+
 - No token, or a forged one: `401 {kind:"network", code:"AttestationFailed"}`. Expired: `401 … "TokenExpired"`
   (a turn with relay crisis evidence is still answered on an expired but genuine token).
 - Each `clientTurnId` is admitted once per step. Repeating step 1 returns

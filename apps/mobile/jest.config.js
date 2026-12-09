@@ -20,5 +20,7 @@ module.exports = {
   preset: 'jest-expo',
   roots: ['<rootDir>/src', '<rootDir>/plugins', '<rootDir>/__tests__'],
   testMatch: ['**/*.test.ts?(x)'],
+  // `*.live.test.ts` start a real local process (the relay under wrangler dev); see jest.live.config.cjs.
+  testPathIgnorePatterns: ['/node_modules/', '[.]live[.]test[.]ts$'],
   transformIgnorePatterns: [`node_modules/(?!(${TRANSFORM.join('|')})/)`],
 };

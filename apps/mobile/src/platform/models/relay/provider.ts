@@ -12,6 +12,9 @@
  *   so nothing the user typed is lost. A second signal ends the stream with that typed code; never a loop
  *   (SG-RELAY-034/035);
  * - the install token is sent as `Authorization: Bearer`; without one there is no network call (`Auth`).
+ *   When the `installToken` dependency is omitted the injected fetch owns that header (`withInstallToken`);
+ * - the soft landing (`domain/AllowanceDeferred` on HTTP 200, SPEC-006 SG-LIMIT-007) ends the stream with
+ *   that domain error and the time Hollis can write again; it is not a provider failure (SG-RELAY-041).
  * Boundary file: the one try/catch around fetch and the body reader lives here. Content-free: no text is
  * logged; the body is never read into a log.
  */
@@ -131,8 +134,8 @@ async function restartCode(res: FetchResponseLike): Promise<RestartCode | null> 
 
 interface Post {
   readonly body: RelayTurnRequest;
-  /** The install token: a header only, never logged. */
-  readonly token: string;
+  /** The install token: a header only, never logged. Undefined: the injected fetch sets the header. */
+  readonly token: string | undefined;
   readonly signal: AbortSignal;
 }
 
@@ -142,7 +145,7 @@ function post(call: Call, p: Post) {
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
-      [INSTALL_TOKEN_HEADER]: `${INSTALL_TOKEN_SCHEME} ${p.token}`,
+      ...(p.token === undefined ? {} : { [INSTALL_TOKEN_HEADER]: `${INSTALL_TOKEN_SCHEME} ${p.token}` }),
     },
     body: JSON.stringify(p.body),
     signal: p.signal,
@@ -164,7 +167,7 @@ async function* attempt(
     session: call.deps.session(),
     ledger: call.ledger,
   });
-  const token = call.deps.installToken();
+  const token = call.deps.installToken === undefined ? undefined : call.deps.installToken();
   if (!built.ok || token === null) {
     yield dec.providerError(built.ok ? 'Auth' : built.code, false);
     return 'final';
@@ -181,7 +184,7 @@ async function* attempt(
 }
 
 async function* streamTurn(call: Call, req: ModelRequest, ctx: CallContext): AsyncGenerator<ModelEvent> {
-  const dec = new FrameDecoder();
+  const dec = new FrameDecoder(ctx.clock);
   const turnId = TurnId.safeParse(req.meta.turnId);
   if (!turnId.success) {
     yield dec.providerError('InvalidRequest', false);

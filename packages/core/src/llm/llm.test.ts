@@ -158,6 +158,8 @@ const errorArb: fc.Arbitrary<ModelStreamError> = fc.oneof(
     })
     .map((r) => providerError(r.code, r)),
   fc.constant<ModelStreamError>({ kind: 'cancelled', reason: 'user' }),
+  // The soft landing (SPEC-005 SG-RELAY-044): a domain error in the stream union, never retried.
+  fc.constant<ModelStreamError>({ kind: 'domain', code: 'AllowanceDeferred' }),
 );
 const retryArb = fc.record({
   attempt: fc.integer({ min: 0, max: 3 }),

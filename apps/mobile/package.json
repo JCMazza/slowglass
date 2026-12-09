@@ -9,6 +9,7 @@
     "prebuild": "expo prebuild --platform android --clean",
     "typecheck": "tsc -p tsconfig.json",
     "test": "jest --ci",
+    "test:live": "jest --ci --config jest.live.config.cjs",
     "doctor": "expo-doctor"
   },
   "dependencies": {

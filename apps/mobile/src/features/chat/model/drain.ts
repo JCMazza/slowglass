@@ -10,7 +10,7 @@ import { SupportRef, type TurnState, type WaitWhy } from '@slowglass/contracts';
 import type { AbortSignalLike, AsyncResult, Clock, Logger, ReachKind, StorageError } from '@slowglass/core';
 import type { ChatModel } from '../../../shared/lib/index';
 import type { ChatStore, PendingRow } from '../data/chat-store';
-import { endFor } from './outcome';
+import { endFor, type TurnEnd } from './outcome';
 import { buildRequest, HISTORY_LETTERS } from './request';
 
 export interface DrainDeps {
@@ -68,13 +68,23 @@ async function stream(d: DrainDeps, rows: readonly PendingRow[], o: DrainOptions
   return { error: await settle(d, rows, { kind: 'cancelled', reason: 'unmount' }) };
 }
 
+/**
+ * SG-NET-043 (P20): a turn holding a safety letter is never parked in a quota hold. The relay grants the crisis
+ * exemption only on its own evidence, so it can soft-land a letter only the phone's L0 flagged; such a turn
+ * waits as "service busy" and goes on the next drain instead. Consent holds still apply.
+ */
+function safetyEnd(end: TurnEnd, rows: readonly PendingRow[]): TurnEnd {
+  if (end.to !== 'held' || end.why === 'consent-needed') return end;
+  return rows.some((r) => r.priority === 'safety') ? { to: 'waiting', why: 'service-busy' } : end;
+}
+
 async function settle(
   d: DrainDeps,
   rows: readonly PendingRow[],
   e: Parameters<typeof endFor>[0],
 ): Promise<DrainOutcome> {
   if (e.kind !== 'cancelled') d.logger.error(e);
-  const end = endFor(e);
+  const end = safetyEnd(endFor(e), rows);
   const now = d.clock.now();
   switch (end.to) {
     case 'waiting':

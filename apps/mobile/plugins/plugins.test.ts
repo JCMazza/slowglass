@@ -8,8 +8,19 @@ import {
   dataExtractionRulesXml,
   fullBackupContentXml,
 } from './with-android-backup-rules';
+import {
+  applyNetworkSecurityConfig,
+  dropNetworkSecurityConfig,
+  networkSecurityConfigXml,
+  wantsLocalRelay,
+} from './with-android-local-relay';
 import { EXCLUDE_DB_SWIFT, FILE_PROTECTION_CLASS_C, insertAfterAnchor } from './with-ios-data-protection';
-import { appendShortCxx, insertAppShortCxx, setObjectPathMax } from './with-android-short-native-paths';
+import {
+  appendShortCxx,
+  insertAppShortCxx,
+  setObjectPathMax,
+  setWindowsCmakeVersion,
+} from './with-android-short-native-paths';
 import { SENTRY_META } from './with-sentry-privacy';
 
 const includes = (xml: string) => [...xml.matchAll(/<include [^>]*path="([^"]+)"/g)].map((m) => m[1]);
@@ -29,9 +40,10 @@ describe('Android backup rules', () => {
     );
   });
 
-  test('SecureStore prefs are excluded explicitly', () => {
+  test('SG-BAK-004 nothing outside files/backup/ is named, so SecureStore prefs can never be backed up', () => {
     for (const xml of [dataExtractionRulesXml(), fullBackupContentXml()]) {
-      expect(xml).toContain('<exclude domain="sharedpref" path="SecureStore.xml"/>');
+      expect(xml).not.toMatch(/domain="(sharedpref|database|root|external|device_[a-z]+)"/);
+      expect(xml).not.toContain('<exclude');
     }
   });
 
@@ -110,4 +122,59 @@ test("CMake hashes long object paths: Expo's 1024 default is replaced by 240", (
     { type: 'property', key: 'newArchEnabled', value: 'true' },
     { type: 'property', key: 'expo.android.cmakeObjectPathMax', value: '240' },
   ]);
+});
+
+test('CMake 3.31.6 (long-path ninja) is pinned only when prebuild runs on Windows', () => {
+  const stale = [{ type: 'property', key: 'android.cmakeVersion', value: '3.22.1' }] as const;
+  expect(setWindowsCmakeVersion(stale, 'win32')).toEqual([
+    { type: 'property', key: 'android.cmakeVersion', value: '3.31.6' },
+  ]);
+  expect(setWindowsCmakeVersion(stale, 'linux')).toEqual([]);
+  expect(setWindowsCmakeVersion([], 'darwin')).toEqual([]);
+});
+
+describe('Local relay clear text (SLOWGLASS_LOCAL_RELAY=1 only)', () => {
+  test('clear text is allowed only to 127.0.0.1 and localhost, never subdomains, blocked everywhere else', () => {
+    const xml = networkSecurityConfigXml();
+    expect(xml).toContain('<base-config cleartextTrafficPermitted="false"/>');
+    const domains = [...xml.matchAll(/<domain includeSubdomains="false">([^<]+)<\/domain>/g)].map(
+      (m) => m[1],
+    );
+    expect(domains).toEqual(['127.0.0.1', 'localhost']);
+    expect(xml).not.toContain('includeSubdomains="true"');
+    expect(xml.match(/cleartextTrafficPermitted="true"/g)).toHaveLength(1);
+  });
+
+  test('the application element points at the config and drops a blanket clear-text switch', () => {
+    const app = applyNetworkSecurityConfig({
+      $: { 'android:name': '.MainApplication', 'android:usesCleartextTraffic': 'true' },
+    });
+    expect(app.$).toEqual({
+      'android:name': '.MainApplication',
+      'android:networkSecurityConfig': '@xml/slowglass_network_security_config',
+    });
+  });
+
+  test('a build without the flag removes a config left by an earlier flagged prebuild, and nothing else', () => {
+    const stale = dropNetworkSecurityConfig({
+      $: {
+        'android:name': '.MainApplication',
+        'android:networkSecurityConfig': '@xml/slowglass_network_security_config',
+      },
+    });
+    expect(stale.$).toEqual({ 'android:name': '.MainApplication' });
+    const other = dropNetworkSecurityConfig({
+      $: { 'android:name': '.MainApplication', 'android:networkSecurityConfig': '@xml/someone_else' },
+    });
+    expect(other.$['android:networkSecurityConfig']).toBe('@xml/someone_else');
+  });
+
+  test('opt-in by flag, and refused for a production build', () => {
+    expect(wantsLocalRelay({})).toBe(false);
+    expect(wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: 'true' })).toBe(false);
+    expect(wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: '1' })).toBe(true);
+    expect(() => wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: '1', APP_ENV: 'production' })).toThrow(
+      /local builds only/,
+    );
+  });
 });
