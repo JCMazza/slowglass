@@ -68,13 +68,14 @@ test('screen readers reach the Hollis tap through the activate action [SG-RIG-31
 });
 
 describe('a tap is one finger lifted near where it went down [SG-RIG-312]', () => {
-  const touch = (pageX: number, pageY: number, fingers = 1) => ({
+  const touch = (pageX: number, pageY: number, { identifier = 1, elsewhere = 0 } = {}) => ({
     nativeEvent: {
+      identifier,
       pageX,
       pageY,
       locationX: pageX - 10,
       locationY: pageY - 20,
-      touches: Array(fingers).fill({}),
+      touches: Array(1 + elsewhere).fill({}),
     },
   });
   const setup = async () => {
@@ -83,23 +84,25 @@ describe('a tap is one finger lifted near where it went down [SG-RIG-312]', () =
     return { onTap, tap: result.current };
   };
 
-  test('a still touch taps at its lift point in view coordinates', async () => {
+  test('a still touch taps at its lift point in view coordinates, even with a thumb resting elsewhere', async () => {
     const { onTap, tap } = await setup();
-    tap.onTouchStart(touch(50, 60) as never);
-    tap.onTouchEnd(touch(54, 62, 0) as never);
+    tap.onTouchStart(touch(50, 60, { elsewhere: 1 }) as never);
+    tap.onTouchEnd(touch(54, 62, { elsewhere: 1 }) as never);
     expect(onTap).toHaveBeenCalledWith(44, 42);
   });
 
-  test('a drag past the slop, a second finger or a cancel is not a tap', async () => {
+  test('a drag past the slop, a second finger on the view or a cancel is not a tap', async () => {
     const { onTap, tap } = await setup();
     tap.onTouchStart(touch(50, 60) as never);
     tap.onTouchMove(touch(50, 60 + TAP_SLOP_PX + 1) as never);
-    tap.onTouchEnd(touch(50, 60, 0) as never);
-    tap.onTouchStart(touch(50, 60, 2) as never);
-    tap.onTouchEnd(touch(50, 60, 1) as never);
+    tap.onTouchEnd(touch(50, 60) as never);
+    tap.onTouchStart(touch(50, 60) as never);
+    tap.onTouchStart(touch(80, 90, { identifier: 2 }) as never);
+    tap.onTouchEnd(touch(80, 90, { identifier: 2 }) as never);
+    tap.onTouchEnd(touch(50, 60) as never);
     tap.onTouchStart(touch(50, 60) as never);
     tap.onTouchCancel();
-    tap.onTouchEnd(touch(50, 60, 0) as never);
+    tap.onTouchEnd(touch(50, 60) as never);
     expect(onTap).not.toHaveBeenCalled();
   });
 });

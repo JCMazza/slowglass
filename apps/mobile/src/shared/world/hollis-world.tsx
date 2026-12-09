@@ -153,16 +153,20 @@ export function HollisWorld(props: HollisWorldProps) {
       style={[styles.stage, style]}
       testID={testID}
     >
-      <Canvas
-        camera={{ fov: FOV_DEG, near: 0.1, far: 200 }}
-        // No filmic tone mapping: the palette lands on screen as picked.
-        flat
-        frameloop={active && foreground ? 'always' : 'never'}
-        gl={{ antialias: true }}
-        shadows={shadows ? 'percentage' : false}
-      >
-        <Stage onCamera={onCamera} scene={scene} />
-      </Canvas>
+      {/* The Canvas's own PanResponder would claim every touch (and block a parent ScrollView on Android): the
+          scene uses no r3f pointer events, so touches go to this View's tap handlers instead. */}
+      <View pointerEvents="none" style={styles.stage}>
+        <Canvas
+          camera={{ fov: FOV_DEG, near: 0.1, far: 200 }}
+          // No filmic tone mapping: the palette lands on screen as picked.
+          flat
+          frameloop={active && foreground ? 'always' : 'never'}
+          gl={{ antialias: true }}
+          shadows={shadows ? 'percentage' : false}
+        >
+          <Stage onCamera={onCamera} scene={scene} />
+        </Canvas>
+      </View>
     </View>
   );
 }
