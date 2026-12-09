@@ -1,0 +1,261 @@
+<!doctype html>
+<!--
+  Hollis world preview (dev only, never shipped). Mounts the same scene kit the app uses (../kit.ts) in a
+  browser with the vendored three.js, with buttons for every pose and time of day. See README.md to build and
+  serve it. URL params: pose, time, framing (hollis|diorama), letter=1, reduce=1, shadows=0, wide=1,
+  shot=1 (canvas fills the window, for screenshots), at=<seconds> (run the clock to that time first),
+  freeze=1 (hold that moment).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hollis world · preview</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        --butter: #fff3cf;
+        --ink: #16302b;
+        --cobalt: #2b50d6;
+        --chalk: #fffdf5;
+        --mint: #d3f2e1;
+      }
+      body {
+        margin: 0;
+        background: var(--butter);
+        color: var(--ink);
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        display: flex;
+        gap: 24px;
+        padding: 20px;
+        align-items: flex-start;
+      }
+      #stage {
+        width: 390px;
+        height: 640px;
+        border-radius: 195px 195px 24px 24px;
+        overflow: hidden;
+        border: 6px solid var(--chalk);
+        box-shadow: 0 10px 30px rgba(22, 48, 43, 0.15);
+        flex: none;
+      }
+      body.wide #stage {
+        width: 960px;
+        height: 600px;
+        border-radius: 24px;
+      }
+      body.shot {
+        padding: 0;
+        background: var(--chalk);
+      }
+      body.shot #stage {
+        width: 100vw;
+        height: 100vh;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      body.shot .panel {
+        display: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-width: 360px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      button {
+        font: inherit;
+        border: 2px solid var(--ink);
+        background: var(--chalk);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 4px 12px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: var(--cobalt);
+        border-color: var(--cobalt);
+        color: var(--chalk);
+      }
+      .label {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        opacity: 0.7;
+      }
+      #stats {
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+        background: var(--mint);
+        border-radius: 12px;
+        padding: 8px 12px;
+        white-space: pre;
+      }
+    </style>
+    <script type="importmap">
+      { "imports": { "three": "/vendor/three/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div class="panel">
+      <h1>Hollis world</h1>
+      <div class="label">Pose</div>
+      <div class="row" id="poses"></div>
+      <div class="label">Time of day</div>
+      <div class="row" id="times"></div>
+      <div class="label">Scene</div>
+      <div class="row">
+        <button id="framing" aria-pressed="false">Whole diorama</button>
+        <button id="letter" aria-pressed="false">Letter arrives</button>
+        <button id="reduce" aria-pressed="false">Reduce motion</button>
+        <button id="wide" aria-pressed="false">Wide canvas</button>
+      </div>
+      <div class="label">Frame cost</div>
+      <div id="stats">…</div>
+      <div class="label">Tap Hollis to see his tap reaction; tap elsewhere and he looks there.</div>
+    </div>
+    <script type="module">
+      import * as THREE from 'three';
+      import { createHollisScene, FOV_DEG, POSES, TIMES_OF_DAY } from './kit.js';
+
+      const q = new URLSearchParams(location.search);
+      const flag = (k) => q.get(k) === '1';
+      if (flag('wide')) document.body.classList.add('wide');
+      if (flag('shot')) document.body.classList.add('shot');
+      const stage = document.getElementById('stage');
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+      renderer.shadowMap.enabled = q.get('shadows') !== '0';
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      stage.appendChild(renderer.domElement);
+      const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.1, 200);
+      const three = new THREE.Scene();
+      const world = createHollisScene({
+        pose: q.get('pose') ?? 'idle',
+        timeOfDay: q.get('time') ?? 'afternoon',
+        framing: q.get('framing') ?? 'hollis',
+        reduceMotion: flag('reduce'),
+        shadows: q.get('shadows') !== '0',
+      });
+      three.add(world.root);
+      window.__world = world;
+      // One synchronous frame with counters, for measuring when the tab is in the background.
+      window.__measure = () => {
+        renderer.info.reset();
+        world.update(1 / 60, camera);
+        renderer.render(three, camera);
+        const i = renderer.info;
+        return { calls: i.render.calls, triangles: i.render.triangles, programs: i.programs.length };
+      };
+      let framing = q.get('framing') ?? 'hollis';
+      let letter = flag('letter');
+      let reduce = flag('reduce');
+      world.setLetter(letter);
+
+      function size() {
+        const w = stage.clientWidth;
+        const h = stage.clientHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      size();
+      addEventListener('resize', size);
+
+      const press = (el, on) => el.setAttribute('aria-pressed', String(on));
+      function group(id, items, current, onPick) {
+        const row = document.getElementById(id);
+        const buttons = items.map((item) => {
+          const b = document.createElement('button');
+          b.textContent = item;
+          b.dataset.value = item;
+          press(b, item === current);
+          b.onclick = () => {
+            buttons.forEach((x) => press(x, x === b));
+            onPick(item);
+          };
+          row.appendChild(b);
+          return b;
+        });
+      }
+      group('poses', POSES, q.get('pose') ?? 'idle', (p) => world.setPose(p));
+      group('times', TIMES_OF_DAY, q.get('time') ?? 'afternoon', (t) => world.setTimeOfDay(t));
+      const toggle = (id, initial, onToggle) => {
+        const b = document.getElementById(id);
+        press(b, initial);
+        b.onclick = () => {
+          const on = b.getAttribute('aria-pressed') !== 'true';
+          press(b, on);
+          onToggle(on);
+        };
+      };
+      toggle('framing', framing === 'diorama', (on) => world.setFraming(on ? 'diorama' : 'hollis'));
+      toggle('letter', letter, (on) => world.setLetter(on));
+      toggle('reduce', reduce, (on) => world.setReduceMotion(on));
+      toggle('wide', flag('wide'), (on) => {
+        document.body.classList.toggle('wide', on);
+        size();
+      });
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        const r = renderer.domElement.getBoundingClientRect();
+        const x = ((e.clientX - r.left) / r.width) * 2 - 1;
+        const y = 1 - ((e.clientY - r.top) / r.height) * 2;
+        const hit = world.tap(x, y, camera);
+        document.title = hit ? 'Hollis world · tapped Hollis' : 'Hollis world · preview';
+      });
+
+      const stats = document.getElementById('stats');
+      renderer.info.autoReset = false;
+      let last = performance.now();
+      let frames = 0;
+      let acc = 0;
+      function frame(now) {
+        const dt = freeze ? 0 : Math.min(0.1, (now - last) / 1000);
+        last = now;
+        world.update(dt, camera);
+        renderer.info.reset();
+        renderer.render(three, camera);
+        frames += 1;
+        acc += dt;
+        if (acc >= 0.5) {
+          const i = renderer.info;
+          stats.textContent =
+            `fps         ${(frames / acc).toFixed(0)}\n` +
+            `draw calls  ${i.render.calls} (incl. shadow pass)\n` +
+            `triangles   ${i.render.triangles.toLocaleString()}\n` +
+            `geometries  ${i.memory.geometries}  textures ${i.memory.textures}\n` +
+            `programs    ${i.programs.length}\n` +
+            `pose        ${world.hollis.pose()}  ·  ${world.world.timeOfDay()}`;
+          window.__stats = { calls: i.render.calls, triangles: i.render.triangles };
+          frames = 0;
+          acc = 0;
+        }
+        requestAnimationFrame(frame);
+      }
+      // at=<s>: advance the scene to a moment (e.g. mid-wave) before the first frame, for repeatable shots.
+      const at = Number(q.get('at') ?? 0);
+      const freeze = flag('freeze');
+      for (let t = 0; t < at; t += 1 / 60) world.update(1 / 60, camera);
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
