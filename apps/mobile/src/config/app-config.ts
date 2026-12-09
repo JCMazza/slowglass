@@ -3,10 +3,10 @@
  * are validated here, at the trust boundary, before anything uses them. Nothing in this file is a secret:
  * the relay origin is public and the app holds no API key.
  *
- * Dev builds talk to `wrangler dev` on the host through `adb reverse tcp:8787 tcp:8787`, so the origin is
- * loopback (`http://localhost:8787`): the relay's dev routes answer only on a loopback host, and Android
- * allows clear-text HTTP in debug builds only. A release build has no origin until the founder deploys the
- * relay; chat then stays on "letter for later" instead of failing.
+ * Non-production builds talk to `wrangler dev` on the host through `adb reverse tcp:8799 tcp:8799`, so the
+ * origin is loopback (`http://127.0.0.1:8799`). Android allows clear-text HTTP in debug builds; a local
+ * release APK needs `SLOWGLASS_LOCAL_RELAY=1` at prebuild (loopback only). A production build has no origin
+ * until the founder deploys the relay; the Pane then uses its on-device practice reply instead of failing.
  */
 import * as z from 'zod';
 import { parseAt, type Result, type ValidationError } from '@slowglass/core';

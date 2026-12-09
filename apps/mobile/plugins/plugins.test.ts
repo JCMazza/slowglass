@@ -8,6 +8,11 @@ import {
   dataExtractionRulesXml,
   fullBackupContentXml,
 } from './with-android-backup-rules';
+import {
+  applyNetworkSecurityConfig,
+  networkSecurityConfigXml,
+  wantsLocalRelay,
+} from './with-android-local-relay';
 import { EXCLUDE_DB_SWIFT, FILE_PROTECTION_CLASS_C, insertAfterAnchor } from './with-ios-data-protection';
 import {
   appendShortCxx,
@@ -125,4 +130,36 @@ test('CMake 3.31.6 (long-path ninja) is pinned only when prebuild runs on Window
   ]);
   expect(setWindowsCmakeVersion(stale, 'linux')).toEqual([]);
   expect(setWindowsCmakeVersion([], 'darwin')).toEqual([]);
+});
+
+describe('Local relay clear text (SLOWGLASS_LOCAL_RELAY=1 only)', () => {
+  test('clear text is allowed only to 127.0.0.1 and localhost, never subdomains, blocked everywhere else', () => {
+    const xml = networkSecurityConfigXml();
+    expect(xml).toContain('<base-config cleartextTrafficPermitted="false"/>');
+    const domains = [...xml.matchAll(/<domain includeSubdomains="false">([^<]+)<\/domain>/g)].map(
+      (m) => m[1],
+    );
+    expect(domains).toEqual(['127.0.0.1', 'localhost']);
+    expect(xml).not.toContain('includeSubdomains="true"');
+    expect(xml.match(/cleartextTrafficPermitted="true"/g)).toHaveLength(1);
+  });
+
+  test('the application element points at the config and drops a blanket clear-text switch', () => {
+    const app = applyNetworkSecurityConfig({
+      $: { 'android:name': '.MainApplication', 'android:usesCleartextTraffic': 'true' },
+    });
+    expect(app.$).toEqual({
+      'android:name': '.MainApplication',
+      'android:networkSecurityConfig': '@xml/slowglass_network_security_config',
+    });
+  });
+
+  test('opt-in by flag, and refused for a production build', () => {
+    expect(wantsLocalRelay({})).toBe(false);
+    expect(wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: 'true' })).toBe(false);
+    expect(wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: '1' })).toBe(true);
+    expect(() => wantsLocalRelay({ SLOWGLASS_LOCAL_RELAY: '1', APP_ENV: 'production' })).toThrow(
+      /local builds only/,
+    );
+  });
 });
