@@ -15,6 +15,7 @@ export {
   Heading,
   Icon,
   ListRow,
+  MIN_TARGET,
   Pane,
   RADIUS,
   SPACE,

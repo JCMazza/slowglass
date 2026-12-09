@@ -31,6 +31,39 @@ export const EN_US = {
   'door.cancel': 'Cancel in two taps, any time.',
   'door.enter': 'Come in',
 
+  // ---- Paywall before the payoff (SPEC-033 SG-BILL-001..005; plain register: the house speaks about money) ----
+  'paywall.eyebrow': 'Before you go in',
+  'paywall.title': '{name} is ready. First, the plain part.',
+  'paywall.lede': 'Here is what Slowglass costs, and what stays free for good.',
+  'paywall.plateLabel': 'Membership',
+  'paywall.monthly': '{price} a month',
+  'paywall.monthlyNote': 'Billed each month',
+  'paywall.yearly': '{price} a year',
+  'paywall.yearlyNote': 'About {perMonth} a month, billed once a year',
+  'paywall.planHint': 'Starts the free preview. Payments open later.',
+  'paywall.cancel': 'Cancel any time from Settings. No forms, no phone calls, no questions.',
+  'paywall.freeTitle': 'Free for good',
+  'paywall.free': '{name}, everything he remembers, crisis help, and about {letters} letters a week.',
+  'paywall.preview': 'Start the {days}-day preview',
+  'paywall.previewNote':
+    'No card. Nothing is charged, so there is nothing to cancel. After {days} days you stay on the free plan unless you choose one.',
+  'paywall.storeTitle': 'Payments open with the store release',
+  'paywall.storeBody': 'Nothing was charged. Your {days}-day preview has started instead.',
+  'paywall.carryOn': 'Carry on',
+
+  // ---- The ask to write (SPEC-033 SG-NOTIFY-001..003; plain register for the ask, Hollis only in the sample) ----
+  'write.title': '{name} would like to write to you',
+  'write.lede': 'Now and then, when he has a reason, he writes a short note. Here is the kind of thing.',
+  'write.sampleLabel': 'A sample note',
+  'write.sample':
+    "Because it's Sunday: the heron came back to the pond. He stood on one leg for an hour. I timed him.",
+  'write.ask': 'Can Slowglass let you know when a note arrives? Your phone will ask you to allow it.',
+  'write.private': "Notices on your lock screen won't show what a note says.",
+  'write.channel': 'Notes from Hollis',
+  'write.yes': 'Yes, let me know',
+  'write.notNow': 'Not now',
+  'write.later': "You can change this later in your phone's Settings.",
+
   // ---- Age gate (SG-AGE-002..005; neutral, no hint of which answer passes) ----
   'age.checking': 'One moment.',
   'age.title': 'When were you born?',
