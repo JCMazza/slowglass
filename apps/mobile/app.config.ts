@@ -41,7 +41,11 @@ const PLUGINS: NonNullable<ExpoConfig['plugins']> = [
     'expo-build-properties',
     {
       // react-native-executorch: Android 8.0+ (minSdk 26) and iOS 17.0+.
-      android: { minSdkVersion: 26 },
+      android: {
+        minSdkVersion: 26,
+        // expo-gl ships no keep rules; R8 strips GLView's constructor and the live Hollis crashes on home.
+        extraProguardRules: '-keep class expo.modules.gl.** { *; }',
+      },
       ios: { deploymentTarget: '17.0' },
     },
   ],
