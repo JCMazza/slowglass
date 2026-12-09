@@ -80,7 +80,7 @@ test('SG-ONBOARD-001 SG-ONBOARD-004 SG-ONBOARD-005 SG-ONBOARD-009 SG-AID-004: an
     clock: createFakeClock(DEC_7_2026),
     ageSignal: signal({ kind: 'adult' }),
   });
-  await render(<OnboardingFlow onDone={onDone} />, { wrapper: withDeps(again) });
+  const second = await render(<OnboardingFlow onDone={onDone} />, { wrapper: withDeps(again) });
   await user.press(await screen.findByRole('button', { name: 'Keep everything on this phone' }));
   await screen.findByTestId('onboarding-naming');
   expectNamedTargets();
@@ -94,6 +94,15 @@ test('SG-ONBOARD-001 SG-ONBOARD-004 SG-ONBOARD-005 SG-ONBOARD-009 SG-AID-004: an
   await waitFor(() => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
+  // A re-render with a fresh callback must not navigate a second time (it would stack a second Pane).
+  await second.rerender(
+    <OnboardingFlow
+      onDone={() => {
+        onDone();
+      }}
+    />,
+  );
+  expect(onDone).toHaveBeenCalledTimes(1);
   expect(await rows(db.sql, "SELECT value_json AS v FROM setting WHERE key = 'hollis.name'")).toEqual([
     { v: '{"name":"Wren"}' },
   ]);

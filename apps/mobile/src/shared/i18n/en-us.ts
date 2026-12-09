@@ -91,6 +91,18 @@ export const EN_US = {
     "{name}'s portrait sitting comes in a later build. For now, the Pane is open and he would be glad of a letter.",
   'sitting.finish': 'Go to the Pane',
 
+  // ---- Home: Hollis in his glasshouse (hollis register for the greeting; plain for labels) ----
+  'home.greeting.morning': 'Morning. The ferns were up before me.',
+  'home.greeting.afternoon': "Afternoon. The glass is warm and I'm in no hurry.",
+  'home.greeting.evening': "Evening. I've lit the lamps.",
+  'home.greeting.night': "Late, isn't it. I'll keep the lamp low.",
+  'home.hollisLabel': '{name}, the tortoise, in his glasshouse',
+  'home.hollisHint': 'Tap, and he turns to look',
+  'home.write': 'Write to {name}',
+  'home.writeHint': 'Opens the Pane, where your letters to {name} live',
+  'home.notebook': 'Open the notebook',
+  'home.notebookHint': 'What {name} has written down',
+
   // ---- The Pane (SG-CHAT-001/005; SG-AID-001) ----
   'pane.aiMark': 'AI',
   'pane.aiLabel': '{name}, an AI companion',

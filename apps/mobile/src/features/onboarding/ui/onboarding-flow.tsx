@@ -2,7 +2,7 @@
  * The onboarding flow (SPEC-030 SG-ONBOARD-001): Door → age → "Hollis is an AI" → thinking service → naming →
  * Sitting. One route; the steps are the §6.2 state machine. No GLP-1 or health step (A12, SPEC-027).
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { Decision } from '@slowglass/contracts/privacy';
 import type { SqlDriver } from '@slowglass/core';
 import { createIdGen, noAgeSignal, useDeps } from '../../../shared/lib/index';
@@ -76,8 +76,13 @@ function Steps({ snapshot, store, sql, onDone, config = ONBOARDING_CONFIG }: Ste
     },
     [advance, store, clock],
   );
+  // Once only: the route's onDone navigates (replace home, push the Pane), so a re-render with a fresh
+  // callback must not push a second Pane.
+  const finished = useRef(false);
   useEffect(() => {
-    if (flow.step === 'done') onDone();
+    if (flow.step !== 'done' || finished.current) return;
+    finished.current = true;
+    onDone();
   }, [flow.step, onDone]);
   const problem = flow.problem ? <Text tone="problem">{t('errors.UNK-03.body')}</Text> : null;
   switch (flow.step) {
