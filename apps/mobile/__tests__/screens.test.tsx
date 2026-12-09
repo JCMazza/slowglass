@@ -5,7 +5,7 @@ import './design-system-mocks';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { err } from '@slowglass/core';
 import Gallery from '../app/(dev)/gallery';
-import Bench from '../app/(home)/index';
+import Rooms from '../app/(dev)/rooms';
 import { CrisisLine, RootErrorBoundary, RouteErrorBoundary } from '../src/shared/ui/index';
 import { testDeps, withDeps } from './test-deps';
 
@@ -54,8 +54,8 @@ test('the dev gallery shows a DB failure by code only', async () => {
   expect(await screen.findByText('failed: CipherUnavailable')).toBeOnTheScreen();
 });
 
-test('the Bench links every room', async () => {
-  await render(<Bench />, { wrapper: withDeps(testDeps()) });
+test('the dev rooms list links every room', async () => {
+  await render(<Rooms />, { wrapper: withDeps(testDeps()) });
   for (const room of ['Pane', 'Notebook', 'Rituals', 'Errands', 'Settings']) {
     expect(screen.getByText(room)).toBeOnTheScreen();
   }

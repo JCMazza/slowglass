@@ -64,6 +64,9 @@ export default function Gallery() {
       <Link href="/spikes" style={styles.link} testID="open-dev-spikes">
         M0 spikes
       </Link>
+      <Link href="/hollis-3d" style={styles.link} testID="open-dev-hollis-3d">
+        Native 3D spike
+      </Link>
       <Link href="/design" style={styles.link} testID="open-dev-design">
         Design tokens and type
       </Link>
