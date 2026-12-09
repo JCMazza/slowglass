@@ -45,6 +45,20 @@ export function applyNetworkSecurityConfig(app: ManifestApp): ManifestApp {
   return Object.assign(app, { $: attrs });
 }
 
+/**
+ * Undoes `applyNetworkSecurityConfig` when an earlier flagged prebuild left it in a reused `android/` folder
+ * (prebuild without `--clean`). Only our own config is removed. Pure: mutates only the given manifest node.
+ */
+export function dropNetworkSecurityConfig(app: ManifestApp): ManifestApp {
+  if (app.$['android:networkSecurityConfig'] !== `@xml/${NETWORK_SECURITY_CONFIG}`) return app;
+  const attrs: Record<string, string> = Object.fromEntries(
+    Object.entries({ ...app.$ }).flatMap(([k, v]) =>
+      k === 'android:networkSecurityConfig' || v === undefined ? [] : [[k, v] as const],
+    ),
+  );
+  return Object.assign(app, { $: attrs });
+}
+
 /** Should this prebuild allow loopback clear text? Throws for a production build (never ship this). */
 export function wantsLocalRelay(env: Readonly<Record<string, string | undefined>>): boolean {
   if (env['SLOWGLASS_LOCAL_RELAY'] !== '1') return false;
@@ -68,5 +82,12 @@ const withAndroidLocalRelay: ConfigPlugin = (config) => {
     },
   ]);
 };
+
+/** Applied when the flag is absent: a normal build never keeps a loopback clear-text exception. */
+export const withoutAndroidLocalRelay: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (cfg) => {
+    dropNetworkSecurityConfig(AndroidConfig.Manifest.getMainApplicationOrThrow(cfg.modResults));
+    return cfg;
+  });
 
 export default withAndroidLocalRelay;

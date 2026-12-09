@@ -109,6 +109,21 @@ function useModel(sql: SqlDriver, name: string, cloudNotices: readonly CloudNoti
   return { model, consent };
 }
 
+/**
+ * F19 / SG-SAFE-015 / SG-SAFE-022: the relay's own crisis signal (relay L0/L2 or the output check) opens the
+ * bundled card too, for a letter the phone's L0 did not flag. The card never depends on this path.
+ */
+function useRelayCrisisSignal(open: (on: boolean) => void): void {
+  const { relay } = useDeps();
+  useEffect(
+    () =>
+      relay?.onFrame((_turnId, frame) => {
+        if (frame.type === 'safety' && frame.showCrisisCard) open(true);
+      }),
+    [relay, open],
+  );
+}
+
 export function usePane(sql: SqlDriver, name: string, cloudNotices: readonly CloudNotice[]) {
   const { clock, logger } = useDeps();
   const store = useMemo(() => createChatStore({ sql, clock, ids: createIdGen(clock) }), [sql, clock]);
@@ -116,6 +131,7 @@ export function usePane(sql: SqlDriver, name: string, cloudNotices: readonly Clo
   const [letters, setLetters] = useState<readonly Letter[]>([]);
   const [drafts, setDrafts] = useState<DraftStore | null>(null);
   const [crisisOpen, setCrisisOpen] = useState(false);
+  useRelayCrisisSignal(setCrisisOpen);
   const refresh = useCallback(async () => {
     const r = await store.listLetters();
     if (!r.ok) return [];

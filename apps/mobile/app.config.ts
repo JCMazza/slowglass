@@ -7,7 +7,10 @@
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import withAndroidBackupRules from './plugins/with-android-backup-rules.ts';
-import withAndroidLocalRelay, { wantsLocalRelay } from './plugins/with-android-local-relay.ts';
+import withAndroidLocalRelay, {
+  wantsLocalRelay,
+  withoutAndroidLocalRelay,
+} from './plugins/with-android-local-relay.ts';
 import withAndroidShortNativePaths from './plugins/with-android-short-native-paths.ts';
 import withIosDataProtection from './plugins/with-ios-data-protection.ts';
 import withSentryPrivacy from './plugins/with-sentry-privacy.ts';
@@ -113,7 +116,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     plugins: PLUGINS,
   };
   // Local plugins run after the package plugins above, so their manifest/entitlement edits win.
-  const withLocal = localRelay ? withAndroidLocalRelay(base) : base;
+  const withLocal = localRelay ? withAndroidLocalRelay(base) : withoutAndroidLocalRelay(base);
   return withAndroidShortNativePaths(
     withSentryPrivacy(withIosDataProtection(withAndroidBackupRules(withLocal))),
   );

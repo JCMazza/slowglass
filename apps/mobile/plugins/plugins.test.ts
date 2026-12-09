@@ -10,6 +10,7 @@ import {
 } from './with-android-backup-rules';
 import {
   applyNetworkSecurityConfig,
+  dropNetworkSecurityConfig,
   networkSecurityConfigXml,
   wantsLocalRelay,
 } from './with-android-local-relay';
@@ -152,6 +153,20 @@ describe('Local relay clear text (SLOWGLASS_LOCAL_RELAY=1 only)', () => {
       'android:name': '.MainApplication',
       'android:networkSecurityConfig': '@xml/slowglass_network_security_config',
     });
+  });
+
+  test('a build without the flag removes a config left by an earlier flagged prebuild, and nothing else', () => {
+    const stale = dropNetworkSecurityConfig({
+      $: {
+        'android:name': '.MainApplication',
+        'android:networkSecurityConfig': '@xml/slowglass_network_security_config',
+      },
+    });
+    expect(stale.$).toEqual({ 'android:name': '.MainApplication' });
+    const other = dropNetworkSecurityConfig({
+      $: { 'android:name': '.MainApplication', 'android:networkSecurityConfig': '@xml/someone_else' },
+    });
+    expect(other.$['android:networkSecurityConfig']).toBe('@xml/someone_else');
   });
 
   test('opt-in by flag, and refused for a production build', () => {

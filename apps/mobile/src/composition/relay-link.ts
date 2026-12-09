@@ -36,6 +36,13 @@ import { MODEL_FACTORIES } from './adapters.manifest';
 export const SESSION_IDLE_MS = 30 * 60_000;
 
 /**
+ * How long one identity exchange (challenge, register or refresh, body included) may take. The turn's own
+ * deadline does not cover it (the token is fetched before the turn request), so without this a relay that
+ * accepts the connection and never answers would keep the letter "sending" until the Pane closes.
+ */
+export const IDENTITY_TIMEOUT_MS = 15_000;
+
+/**
  * The slice of WinterCG fetch the identity exchange (GET / POST, small JSON) and the turn stream (POST,
  * abortable, streamed body) both use. `expo/fetch` on the phone, Node's fetch in the live test.
  */
@@ -73,8 +80,32 @@ export function createSessionClock(clock: Pick<Clock, 'now'>, idGen: IdGen): () 
   };
 }
 
+/**
+ * One identity request, abandoned after IDENTITY_TIMEOUT_MS even if the fetch ignores its abort signal. The
+ * token source reads the rejection as unreachable (`Offline`), so the turn ends as "in the post".
+ */
+function boundedIdentity(fetch: RelayFetch): IdentityFetch {
+  return async (url, init) => {
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<never>((_, fail) => {
+      timer = setTimeout(() => {
+        ac.abort();
+        fail(new Error('identity exchange timed out'));
+      }, IDENTITY_TIMEOUT_MS);
+    });
+    try {
+      const res = await Promise.race([fetch(url, { ...init, signal: ac.signal }), timedOut]);
+      const text = await Promise.race([res.text(), timedOut]);
+      return { status: res.status, text: () => Promise.resolve(text) };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 export function createRelayLink(d: RelayLinkDeps): Result<RelayLink, ValidationError> {
-  const identity: IdentityFetch = (url, init) => d.fetch(url, init);
+  const identity = boundedIdentity(d.fetch);
   const turn: FetchLike = (url, init: FetchInit) => d.fetch(url, init);
   const source = createInstallTokenSource({
     fetch: identity,

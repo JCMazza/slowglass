@@ -24,7 +24,13 @@ import {
 import { PERSONA_VERSION } from '../config/app-config';
 import { createMemoryInstallTokenStore } from '../platform/attest/index';
 import { response, sse } from '../platform/models/relay/testing/fakes';
-import { createRelayLink, createSessionClock, SESSION_IDLE_MS, type RelayFetch } from './relay-link';
+import {
+  createRelayLink,
+  createSessionClock,
+  IDENTITY_TIMEOUT_MS,
+  SESSION_IDLE_MS,
+  type RelayFetch,
+} from './relay-link';
 
 const ORIGIN = 'http://localhost:8787';
 const TTL = 24 * 3_600_000;
@@ -37,7 +43,7 @@ interface Sent {
   readonly auth: string | null;
   readonly body: Readonly<Record<string, unknown>>;
 }
-type Scripted = { readonly status: number; readonly body: string } | 'offline';
+type Scripted = { readonly status: number; readonly body: string } | 'offline' | 'silent';
 
 const reply = (frames: readonly SseFrame[]): string => sse(frames);
 const turnReply = (turnId: unknown, step: unknown): string =>
@@ -88,6 +94,7 @@ function fakeRelay(clock: FakeClock) {
     };
     sent.push(s);
     const r = answer(s);
+    if (r === 'silent') return new Promise(() => undefined); // accepts, never answers, ignores abort
     return r === 'offline'
       ? Promise.reject(new TypeError('Network request failed'))
       : Promise.resolve(response(r.body, { status: r.status }));
@@ -203,6 +210,23 @@ describe('the anonymous install pass, end to end through the link', () => {
     expect(await tokens.load()).toEqual({ ok: true, value: null });
     expect(await link.installTier()).toBeNull();
   });
+});
+
+test('a relay that never answers the identity exchange cannot keep a turn sending: it ends as "cannot reach"', async () => {
+  jest.useFakeTimers();
+  try {
+    const { relay, say } = setup();
+    relay.next('/v1/challenge', 'silent');
+    relay.next('/v1/turn', 'offline');
+    const pending = say();
+    await jest.advanceTimersByTimeAsync(IDENTITY_TIMEOUT_MS);
+    // Either end keeps the letter in the post (outcome.ts); the point is that the turn ends at all.
+    const e = errorOf(await pending);
+    expect(e?.kind).toBe('provider');
+    expect(['Timeout', 'Unavailable']).toContain(e?.kind === 'provider' ? e.code : null);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 describe('the soft landing through the link', () => {
