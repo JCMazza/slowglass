@@ -8,6 +8,8 @@
  * to expo-gl, i.e. the rate the scene is actually redrawn at).
  * Imported directly by routes, never through the ui index, so three loads only where Hollis is shown.
  */
+// Must run before three loads (see the file).
+import './process-shim';
 import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
