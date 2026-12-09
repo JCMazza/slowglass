@@ -97,13 +97,19 @@ export function createContainer(p: PlatformAdapters): AppDeps {
   const openDb = once<DbReady, StorageError>(() =>
     bootstrapDb({ vault: p.vault, driver: p.driver, files: p.files }),
   );
+  const relay = relayLink(p, logger);
   return Object.freeze({
     clock: p.clock,
     logger,
     idGen: p.idGen,
     keyEscrow: p.keyEscrow,
     openDb,
-    relay: relayLink(p, logger),
+    relay,
+    /** The same driver bootstrapDb keys and migrates; screens use it only after openDb() succeeds (useSql). */
+    sql: p.driver,
+    // The Pane asks Hollis through the relay when this build has one; with no relay origin `chat` stays
+    // absent and the Pane uses its on-device practice reply. An unreachable relay keeps letters in the post.
+    ...(relay === null ? {} : { chat: { provider: relay.provider, modelKey: relay.model } }),
     modelProviderKinds: Object.keys(MODEL_FACTORIES),
     devSpikes: p.devSpikes ?? null,
   });

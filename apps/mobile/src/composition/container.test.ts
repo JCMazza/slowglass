@@ -102,6 +102,18 @@ test('SG-RELAY-047 a dev origin builds the relay link without touching the netwo
   expect(p.fetch).not.toHaveBeenCalled();
 });
 
+test('SG-RELAY-047 with a relay origin the Pane asks Hollis through the relay provider', () => {
+  const p = fakes();
+  const config = { relayOrigin: 'http://127.0.0.1:8799', personaVersion: PERSONA_VERSION };
+  const deps = createContainer({ ...p, config });
+  expect(deps.chat?.provider).toBe(deps.relay?.provider);
+  expect(deps.chat?.modelKey).toBe(deps.relay?.model);
+});
+
+test('SG-RELAY-047 with no relay origin chat stays unwired (the Pane uses its on-device practice reply)', () => {
+  expect(createContainer(fakes()).chat).toBeUndefined();
+});
+
 test('SG-RELAY-047 a malformed origin leaves chat without a relay and logs kind and code only', () => {
   const p = fakes();
   const config = { relayOrigin: 'not a url', personaVersion: PERSONA_VERSION };
@@ -132,4 +144,9 @@ test('SG-TEL-003 a Defect logs as defect/Defect, never its message', () => {
   ]);
   expect(JSON.stringify(sink.snapshot())).not.toContain('secret');
   expect(JSON.stringify(sink.snapshot())).not.toContain('Unhandled');
+});
+
+test('screens get the same driver the bootstrap keyed (no sql means every screen shows notebook-closed)', () => {
+  const p = fakes();
+  expect(createContainer(p).sql).toBe(p.driver);
 });

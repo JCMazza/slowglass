@@ -9,7 +9,12 @@ import {
   fullBackupContentXml,
 } from './with-android-backup-rules';
 import { EXCLUDE_DB_SWIFT, FILE_PROTECTION_CLASS_C, insertAfterAnchor } from './with-ios-data-protection';
-import { appendShortCxx, insertAppShortCxx, setObjectPathMax } from './with-android-short-native-paths';
+import {
+  appendShortCxx,
+  insertAppShortCxx,
+  setObjectPathMax,
+  setWindowsCmakeVersion,
+} from './with-android-short-native-paths';
 import { SENTRY_META } from './with-sentry-privacy';
 
 const includes = (xml: string) => [...xml.matchAll(/<include [^>]*path="([^"]+)"/g)].map((m) => m[1]);
@@ -29,9 +34,10 @@ describe('Android backup rules', () => {
     );
   });
 
-  test('SecureStore prefs are excluded explicitly', () => {
+  test('SG-BAK-004 nothing outside files/backup/ is named, so SecureStore prefs can never be backed up', () => {
     for (const xml of [dataExtractionRulesXml(), fullBackupContentXml()]) {
-      expect(xml).toContain('<exclude domain="sharedpref" path="SecureStore.xml"/>');
+      expect(xml).not.toMatch(/domain="(sharedpref|database|root|external|device_[a-z]+)"/);
+      expect(xml).not.toContain('<exclude');
     }
   });
 
@@ -110,4 +116,13 @@ test("CMake hashes long object paths: Expo's 1024 default is replaced by 240", (
     { type: 'property', key: 'newArchEnabled', value: 'true' },
     { type: 'property', key: 'expo.android.cmakeObjectPathMax', value: '240' },
   ]);
+});
+
+test('CMake 3.31.6 (long-path ninja) is pinned only when prebuild runs on Windows', () => {
+  const stale = [{ type: 'property', key: 'android.cmakeVersion', value: '3.22.1' }] as const;
+  expect(setWindowsCmakeVersion(stale, 'win32')).toEqual([
+    { type: 'property', key: 'android.cmakeVersion', value: '3.31.6' },
+  ]);
+  expect(setWindowsCmakeVersion(stale, 'linux')).toEqual([]);
+  expect(setWindowsCmakeVersion([], 'darwin')).toEqual([]);
 });
