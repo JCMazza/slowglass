@@ -1,7 +1,7 @@
 {
   "name": "Slowglass palette",
-  "version": "0.1.0",
-  "status": "proposed for gate G0 (founder approval); see docs/design/art-bible.md section 4",
+  "version": "0.2.0",
+  "status": "colourful direction (founder feedback 2026-12-07, fast mode); pigment names kept for token stability, values replaced",
   "notes": [
     "Single source of truth for every colour in the app, the Blender pigment group and the Skia grades.",
     "Pigments are raw paint. Themes map semantic tokens to pigment names. Code reads semantic tokens only.",
@@ -10,139 +10,139 @@
   ],
   "pigments": {
     "huntsGlass": {
-      "hex": "#E8ECE2",
-      "note": "Daylight ground. Paper seen through Victorian horticultural glass, which carried a faint green cast."
+      "hex": "#FFF3CF",
+      "note": "Daylight ground: warm butter cream, sunny and casual."
     },
     "chalk": {
-      "hex": "#F6F2E7",
-      "note": "Card stock: letters, Field Note labels, postcards. Sits on the ground like paper on a bench."
+      "hex": "#FFFDF5",
+      "note": "Cards, letters and postcards: warm white paper."
     },
     "vellum": {
-      "hex": "#DCE2D5",
-      "note": "Sunken surfaces: text fields, wells, the ink-well meter track."
+      "hex": "#D3F2E1",
+      "note": "Sunken surfaces and fields: mint."
     },
     "ink": {
-      "hex": "#1F2A24",
-      "note": "Iron-gall green-black. All body text."
+      "hex": "#16302B",
+      "note": "Deep green-black. All body text."
     },
     "inkSoft": {
-      "hex": "#45514A",
+      "hex": "#3F5A53",
       "note": "Secondary text, captions."
     },
     "inkFaint": {
-      "hex": "#58625B",
-      "note": "Tertiary text, placeholders, timestamps. Still AA on every daylight surface."
+      "hex": "#4A615B",
+      "note": "Tertiary text, timestamps. Still AA on every daylight surface."
     },
     "hairline": {
-      "hex": "#BEC6B7",
-      "note": "Decorative rules only (almanac hairlines). Never the only edge of a control."
+      "hex": "#E3D3A8",
+      "note": "Decorative rules only."
     },
     "controlEdge": {
-      "hex": "#7A847C",
+      "hex": "#6B807A",
       "note": "Edges of inputs and toggles; 3:1 against the ground."
     },
     "verdigris": {
-      "hex": "#5E8C7F",
-      "note": "Brand primary as a pigment: ironwork, illustrated accents."
+      "hex": "#35B97C",
+      "note": "Leaf green: plants and illustrated accents."
     },
     "verdigrisDeep": {
-      "hex": "#365F53",
-      "note": "Interactive colour in daylight: links, primary button fill, selection."
+      "hex": "#2B50D6",
+      "note": "Cobalt: the action colour in daylight (buttons, links, selection)."
     },
     "verdigrisPressed": {
-      "hex": "#2A4C42",
-      "note": "Pressed state of verdigrisDeep."
+      "hex": "#1E3BA8",
+      "note": "Pressed cobalt."
     },
     "moss": {
-      "hex": "#4B5D3A",
+      "hex": "#2E8F5E",
       "note": "Plants, secondary illustration."
     },
     "amber": {
-      "hex": "#B8742A",
-      "note": "Tortoiseshell amber. The single precious effect: rings, the Shot Day moment, the icon."
+      "hex": "#FFBE2E",
+      "note": "Marigold: rings and precious moments."
     },
     "amberDeep": {
-      "hex": "#83501A",
-      "note": "Amber when it must carry text."
+      "hex": "#8A5A00",
+      "note": "Marigold when it carries text."
     },
     "terracotta": {
-      "hex": "#C46A4A",
-      "note": "Shot Day only (pots, the Ring ritual)."
+      "hex": "#F2583E",
+      "note": "Tomato: Shot Day and pots."
     },
     "terracottaDeep": {
-      "hex": "#94452B",
-      "note": "Terracotta when it must carry text."
+      "hex": "#B5301A",
+      "note": "Tomato when it carries text."
     },
     "fig": {
-      "hex": "#5B3A4A",
-      "note": "Rare emphasis; Hollis's pressed notes."
+      "hex": "#B0306A",
+      "note": "Geranium emphasis; Hollis's pressed notes."
     },
     "brass": {
-      "hex": "#B08D57",
-      "note": "Reserved for trust moments: price plate, pledges, Memory Receipts, consent and forget seals."
+      "hex": "#D9A441",
+      "note": "Brass for trust moments: price plate, pledges, receipts."
     },
     "brassDeep": {
-      "hex": "#6F5429",
-      "note": "Brass when it must carry text (seal captions, the price plate figure)."
+      "hex": "#6E4A0C",
+      "note": "Brass when it carries text."
     },
     "rust": {
-      "hex": "#8E3A24",
-      "note": "Problems that need the person's attention. Never used to shame."
+      "hex": "#C2301B",
+      "note": "Problems that need attention. Never used to shame."
     },
     "bottle": {
-      "hex": "#14201B",
-      "note": "Lamplight ground. Bottle-green glass at night."
+      "hex": "#10263A",
+      "note": "Lamplight ground: deep night navy."
     },
     "bottleRaised": {
-      "hex": "#1C2B24",
+      "hex": "#1A3550",
       "note": "Lamplight cards."
     },
     "bottleSunken": {
-      "hex": "#0E1713",
+      "hex": "#0B1C2C",
       "note": "Lamplight wells and fields."
     },
     "paperDim": {
-      "hex": "#D3CAB8",
-      "note": "Lamplight body text: paper under an oil lamp."
+      "hex": "#F6EEDC",
+      "note": "Lamplight body text."
     },
     "paperDimSoft": {
-      "hex": "#B0A895",
+      "hex": "#C3CED6",
       "note": "Lamplight secondary text."
     },
     "paperDimFaint": {
-      "hex": "#968F7E",
+      "hex": "#A3B3BF",
       "note": "Lamplight tertiary text."
     },
     "lampAmber": {
-      "hex": "#E0A458",
-      "note": "The lamp. Lamplight interactive colour and the one warm light source."
+      "hex": "#FFC24A",
+      "note": "The lamp: lamplight action colour."
     },
     "lampAmberPressed": {
-      "hex": "#C98C42",
-      "note": "Pressed state of lampAmber."
+      "hex": "#E6A82E",
+      "note": "Pressed lamp."
     },
     "verdigrisLamp": {
-      "hex": "#86B5A7",
-      "note": "Verdigris as it reads by lamplight (links inside letters)."
+      "hex": "#9AD8F5",
+      "note": "Sky blue links by lamplight."
     },
     "brassLamp": {
-      "hex": "#CDAA6E",
+      "hex": "#E8C27A",
       "note": "Brass by lamplight."
     },
     "rustLamp": {
-      "hex": "#E3907A",
+      "hex": "#FF9C88",
       "note": "Problems by lamplight."
     },
     "terracottaLamp": {
-      "hex": "#DB8A6C",
+      "hex": "#FF8A70",
       "note": "Shot Day by lamplight."
     },
     "hairlineLamp": {
-      "hex": "#2F3F37",
+      "hex": "#2A4A70",
       "note": "Lamplight decorative rules."
     },
     "controlEdgeLamp": {
-      "hex": "#6E7B73",
+      "hex": "#7F93A3",
       "note": "Lamplight control edges."
     }
   },

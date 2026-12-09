@@ -1,2 +1,8 @@
-/** Public API of the `onboarding` feature. Typed stub created by M0; owner W4. Other code imports only this file. */
-export const FEATURE = 'onboarding' as const;
+/**
+ * Public API of the `onboarding` feature (owner W4; SPEC-030, SPEC-014 screens). Other code imports only this
+ * file.
+ */
+export { OnboardingFlow, type OnboardingFlowProps } from './ui/onboarding-flow';
+export { useOnboardingStatus, type OnboardingStatus } from './ui/use-onboarding-status';
+export { ONBOARDING_CONFIG, OnboardingConfig } from './model/onboarding-config';
+export { currentNotices } from './model/notice';
