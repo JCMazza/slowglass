@@ -10,11 +10,13 @@ export { BRASS, GLASS, INK, INK_SOFT, PAPER } from './theme';
 export { BRAND_FONTS } from './brand-fonts';
 export { NotebookClosed, NotebookOpening } from './notebook-closed';
 export {
+  animation,
   Button,
   Divider,
   Heading,
   Icon,
   ListRow,
+  motionFor,
   Pane,
   RADIUS,
   SPACE,

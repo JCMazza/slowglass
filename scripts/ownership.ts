@@ -25,6 +25,7 @@ export const FEATURES = {
   settings: 'W4',
   safety: 'W4',
   home: 'W4',
+  sit: 'W4',
   customization: 'W1',
   paywall: 'W5',
   proactive: 'W5',
